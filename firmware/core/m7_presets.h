@@ -440,6 +440,33 @@ static unsigned llp_module_entry(unsigned id)
     return entry;
 }
 
+#if COMPUTE_LIB6
+// Only borrow immutable code pinned across staging. Do not borrow completed
+// worker loans: fx_stage_image can reap those before allocating the new state.
+// A library replacement gets a new generation even for the same ID/version.
+static const uint8_t *llp_resident(const FxSetup *next,unsigned entry)
+{
+    const StoreEntry *e=library.entries+entry;
+    if (active_mode>=0 || worker_busy() || store_damaged[entry] || !e->generation) return NULL;
+    uint32_t ringing=sync_tails.ringing;
+    for (unsigned j=0;j<=2*FX_SLOTS || ringing;++j) {
+        const FxInstance *inst;
+        if (j<FX_SLOTS) inst=fx_live.slot[j];
+        else if (j<2*FX_SLOTS) inst=next->slot[j-FX_SLOTS];
+        else if (j==2*FX_SLOTS) inst=wet_retained(next);
+        else {
+            inst=fx_instances+__builtin_ctz(ringing);
+            ringing &= ringing-1;
+        }
+        if (!inst || fx_generation[inst-fx_instances]!=e->generation || inst->crc!=e->file_crc) continue;
+        const uint8_t *image=inst->image;
+        if (fx_u32(image+8)==e->size && fx_u32(image+12)==e->id &&
+            fx_u32(image+16)==e->version) return image;
+    }
+    return NULL;
+}
+#endif
+
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,unsigned *request)
 {
     if (!store_ready && store_mount()) return FX_IO;
@@ -448,20 +475,28 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
         unsigned id=p->slot[i].id;
         if (!id || next->slot[i]) continue; // Rollback can already own the exact live image.
         unsigned entry=llp_module_entry(id);
-        unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
+        const uint8_t *image=NULL;
+#if COMPUTE_LIB6
+        if (entry<STORE_SLOTS) image=llp_resident(next,entry);
+#endif
+        unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : image ? FX_OK : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED || rc==FX_ABI) {
             if (entry<STORE_SLOTS) store_damaged[entry]=rc==FX_ABI ? 2 : 1;
             *missing|=1u<<i; continue;
         }
         if (rc) return rc;
-        // STORE_FX only. store_file just verified the complete image and
-        // directory identity. Nothing may reuse fx_transfer between calls.
-        rc=fx_stage_image(next,(FxCheckedImage){fx_transfer},i,p->parallel);
+        // STORE_FX only. Use the pinned image or the just-validated transfer
+        // buffer. Both go through the same instance and tail ownership checks.
+        if (!image) image=fx_transfer;
+        rc=fx_stage_image(next,(FxCheckedImage){image},i,p->parallel);
         if (rc) {
             if (request) *request=rc==FX_INSTANCES ? 1 :
-                rc==FX_STATE_RAM ? fx_state_bytes(fx_transfer) : library.entries[entry].size;
+                rc==FX_STATE_RAM ? fx_state_bytes(image) : library.entries[entry].size;
             return rc;
         }
+#if COMPUTE_LIB6
+        fx_generation[next->slot[i]-fx_instances]=library.entries[entry].generation;
+#endif
     }
     // A legacy one-slot "parallel" actually ran in series.
     next->parallel=p->parallel && (p->mix_code || (p->slot[0].id && p->slot[1].id));

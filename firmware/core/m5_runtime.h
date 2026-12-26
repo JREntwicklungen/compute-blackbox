@@ -1611,6 +1611,12 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 }
 #endif
 
+#if COMPUTE_LIB6
+// Foreground provenance lives outside .fx_states (executable bank capacity).
+// Zero means unverified, including temporary uploads and recycled instances.
+static uint32_t fx_generation[FX_BANKS];
+#endif
+
 // Internal hand-off from fx_validate or store_file in the same foreground
 // transaction. Never hold this view across writes to the transfer buffer.
 typedef struct { const uint8_t *bytes; } FxCheckedImage;
@@ -1648,7 +1654,8 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
             current=fx_instances+__builtin_ctz(ringing);
             ringing &= ringing-1;
         }
-        if (!current || fx_u32(current->image+8) != len || memcmp(current->image,file,len)) continue;
+        if (!current || (current->image!=file &&
+            (fx_u32(current->image+8)!=len || memcmp(current->image,file,len)))) continue;
         unsigned other = 0;
         while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
         if (other < FX_SLOTS) continue;
@@ -1668,7 +1675,8 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
         FxInstance *inst = fx_reserved(next, i);
         if (!inst) continue;
         used |= 1u << (inst - fx_instances);
-        if (!image && fx_u32(inst->image+8) == len && !memcmp(inst->image, file, len))
+        if (!image && (inst->image==file ||
+            (fx_u32(inst->image+8)==len && !memcmp(inst->image,file,len))))
             image = inst->image;
     }
     for (unsigned i = 0; i < FX_BANKS; ++i)
@@ -1733,6 +1741,9 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
         FX_CODE_SYNC();
         image = free_bank;
     }
+#if COMPUTE_LIB6
+    fx_generation[fresh-fx_instances]=0;
+#endif
     memset(fresh, 0, sizeof *fresh);
 #if COMPUTE_ADAPTIVE
     fresh->state = state;

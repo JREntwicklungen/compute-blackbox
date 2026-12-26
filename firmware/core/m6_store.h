@@ -304,6 +304,8 @@ static STORE_COLD unsigned store_mount(void)
 static STORE_COLD unsigned store_mount(void)
 {
     // The first valid bank replaces every byte before any comparison.
+    // A remount may see a restored directory with reused generation numbers.
+    memset(fx_generation,0,sizeof fx_generation);
     unsigned rc=store_scan();
     if (rc) {
         store_invalidate();
