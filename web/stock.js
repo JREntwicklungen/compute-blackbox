@@ -954,7 +954,7 @@ export async function installUnified(updater,selected,build,folder,progress,rese
       }
       clean=reset || factory;
       if (factory && newNOR(new DataView(live.buffer,live.byteOffset).getUint32(8,true)))
-        reason+="Experimental NOR support. Keep the backup for recovery. ";
+        reason+="Experimental NOR support. "+(saveCopy ? "Keep the backup for recovery. " : "Save a Full Backup before installing. ");
       if (clean && !await confirmClean(progress,reason+(saveCopy ? "Backup verified. " : "")+
           "Clean Install deletes all user modules, presets, sounds and panel settings. Continue?"))
         throw Error("Clean Install cancelled.");

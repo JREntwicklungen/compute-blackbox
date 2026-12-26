@@ -94,18 +94,22 @@ A diagnostic message about an active OTA request or an unknown restart area is n
 
 ## Compatibility
 
-COMPUTE targets compatible AC791N Black Box hardware with 1 MiB Flash. The Legacy profile uses an application start at `0x4000`; Modern uses `0x6000`. The current COMPUTE release has both profiles. The installer can recognize stock protocol IDs in the `BlackBox_001`–`BlackBox_099` range; recognition of a version is not proof of write compatibility.
+The installer checks the AC791N boot layout, application, VM journal, radio records, BTIF and reserved sectors. A stock name in the range `BlackBox_001`–`BlackBox_099` only selects a protocol. The native application starts at `0x4000` (Legacy) or `0x6000` (Modern).
+
+The current migration and native recovery services accept 1 MiB NOR IDs `856014`, `EF4014`, `C84014`, `C22014`, `EB6014` and `B36014`. Support for the last two is experimental. COMPUTE has model coverage for these parts. See [evidence and limits](MIGRATION-ENGINEERING.md#nor-and-stock-ota).
+
+For a new installation from stock, keep the backup folder and USB power connected through **both** steps. The installer boots 0.8.5 before installing the selected LIB6 version. Use **Resume** with the same folder and version after an interruption. If an old temporary service refused the operation before writing, use **Return to current firmware** before starting a fresh installation.
 
 | Source | Available route / validation |
 | --- | --- |
-| COMPUTE Legacy | Install/update COMPUTE; restore V20 or V23. Physical migration to both targets has been demonstrated. |
-| COMPUTE Modern | Install/update COMPUTE; restore V23 or migrate to V20 on a compatible layout. Modern COMPUTE application and restore routes have model evidence; individual physical routes still need separate qualification. |
+| COMPUTE LIB6 | Restore Stock uses native V20 on Legacy and V23 on Modern. Keep your bootloader and calibration. The two stock packages and M-EFCS are separate from a staged backup. |
+| Earlier COMPUTE | Native restore or a separate layout migration when supported. A cross-layout migration changes the boot region and needs its own checks. |
 | Stock V20 | Restore V20/V23 or install compatible COMPUTE. V20 ↔ V23 with 009 has physical confirmation; direct installation of COMPUTE from V20 has model evidence. |
 | Stock V23 | Restore V23/V20 or install compatible COMPUTE. Physical V23 → V20 confirmed; V23 → COMPUTE Modern → V23 is model-tested. |
-| Other factory versions (including V21/V22) | Recognized by protocol. Operation is available when bootloader, VM and protocol checks establish compatibility. These routes have not been independently hardware-qualified. |
+| V8, V9, V17, V22 | Factory installation and return to native V20 or V23 tested in COMPUMULATOR. V8/V9 retain their original configuration. |
+| Other stock versions including V16, V19 and V21 | Conditional on live checks. No independent COMPUTE hardware qualification or automatic return to those exact stock releases. |
 | OpenPocket for Black Box | OpenPocket → COMPUTE passed on the owner's Legacy pedal. To leave COMPUTE for OpenPocket, restore V20 first and then use the OpenPocket installer. A direct third-party installation over COMPUTE is not supported. |
 | EttoreBox and compatible derivatives | Temporary service and supported protocol route tested with packages and MIDI models; separate physical acceptance is open. |
-| Earlier COMPUTE builds | Compatible storage/update protocols can use the appropriate reader or service. |
 | Other port names / unidentified firmware | A name is not a compatibility criterion. Verified read/OTA capabilities and physical layout determine admission. Unknown protocol or layout blocks writes. |
 
 <a id="аппаратные-переходы--2026-12-15"></a>

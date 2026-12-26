@@ -205,7 +205,7 @@ assert.equal(el("basic-modules").checked,false);
 assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
-for (const version of [16, 19, 20, 21, 22, 23, 970]) {
+for (const version of [8, 9, 16, 17, 19, 20, 21, 22, 23, 970]) {
   identified = {id: {text: "BlackBox_" + String(version).padStart(3,"0"), model: "BlackBox", version}, name: input.name, inputId: input.id, outputId: output.id};
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});

@@ -503,6 +503,12 @@ export async function checkNativeBackup(bytes,loadBuild) {
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))
       return version;
   }
+  // Archived 0.8.8 e8e465483ed3 (PR #36). These are the physical application
+  // ranges only. The physical SPL and the archive still pass all checks above.
+  const previous088=start===0x4000 ?
+    "daba25cfa796994d3a8d9c731b08f4d7f5847c399326069aaa670950ad49196f" :
+    "a23744319f72a5396ab4b99236cdbae85b11cb65f3d9049b67989cc93e4ad2a6";
+  if (layout==="LIB6" && await sha256hex(raw.subarray(start,end))===previous088) return "0.8.8";
   throw Error("The running application does not match a verified recovery package. No changes were made.");
 }
 
@@ -615,7 +621,7 @@ function factoryRecord(raw,r,base,retired=false) {
 }
 
 // The vendor OTA loader occupies five sectors before the three-sector
-// Factory stage replaces its tail. V20 also leaves a previous first page
+// Factory stage replaces its tail. V20 also leaves a previous first sector
 // at B7000 on devices updated twice (#27). Never skip an arbitrary gap.
 const stockLoaders=[
   // Size, SHA-256 after the relocated header, SHA-256 of the second sector.

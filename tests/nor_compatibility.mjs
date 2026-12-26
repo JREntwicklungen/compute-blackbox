@@ -117,9 +117,9 @@ for (const chip of [0x856013,0xb36015,0,0xffffff])
 const old=await pinned(lib5Factory),previous=fixture(old,173);
 await migrationSource(await archive(previous,0x856014),old,true);
 await assert.rejects(migrationSource(await archive(previous),old,true),/NOR/);
-for (const base of [0xb7000,0xba000]) {
+for (const end of [0xb8000,0xba000]) {
   const alternate=raw.slice();
-  alternate.fill(255,0xb7000,base===0xba000 ? base : 0xb8000);
+  alternate.fill(255,0xb7000,end);
   await migrationSource(await archive(alternate),service,true);
 }
 for (const offset of [1,0x4004,0xa7000,0xb7001,0xb7050,0xb8006,0xb8050,0xb9500,
