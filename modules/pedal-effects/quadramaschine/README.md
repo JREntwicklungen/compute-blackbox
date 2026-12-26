@@ -1,6 +1,11 @@
 # QUADRAMASCHINE v3
 
-Four pitch voices share the mono input at this point in the chain. DRY passes
+QUADRAMASCHINE is a four-voice polyphonic harmonizer and wavefolder.
+Shift whole chords in CHROMATIC mode or harmonize single-note lines in
+DIATONIC mode. Each voice has its own interval, level and pan. The shared
+DRIVE, FOLD and SHAPE controls process each voice separately before mixing.
+
+All four voices share the mono input at this point in the chain. DRY passes
 the stereo input directly. WET controls the sum of the four panned voices.
 The factory sound adds one centered fifth at −3 dB to the original input.
 

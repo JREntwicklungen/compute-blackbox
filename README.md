@@ -155,7 +155,7 @@ We use circuit diagrams and measurements of real hardware to build compact, adju
 
 **[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — Based on measurements of a hand-built bucket-brigade chorus. The model follows its uneven delay sweep and the loss of high frequencies at longer delay times. Optional stereo expansion extends the original mono circuit.
 
-**[Tommy OD v3](modules/pedal-effects/tommy-od/)** keeps the measured 2N7000 and 1N914 modes of a modified Timmy. The custom 1N34A germanium mode now approaches the original silicon level. Stereo Dry Mix reaches +6.02 dB at 200.
+**[TOMMY OD](modules/pedal-effects/tommy-od/)** is our take on a very distant cousin of the Tube Screamer. It offers three asymmetrical clipping modes — 2N7000 MOSFET, 3+1 germanium (1N34A) and 1+2 silicon (1N914) — plus a stereo dry blend.
 
 **RED LLAMA** — A native circuit model of the CMOS-based Red Llama overdrive, fitted and tested against published measurements of a physical Musikding DIY clone. Version 2 uses 2× oversampling for both nonlinear stages.
 
@@ -177,7 +177,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
 | [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) / [STUTTER](modules/pedal-effects/stutter/) | Glitch, freeze and stutter for live rhythmic audio processing. |
 | [REPEAT](modules/pedal-effects/repeat.md) | Foot-controlled stereo repetition, grid variation, pitch, decay and automatic or momentary triggering. |
-| [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four pitch voices with individual interval, level and pan controls, shared harmony settings and per-voice distortion. |
+| [QUADRAMASCHINE](modules/pedal-effects/quadramaschine/) | Four-voice polyphonic harmonizer and wavefolder. Shift whole chords or harmonize single-note lines in key. Each voice has its own interval, level and pan. |
 | [PALINDROM DLY](modules/pedal-effects/PALINDROM-DLY.md) | Stereo reverse delay with RAW INPUT phrase retriggering and repeats that alternate direction. |
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on CPU0. Use MINIMAL with NAM and CAB IR Short. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |

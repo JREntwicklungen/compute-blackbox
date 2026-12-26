@@ -87,7 +87,9 @@ Ampere Distortion models a measured hardware unit of the v4 pedal. GAIN and BASS
 
 ### Tommy OD
 
-Tommy OD profiles a modified Timmy with an LM833N. Gain and Bass set the demand on the local clipping network. Feedback closes a second loop around Treble and the second stage. Version 3 retains the measured 2N7000 and 1N914 responses. The custom 3+1 germanium modification shifts the measured 1N34A forward curves to approach the original silicon level. Dry Mix adds the original stereo DI at the same seven-frame delay, independently of wet Volume. The range now runs to 200 (+6.02 dB), with unity at 100. The circuit runs at 96 kHz on CPU0. [Source](tommy-od/) · [Earlier Tommy Overdrive](../../archive/llfx/tommy/)
+Tommy OD is our take on a very distant cousin of the Tube Screamer. We profiled an LM833N overdrive with 2N7000 MOSFET and 1+2 silicon (1N914) clipping, then added a custom 3+1 germanium (1N34A) mode and a stereo dry blend. All three modes use asymmetrical clipping.
+
+Gain and Bass set the demand on the local clipping network. Feedback closes a second loop around Treble and the second stage. Version 3 retains the measured 2N7000 and 1N914 responses. The custom 3+1 germanium modification shifts the measured 1N34A forward curves to approach the original silicon level. Dry Mix adds the original stereo DI at the same seven-frame delay, independently of wet Volume. The range now runs to 200 (+6.02 dB), with unity at 100. The circuit runs at 96 kHz on CPU0. [Source](tommy-od/) · [Earlier Tommy Overdrive](../../archive/llfx/tommy/)
 
 ### STIMMASCHINE
 
