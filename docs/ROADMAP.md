@@ -4,7 +4,7 @@ COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular
 
 ## Current firmware and library
 
-The installer offers COMPUTE 0.8.3-fix for Legacy and Modern. The [firmware catalog](../web/catalog.js) identifies the current pair, and the [LLFX catalog](../web/modules/catalog.json) lists active effects for both profiles. Earlier packages remain available for recovery. Updating between compatible LIB5 builds preserves user data. Moving between LIB4 and LIB5 requires Clean Install. Physical qualification of the LIVE footswitch fix remains open. [Adaptive DMA field report](evidence/082-dma/README.md) · [Storage and rollback](LIB5.md)
+The Firmware Installer defaults to 0.8.6-lib6 (Recommended) and offers 0.8.3-fix (LIB5 Legacy). Both versions have Legacy and Modern hardware packages. Updating between compatible LIB5 builds preserves user data. Moving between LIB4 and LIB5 requires Clean Install. Physical qualification of the LIVE footswitch fix remains open. [Firmware Installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Firmware catalog](../web/catalog.js) · [LLFX catalog](../web/modules/catalog.json) · [LIB5 ↔ LIB6 transition](PRESET-BANK.md) · [Adaptive DMA field report](evidence/082-dma/README.md) · [LIB5 storage and rollback](LIB5.md)
 
 ## Historical M8 development snapshot · 2026-12-01
 

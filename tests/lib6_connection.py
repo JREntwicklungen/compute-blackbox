@@ -94,6 +94,32 @@ def installer(browser, modern, six, target):
     package = manifest(target)["packages"][int(modern)]
     assert package["profile"] == ("Modern" if modern else "Legacy")
     assert any(url.endswith("/" + package["file"]) for url in loaded)
+    if target not in ("0.8.6-lib6", "0.8.3-fix"):
+        assert not errors, errors
+        page.close()
+        return
+    same_layout="0.8.6-lib6" if six else "0.8.3-fix"
+    picker=page.locator("#firmware-version")
+    basic=page.locator("#basic-modules")
+    clean=page.locator("#clean-install")
+    picker.select_option(same_layout)
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + same_layout)
+    expect(note).to_be_hidden()
+    expect(basic).to_be_enabled()
+    expect(basic).not_to_be_checked()
+    expect(clean).to_be_enabled()
+    expect(clean).not_to_be_checked()
+    page.locator("#mode-label summary").click()
+    basic.check()
+    clean.check()
+    expect(page.locator("#install")).to_have_text("Clean Install")
+    picker.select_option(target)
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target)
+    expect(note).to_be_visible()
+    expect(page.locator("#install")).to_have_text("Install COMPUTE")
+    for option in (clean,basic):
+        expect(option).to_be_disabled()
+        expect(option).not_to_be_checked()
     assert not errors, errors
     page.close()
 
@@ -129,13 +155,14 @@ def editor(browser, ble):
     page.close()
 
 
-with sync_playwright() as pw:
-    chrome = pw.chromium.launch(executable_path=shutil.which("chromium"))
-    for modern in (False, True):
-        installer(chrome, modern, False, "0.8.6-lib6")
-        for target in ("0.8.5-lib6-proxy", "0.8.4-dma", "0.8.3-fix"):
-            installer(chrome, modern, True, target)
-        editor(chrome, modern)
-    print(
-        "PASS Legacy and Modern version links, guarded LIB transitions, panel events on USB and BLE"
-    )
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        chrome = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        for modern in (False, True):
+            installer(chrome, modern, False, "0.8.6-lib6")
+            for target in ("0.8.5-lib6-proxy", "0.8.4-dma", "0.8.3-fix"):
+                installer(chrome, modern, True, target)
+            editor(chrome, modern)
+        print(
+            "PASS Legacy and Modern version links, guarded LIB transitions, panel events on USB and BLE"
+        )

@@ -54,7 +54,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
           access.inputs.set("controller",{...input,id:"controller",name:"Keys"});
           window.unplug=""")
     page.add_init_script("window.modern=true;("+setup+")()")
-    page.goto(ORIGIN + ("/editor.html" if editor else "/index.html"))
+    page.goto(ORIGIN + ("/editor.html" if editor else "/index.html?version=" + default_version))
     page.locator("#connect").click()
     if wireless:
         expect(page.locator("#state")).to_contain_text("Confirm on pedal")
@@ -82,14 +82,10 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#firmware-details")).to_have_count(0)
         picker = page.locator("#firmware-version")
         expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text([default_version + " · Recommended", "0.8.6-lib6 · Experimental", "0.8.5-lib6-proxy · Experimental", "0.8.4-dma · Experimental"])
+        expect(picker.locator("option")).to_have_text(["0.8.6-lib6 · Recommended", default_version + " · LIB5 Legacy"])
         expect(page.locator("#version-control")).to_be_visible()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
-        if version in ("0.8.1", "0.8.2-dma", "0.8.3", "0.8.4-dma", "0.8.5-lib6-proxy", default_version):
-            expect(page.locator("#basic-modules")).not_to_be_checked()
-        else:
-            expect(page.locator("#basic-modules")).to_be_checked()
-            page.locator("#basic-modules").uncheck()
+        expect(page.locator("#basic-modules")).not_to_be_checked()
         if layout == "LIB5":
             expect(page.locator("#clean-install")).not_to_be_checked()
             expect(page.locator("#keep-data")).to_be_visible()
@@ -107,9 +103,53 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
     page.close()
 
 
+def installer_choices(browser, origin=ORIGIN, local=True):
+    labels = ["0.8.6-lib6 · Recommended", "0.8.3-fix · LIB5 Legacy"]
+    page_url = origin + ("/index.html" if local else "/")
+    for query, version in (
+        ("", "0.8.6-lib6"),
+        ("?version=0.8.6-lib6", "0.8.6-lib6"),
+        ("?version=0.8.3-fix", "0.8.3-fix"),
+        ("?version=0.8.4-dma", "0.8.4-dma"),
+        ("?version=0.8.5-lib6-proxy", "0.8.5-lib6-proxy"),
+        ("?version=unknown", "0.8.6-lib6"),
+    ):
+        page = browser.new_page(viewport={"width": 390, "height": 850})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        if local:
+            page.route(ORIGIN + "/**", serve)
+        page.goto(page_url + query)
+        picker = page.locator("#firmware-version")
+        basic = page.locator("#basic-modules")
+        clean = page.locator("#clean-install")
+        status = page.locator("#pkgver")
+        expect(status).to_have_text("COMPUTE " + version)
+        expect(picker).to_have_value(version)
+        expect(picker.locator("option:not([hidden])")).to_have_text(labels)
+        if version in ("0.8.4-dma", "0.8.5-lib6-proxy"):
+            expect(picker.locator("option:checked[hidden][disabled]")).to_have_count(1)
+        expect(basic).to_be_enabled()
+        expect(basic).not_to_be_checked()
+        expect(clean).not_to_be_checked()
+        expect(page.locator("#install")).to_be_disabled()
+        basic.check()
+        other = "0.8.3-fix" if version == "0.8.6-lib6" else "0.8.6-lib6"
+        picker.select_option(other)
+        expect(status).to_have_text("COMPUTE " + other)
+        expect(picker.locator("option")).to_have_text(labels)
+        expect(page).to_have_url(page_url + "?version=" + other)
+        expect(basic).not_to_be_checked()
+        expect(clean).not_to_be_checked()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+        page.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        installer_choices(browser)
         check(browser, False, version="0.4.0-rc.1", layout="LIB4")
         check(browser, False, version="0.7.9")
         check(browser, False, version="0.8.1")

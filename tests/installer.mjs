@@ -61,7 +61,15 @@ assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-assert.deepEqual(installerChoices().map(build=>build.version),[defaultBuild,"0.8.6-lib6","0.8.5-lib6-proxy","0.8.4-dma"]);
+const recommended="0.8.6-lib6";
+const publicLabels=["0.8.6-lib6 · Recommended","0.8.3-fix · LIB5 Legacy"];
+assert.deepEqual(installerChoices().map(build=>build.version),[recommended,defaultBuild]);
+for (const modern of [false,true]) {
+  const lib6=await loadBuild(recommended,modern);
+  assert.equal(lib6.layout,"LIB6");
+  assert.equal(lib6.profile,modern ? "Modern" : "Legacy");
+  assert.equal(lib6.product,modern ? "BlackBox_977" : "BlackBox_976");
+}
 const memoryPair=await Promise.all([loadBuild("0.7.7-memory"),loadBuild("0.7.7-memory",true)]);
 assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
@@ -109,11 +117,16 @@ for (const ext of ["json", "fwsc"]) {
 globalThis.fetch = original;
 
 const html = await readFile(new URL("index.html", root), "utf8");
-const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {style:{},files:[],querySelector(){return {};},replaceChildren(...items) {this.options=items;}}]));
+const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {
+  style:{},files:[],querySelector(){return {};},
+  replaceChildren(...items) {this.options=items;},
+  append(item) {this.options.push(item);}
+}]));
 let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el, addEventListener() {} };
-globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
+// Keep the existing LIB5 installation fixtures pinned to their original package.
+globalThis.window = { location: { search: "?version="+defaultBuild }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
 el("basic-modules").checked = /\bchecked\b/.test(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0]);
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
@@ -159,20 +172,21 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
 assert.equal(elements.has("select-latest"), false);
 assert(!elements.has("version-options"));
 assert.deepEqual(el("firmware-version").options.map(option=>option.text),
-  [defaultBuild+" · Recommended","0.8.6-lib6 · Experimental","0.8.5-lib6-proxy · Experimental","0.8.4-dma · Experimental"]);
+  publicLabels);
 assert.equal(el("version-control").hidden,false);
 assert.equal(el("firmware-version").value,defaultBuild);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
 assert.equal(el("basic-modules").disabled,false);
-assert.equal(el("basic-modules").checked,true);
+assert.equal(el("basic-modules").checked,false);
 assert.match(html, /id="install-progress" hidden/);
 assert.equal(el("action-full").disabled,true);
 assert.equal(el("action-backup").disabled,true);
 assert.equal(el("action-stock").disabled,true);
 assert.equal(el("stock-go").hidden,true);
 el("clean-install").checked=true;
+el("basic-modules").checked=true;
 el("clean-install").onchange();
 assert.equal(el("install").textContent,"Clean Install");
 assert.equal(el("basic-modules").checked,true);
@@ -197,7 +211,6 @@ for (const version of [16, 19, 20, 21, 22, 23, 970]) {
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
 assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
-assert.match(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0],/\bchecked\b/);
 identified={id:{text:"BlackBox_974",model:"BlackBox",version:974},name:input.name,inputId:input.id,outputId:output.id};
 await el("connect").onclick();
 assert.equal(el("d-fw").textContent,"COMPUTE · Version unknown");
@@ -488,39 +501,44 @@ for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-
   await el("connect").onclick();
   assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
 }
+const fallbackLinks=[
+  "0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.5.2-dma2","0.5.2-dma",previousPublic,
+  previousBuild,previousRelease,"0.8.1","0.8.2-dma","0.8.3",...archivedTrials,"0.7.6-ble",
+  "0.7.5",rollbackVersion,"0.5.1-sram","m12-dma-live-04","m12-flash-headroom-01",
+  "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
+];
 // Each import URL initializes the installer once.
-for (const [query, expected] of new Map([
-  ["", defaultBuild], ["?version="+defaultBuild, defaultBuild], ["?version=0.6.0-parallel", defaultBuild], ["?version=0.6.1-parallel", defaultBuild], ["?version=0.6.2-ui", defaultBuild], ["?version=0.5.2-dma2", defaultBuild], ["?version=0.5.2-dma", defaultBuild], ["?version="+previousPublic, defaultBuild], ["?version="+previousBuild, defaultBuild],
-  ["?version="+previousRelease,defaultBuild],
-  ["?version=0.8.6-lib6","0.8.6-lib6"],
+for (const [query, expected] of [
+  ["",recommended],
+  ...fallbackLinks.map(version=>["?version="+version,recommended]),
+  ["?version="+defaultBuild,defaultBuild],
+  ["?version="+recommended,recommended],
   ["?version=0.8.5-lib6-proxy","0.8.5-lib6-proxy"],
-  ["?version=0.8.1",defaultBuild], ["?version=0.8.2-dma",defaultBuild], ["?version=0.8.3",defaultBuild], ["?version=0.8.4-dma","0.8.4-dma"],
-  ...archivedTrials.map(version=>["?version="+version, defaultBuild]),
-  ["?version=0.7.6-ble",defaultBuild], ["?version=0.7.5",defaultBuild],
-  ["?version="+rollbackVersion,defaultBuild],
-  ["?version=0.5.1-sram",defaultBuild],
-  ["?version=m12-dma-live-04", defaultBuild],
-  ["?version=m12-flash-headroom-01", defaultBuild], ["?version=m12-adaptive-recovery-01", defaultBuild], ["?version=m9-budget-01", defaultBuild],
-  ["?version=m3-gate-01", defaultBuild], ["?version=0.2.2", defaultBuild],
-  ["?version=unknown", defaultBuild],
-  ["?version="+hardwareDspBuild,defaultBuild]
-])) {
+  ["?version=0.8.4-dma","0.8.4-dma"],
+]) {
   window.location.search = query;
   const url = new URL(entry, root);
   url.searchParams.set("scenario", expected + query);
   await (await import(url)).ready;
   assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
   assert.equal(el("firmware-version").value,expected);
-  if ([`?version=${defaultBuild}`, "?version=0.8.4-dma","?version=0.8.5-lib6-proxy","?version=0.8.6-lib6"].includes(query)) {
-    assert.equal(el("basic-modules").checked,false);
-    assert.equal(el("clean-install").checked,false);
+  const options=el("firmware-version").options;
+  assert.deepEqual(options.filter(option=>!option.hidden).map(option=>option.text),publicLabels);
+  if ([recommended,defaultBuild].includes(expected)) {
+    assert.equal(options.length,2);
+  } else {
+    assert.equal(options.length,3);
+    assert.equal(options[2].value,expected);
+    assert.equal(options[2].disabled,true);
   }
+  assert.equal(el("basic-modules").checked,false);
+  assert.equal(el("clean-install").checked,false);
   assert.equal(el("version-control").hidden,false);
 }
 for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
   window.location.search=query;
   await (await import(new URL(entry+"&scenario="+encodeURIComponent(query),root))).ready;
-  assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+  assert.equal(el("pkgver").textContent,"COMPUTE "+recommended);
   identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket",version:902}};
   await el("connect").onclick();
   assert(el("resume").disabled);
@@ -553,4 +571,4 @@ await el("connect").onclick();
 assert.match(el("state").textContent,/0\.8\.0-alpha/);
 assert.equal(el("connect").textContent,"Connect");
 assert.equal(el("pedal-version").textContent,"");
-console.log("PASS sole recommended firmware, archive integrity, protected updates and editor version floor");
+console.log("PASS public firmware choices, direct links, archive integrity, protected updates and editor version floor");

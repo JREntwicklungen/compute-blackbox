@@ -22,15 +22,20 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Current development release
 
-**COMPUTE 0.8.3-fix** is the current firmware for Legacy and Modern. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install COMPUTE 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw) · [Changelog](CHANGELOG.md)
+The Firmware Installer offers two versions. Both support Legacy and Modern hardware.
+
+- **0.8.6-lib6 · Recommended** is selected by default and adds PRESET BANK. [Firmware Installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [PRESET BANK and LIB6 transition guide](docs/PRESET-BANK.md)
+- **0.8.3-fix · LIB5 Legacy** keeps the LIB5 layout. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw)
+
+The earlier trial builds are available through direct links. [0.8.4-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.4-dma) · [0.8.5-lib6-proxy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.5-lib6-proxy) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. The installer selects the Legacy or Modern package automatically. [Archived firmware](web/firmware-archive.js)
 
 0.8.3-fix includes the Adaptive DMA recovery and diagnostics from 0.8.2-dma. If the buffer jumps, keep the pedal powered, connect Sound Editor over USB and choose **Settings → Diagnostics → Copy Diagnostics**. The report keeps the last rise separately from the current graph. [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Adaptive DMA measurements](docs/evidence/082-dma/README.md)
 
-**Back up before updating.** To keep presets, settings and the installed library, leave **Clean install** and **Install basic modules** off. The installer uses these defaults for 0.8.1, 0.8.2-dma and both builds of 0.8.3. Keep the original backup for recovery. Older firmware may reject an entire group of eight presets containing a new route or LLP5 MIDI assignments.
+**Back up before updating.** For an in-place update, **Clean install** and **Install basic modules** start off. Keep them off to retain presets, settings and the installed library. For a LIB5 ↔ LIB6 transition the installer disables both options and verifies a backup before writing. Keep the entire backup folder. [Transition and rollback steps](docs/PRESET-BANK.md)
 
-The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation and needs no backup folder. Keep the tab open to resume an interrupted installation.
+The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation. Follow the installer’s backup prompts and keep the tab open to resume an interrupted installation.
 
 Recent LLFX additions include the new [OCTAVER](modules/pedal-effects/OCTAVER.md), [CABINET](modules/pedal-effects/cabinet/README.md), measured [MUFF PRO](modules/pedal-effects/MUFF-PRO.md), [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) and [MISTRESS](modules/pedal-effects/ELADY.md), plus independent dry levels on FET COMP and OPTO COMP. Modules can be updated separately from firmware.
 

@@ -1,9 +1,14 @@
 # COMPUTE changelog
 
+## Firmware Installer · LIB6 recommended
+
+- The installer defaults to [0.8.6-lib6 · Recommended](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.6-lib6). It also offers [0.8.3-fix · LIB5 Legacy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix). Both versions include Legacy and Modern hardware packages.
+- The trial builds [0.8.4-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.4-dma) and [0.8.5-lib6-proxy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.5-lib6-proxy) remain installable through their direct links.
+
 ## 0.8.3-fix
 
 - RIGHT now remembers the scene and assignment from the first contact. A scene, preset or assignment change during debounce cancels the gesture, even if the contact bounces. Short LIVE presses still navigate on release and holds reach LLFX at 300 ms.
-- The installer offers only [0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) for Legacy and Modern. Both 0.8.3 builds support in-place updates with the installed library, settings and presets intact.
+- [0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) shipped for Legacy and Modern. Both 0.8.3 builds support in-place updates with the installed library, settings and presets intact.
 
 ## 0.8.3
 

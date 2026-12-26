@@ -1,6 +1,8 @@
 # COMPUTE engineering index
 
-Read this file on the branch under review. For the current installer default read `defaultVersion` in [the catalog](../web/catalog.js). For available effects use [the module catalog](../web/modules/catalog.json). Build IDs in the roadmap and investigation logs identify particular experiments. The build script resolves the profile, slot and output directory. The current diagnostic and regular development profiles can differ. [Build script](../tools/build.sh)
+Read this file on the branch under review. The first entry in `installerChoices()` is the public installer default. The catalog's `defaultVersion` is the existing LIB5 default for tools. [Firmware catalog](../web/catalog.js) · [Module catalog](../web/modules/catalog.json)
+
+Build IDs in the roadmap and investigation logs identify particular experiments. The build script resolves the profile, slot and output directory. The current diagnostic and regular development profiles can differ. [Build script](../tools/build.sh)
 
 | Working on | Read first | Evidence / next lookup |
 | --- | --- | --- |
@@ -15,7 +17,7 @@ Read this file on the branch under review. For the current installer default rea
 
 ## Firmware identity and publication
 
-Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. The installer defaults to the current paired release. For an opt-in trial, stage the pair with `--experimental` on its branch and explicitly include the version in `installerChoices()`. Keep the recommended pair and its digest intact. Recovery and diagnostic builds stay out of the picker. Staging a successor moves the previous version's digest to `web/firmware-archive.js`. Emergency recovery can resume a named older package. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
+Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. For an opt-in trial, stage the pair with `--experimental` on its branch. Expose a public direct link through `installerLinkChoice()` and use `installerChoices()` for entries in the main picker. Keep the recommended pair and its digest intact. Recovery and diagnostic builds stay out of the picker. Staging a successor moves the previous version's digest to `web/firmware-archive.js`. Emergency recovery can resume a named older package. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
 
 Commit the firmware inputs first. From a checkout with Git history, run `python3 tools/stage_firmware.py`. It builds and checks both profiles, stages their packages and publishes their digest in the catalog. For an explicitly requested rebuild of the same version use `--refresh-build`. Include `--experimental` when refreshing an existing experimental entry while preserving the recommended release. It gives the new packages build-specific filenames, archives the previous manifest and advances the current manifest. Build is the abbreviated Git commit of the latest firmware or build input change. Run `python3 tools/stage_firmware.py --check` to compare local builds with the staged files, `node tests/installer.mjs`, `node tests/firmware_update.mjs` and `python3 tests/firmware_identity.py`. Follow the [publication workflow](../.agents/skills/compute-release/SKILL.md) for deployment.
 
