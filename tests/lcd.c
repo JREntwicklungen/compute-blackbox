@@ -50,15 +50,22 @@ static void update_screen(void)
         assert(!windows && !memcmp(screen,reference,sizeof screen));
     }
     assert(screen[0][0]==BLK);
-    unsigned white=0, yellow=0, gray=0;
+    unsigned white=0, yellow=0, gray=0, first=240, last=0;
     for (unsigned y=0;y<240;++y)
         for (unsigned x=0;x<240;++x) {
             uint16_t color=screen[y][x];
-            white+=y>=60 && y<100 && color==WHT;
-            yellow+=y>=102 && y<142 && color==COMPUTE_YELLOW;
-            gray+=y>=161 && y<181 && color==0xbdf7;
+            if (y>=58 && y<98 && color) {
+                if (x<first) first=x;
+                if (x>last) last=x;
+                white+=color==WHT;
+            }
+            yellow+=y>=100 && y<148 && color==COMPUTE_YELLOW;
+            gray+=y>=164 && y<184 && color==0xbdf7;
         }
     assert(white && yellow && gray);
+    assert(first==(240-LOGO_W)/2 && last-first+1==LOGO_W);
+    wordmark_draw(100,0,LOGO_W,COMPUTE_YELLOW);
+    assert(!memcmp(screen,reference,sizeof screen));
     ota_show(9,-14);
     memcpy(reference,screen,sizeof screen);
     lcd_rect(0,0,240,240,BLK);
