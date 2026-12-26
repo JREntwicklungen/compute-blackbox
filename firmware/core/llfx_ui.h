@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LMD1 foreground presentation trailer, following all migration rows.
 enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8, UI_REF=3, UI_ALT=4 };
+enum { UI_SELECT=2, UI_SEMITONES, UI_KNOB, UI_BIPOLAR, UI_TOGGLE, UI_SEGMENTED };
 static __attribute__((noinline)) const uint8_t *fx_ui(const uint8_t *p)
 {
     const uint8_t *m=fx_metadata(p);
@@ -61,8 +62,10 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
     unsigned sync=0;
     const uint8_t *d=u+end;
     for (unsigned i=0;i<count;++i,d+=2) {
-        if (d[1]>3) return FX_FORMAT;
-        unsigned unit=fx_param(p,i)[19];
+        unsigned widget=d[1];
+        if (widget>UI_SEGMENTED) return FX_FORMAT;
+        const uint8_t *c=fx_param(p,i);
+        unsigned unit=c[19];
         if (unit==LLFX_UNIT_SYNC && p[6]==5 && fx_control(p,count-1).unit==LLFX_UNIT_SYNC_ENABLE) unit=0;
         if (unit==LLFX_UNIT_SYNC_ENABLE) unit=LLFX_UNIT_SYNC;
         if (tree && d[0]==UI_SETUP) {
@@ -71,9 +74,11 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
             if (unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_SYNC) return FX_FORMAT;
         } else if (d[0]>ui_groups(u) ||
                    (tree && (unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_SYNC))) return FX_FORMAT;
-        const uint8_t *c=fx_param(p,i);
-        if ((d[1]==2 && !fx_u16(c+22)) ||
-            (d[1]==3 && !ui_range(c,48))) return FX_FORMAT;
+        if ((widget==UI_SELECT && !fx_u16(c+22)) ||
+            (widget==UI_SEMITONES && !ui_range(c,48)) ||
+            (widget==UI_TOGGLE && fx_u16(c+14)-fx_u16(c+12)!=c[18]) ||
+            (widget==UI_SEGMENTED && (!fx_u16(c+22) || c[19]>=LLFX_UNIT_HZ_TABLE)))
+            return FX_FORMAT;
     }
     const uint8_t *groups=d;
     for (unsigned i=0;i<ui_groups(u);++i,d+=UI_SECTION) {
@@ -107,7 +112,7 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
         const uint8_t *c=fx_param(p,d[0]);
         unsigned max=fx_u16(d+6);
         if (d[1]==UI_ALT) {
-            if (u[end+2*d[0]+1]==3 || fx_u16(fx_metadata_control(p,d[0])+6)) return FX_FORMAT;
+            if (u[end+2*d[0]+1]==UI_SEMITONES || fx_u16(fx_metadata_control(p,d[0])+6)) return FX_FORMAT;
             for (unsigned j=2;j<end;++j)
                 if (!(ext && (j==7 || j==8)) && u[j]==d[0]+1) return FX_FORMAT;
             for (const uint8_t *r=placements;r<d;r+=UI_RULE)
@@ -198,7 +203,7 @@ static __attribute__((noinline)) int fx_step_index(const FxInstance *inst,unsign
 static int fx_signed_control(const FxInstance *inst,unsigned field)
 {
     const uint8_t *u=fx_ui(inst->image);
-    return u ? u[ui_header(u)+2*field+1]==3 : fx_pitsch(inst) && ps_signed(field);
+    return u ? u[ui_header(u)+2*field+1]==UI_SEMITONES : fx_pitsch(inst) && ps_signed(field);
 }
 
 static int fx_writable(const FxInstance *inst,unsigned field)

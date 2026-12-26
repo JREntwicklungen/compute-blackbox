@@ -263,6 +263,38 @@ of capability byte 5. ED_SLOT mode 5 returns revision-checked pages of
 up to 96 bytes plus SPL1 resource indices and the total layout length.
 The editor shares the existing module definition cache for incremental reads.
 
+COMPUTE 0.8.9 accepts four more presentation hints in the same widget byte.
+The existing codes are `auto` (0), `slider` (1), `select` (2) and
+`semitones` (3).
+
+| Code | `widget` | Presentation |
+|---|---|---|
+| 4 | `knob` | Rotary control for a numeric range, discrete steps or choices. |
+| 5 | `bipolar` | Rotary control with a marked midpoint. Values still use the descriptor's range and step. |
+| 6 | `toggle` | Two-position switch. The descriptor must have exactly two values. Optional choices label both states. |
+| 7 | `segmented` | Mutually exclusive buttons backed by the descriptor's choices, with the usual choice table limits. |
+
+For example, in `module.ui.json`:
+
+```json
+{
+  "version": 2,
+  "primary": ["CUTOFF", "DETUNE", "SUB", "WAVE"],
+  "controls": {
+    "CUTOFF": {"widget": "knob"},
+    "DETUNE": {"widget": "bipolar"},
+    "SUB": {"widget": "toggle"},
+    "WAVE": {"widget": "segmented"}
+  }
+}
+```
+
+In the module manifest, give SUB two values, optionally labeled with
+`choices` such as `["OFF", "SUB"]`. Define WAVE with choices such as
+`["SAW", "PULSE", "TRI"]`. The pedal uses its standard parameter screens.
+Use codes 4–7 only with firmware and editor clients that accept them.
+Earlier firmware and the current Sound Editor reject these codes.
+
 ### Onboard sequence editor
 
 A packed module may put 2–32 unique parameter names in `sequence.steps`
