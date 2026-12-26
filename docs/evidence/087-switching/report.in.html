@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COMPUTE 0.8.7 · Переключение пресетов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#142d34;font:16px/1.53 system-ui,sans-serif;--line:#d5e0dc;--green:#006756;--orange:#ac4819;--ink:#112f36}html{scroll-padding-top:64px}header{background:#102e36;color:#fff;padding:42px 0 34px;border-top:5px solid #61d9af}main,header>div,nav>div,footer{width:min(1140px,93%);margin:auto}h1{font-size:clamp(34px,4.7vw,62px);letter-spacing:-.043em;font-weight:650;line-height:1.04;margin:22px 0}header p{max-width:825px;color:#deece7;font-size:18px}small,.sm,figcaption{font-size:13px;color:#4e676a}.tag{font:bold 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.3px;color:#80e7c2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(223px,100%),1fr));gap:18px;margin-top:24px}.kpi{padding-top:12px;border-top:1px solid #486368}.kpi b{display:block;color:#9ceacb;font-size:28px;letter-spacing:-.03em}.kpi span{font-size:13px;color:#dae6e3}.kpi em{color:#ffbb85;font:inherit}nav{background:#fff;position:sticky;z-index:2;top:0;box-shadow:0 1px 5px #142d3420}nav div{display:flex;gap:24px;overflow:auto;white-space:nowrap}nav a{display:block;padding:13px 0;font-weight:620;font-size:14px;color:#17554f;text-decoration:none}a{color:var(--green)}section{padding:30px 32px;background:#fff;margin:23px 0;border:1px solid var(--line);border-radius:12px;min-width:0}h2{font-size:clamp(23px,3vw,32px);letter-spacing:-.027em;margin:0 0 10px;line-height:1.17}h3{font-size:19px;margin:21px 0 10px}p{margin:10px 0;max-width:94ch}p+div{margin-top:16px}article{min-width:0}code{font: .91em ui-monospace,monospace;background:#eff4f2;padding:1px 4px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{text-align:right;border-bottom:1px solid #e2e8e6;padding:8px 11px}th{position:sticky;top:0;background:#eaf1ee;color:#365254;font-size:13px;z-index:1}th:first-child,td:first-child{text-align:left}tbody tr:hover{background:#f1faf6}.scroll{overflow:auto;max-height:520px;overscroll-behavior-x:contain;margin:12px 0}.good{color:var(--green)}.bad{color:var(--orange)}.note{padding:13px 17px;border-left:4px solid #cb6937;background:#fdf4eb;color:#75421e;border-radius:3px;margin:14px 0;font-size:15px}.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin:16px 0}label{display:flex;flex-direction:column;max-width:100%;gap:3px;font-size:13px;color:#426367}button,select{background:#fff;border:1px solid #a8c0bb;padding:9px 14px;border-radius:6px;color:#153a3e;font:500 15px system-ui;cursor:pointer;max-width:100%}button{background:#145c53;color:white}button:hover{background:#0b453e}canvas{width:100%;display:block;border-radius:9px;background:#112f36;height:265px}figure{margin:12px 0}.key{display:flex;flex-wrap:wrap;gap:12px 20px;font-size:13px}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}.bar{height:23px;display:flex;background:#f0f3f2;margin:5px 0 10px;border-radius:4px;overflow:hidden}.bar span{height:100%}summary{cursor:pointer;color:var(--green);font-weight:600;padding:10px 0}footer{font-size:13px;padding:8px 0 40px;color:#48696b}li{margin:7px 0}ul,ol{padding-left:22px}.tick{font-size:13px;color:#46716a;letter-spacing:.1em;font-weight:bold;margin-bottom:8px}.wrap{overflow-wrap:anywhere}
+@media(max-width:720px){section{padding:18px 14px}header{padding-top:26px}.grid{gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}.kpi b{font-size:21px}header p{font-size:16px}table{font-size:13px}th,td{padding:8px 7px}.scroll{max-height:390px}nav div{gap:15px}}
+@media print{body{background:white}nav,.controls{display:none}.scroll{overflow:visible;max-height:none}section{break-inside:avoid}table{font-size:10px}td,th{padding:3px}*{print-color-adjust:exact}}
+</style>
+<header><div>
+<div class="tag">COMPUTE · 0.8.7-switching &nbsp; / &nbsp; PI32 · COMPUMULATOR strict</div>
+<h1>Пауза при смене пресета</h1>
+<p>Повторный обход 40 пресетов ускорился почти втрое. При первом переходе на QUADRAMASCHINE около 96 мс уходит на измерение нагрузки четырёх модулей. Полный тест сохранён для защиты DMA.</p>
+<div class="grid">
+<div class="kpi"><span>Второй круг · медиана, мс</span><b>21,55 → 7,42</b></div>
+<div class="kpi"><span>Повтор QUADRAMASCHINE, мс</span><b>13,60 → 9,35</b></div>
+<div class="kpi"><span>Смена драйва · прогрев, мс</span><b>9,15 → 6,90</b></div>
+<div class="kpi"><span>Первый переход P → Q, мс</span><b><em>109,38 → 107,88</em></b></div>
+</div></div></header>
+<nav><div><a href="#times">Время</a><a href="#trace">Этапы</a><a href="#probe">LLFX</a><a href="#cache">Кеш</a><a href="#wave">Осциллограммы</a><a href="#tails">Хвосты</a><a href="#usb">USB</a><a href="#limits">Память и CI</a><a href="#method">Проверка</a></div></nav>
+<main>
+<section id="times"><div class="tick">01 / ИТОГИ</div><h2>От команды до сигнала</h2>
+<p>Legacy, 48 кГц, DMA8. P означает PROBLEMATIK, Q означает QUADRAMASCHINE. Использованы исходные LLP пользователя. Сравниваются сборки <code>007054af9318</code> и <code>d3ae06b6b235</code>. Все значения получены в модели.</p>
+<div class="note"><b>Экспериментальная сборка.</b> Девять превышений нулевых порогов CI по памяти и нагрузке. Во время остановки есть потери USB. Аппаратная проверка не проводилась.</div>
+<div class="controls"><label>Выборка<select id="group"><option value="short">Основные переходы</option><option value="all">Все 30 сравнений</option><option value="repeat">Только серии</option></select></label><label>Метрика, мс<select id="metric"><option value="signal_ms_median">Первый сигнал</option><option value="gap_ms_median">Провал PCM</option><option value="masked_ms_median">Маска IRQ</option><option value="full_ms_median">Master на уровне</option><option value="profile_ms_median">Профилирование</option></select></label><button id="export">Скачать таблицу CSV</button></div>
+<div id="timesTable"></div>
+<p class="sm">В таблице медианы. Для серий указаны также процентили времени до сигнала новой сборки. N — число команд. Для одной команды показан единственный результат. Применён метод ближайшего ранга, при малых N p99 равен максимуму. Δ = новая − исходная.</p>
+<p>Для одинаковых AMP и CAB медиана улучшилась, хотя p95 вырос с 10,438 до 11,375 мс. Перестановка модулей в одном опыте заняла на 2,125 мс больше. Меньшая длительность маски не гарантирует более раннего открытия Master. Влияют момент обслуживания команды и характер сигнала.</p>
+<p>Порог PCM составляет −60 dBFS по любому каналу. После снятия маски задержка самого эффекта и тихие участки DI могут отдалить пересечение порога. Например, на втором круге SLOW SWELL пересёк его через 57,938 мс. Время подготовки и возврат Master доступны отдельно.</p>
+</section>
+<section id="trace"><div class="tick">02 / ХРОНОМЕТРАЖ</div><h2>Из чего складывается пауза</h2>
+<div class="controls"><label>Профиль<select id="board"><option value="unified">Legacy</option><option value="modern">Modern</option></select></label><label>Сценарий<select id="scenario"></select></label><label>Команда<select id="idx"></select></label></div>
+<div id="bars"></div><div id="traceTable"></div><div id="detailTable"></div><div id="irqTable"></div>
+<p class="sm">Полосы показывают время внутри llp_load. В полосе остатка учтены чтение, выделение памяти, публикация и запуск. Верхняя шкала общая для выбранного сравнения. Метки входа в загрузчик, первого вызова графа после старта аудио и уровней PCM отсчитаны от запроса. Для пустой цепи вызов графа может отсутствовать. Обработку нового графа дополнительно проверяют по CRC и активному слоту. Прочерк означает отсутствие измерения или события.</p>
+<p>У P → Q в исходной LIB6 профилирование занимает 95,908 из 106,530 мс загрузки. У Q → P это 79,492 из 88,457 мс. В повторе Q → Q профилирования уже не было. Сравнение варианта на 64 записи со следующим этапом изолирует стоимость повторной валидации. Устранение второй проверки сократило число валидаций с 8 до 4, использование проверенного образа в SRAM — с 4 до 0. Время llp_stage сократилось с 6,048 до 0,041 мс.</p>
+<details><summary>Чтение, публикация и холодная пересборка</summary><p>Обычный путь проходит через park_audio, чтение пресета, llp_stage, восстановление параметров, позицию банка и публикацию графа с допуском DMA. При нехватке SRAM llp_recall_cold сначала проверяет возможность загрузки и восстановления, освобождает нужную память и повторяет подготовку. Проверки холодного восстановления оставлены. Временное открытие IRQ для курсора не означает открытия Master.</p><p>В файле phases.csv.gz для каждой наблюдаемой функции приведены число вызовов, байты, полное и собственное время. Вычитаются только видимые вложенные вызовы. Встроенный поиск, часть инициализации и код без отдельного символа остаются в родительской функции. Суммировать полные времена разных уровней нельзя. В sequence.csv сохранён порядок операций.</p></details>
+</section>
+<section id="probe"><div class="tick">03 / ПЕРВЫЙ ЗАПУСК</div><h2>Что измеряет прошивка</h2>
+<p>Обычный синхронный LLFX получает 8 192 кадра при DMA8 и ещё 8 192 при DMA16. В новой сборке оценка нагрузки HARMONIK FUZZ заняла 41,59 мс, для самого QUADRAMASCHINE — 36,30 мс.</p>
+<div class="controls"><label>Размер блока<select id="quantum"><option>8</option><option>16</option></select></label><label>Сравнить с окном, кадров<select id="window"><option>2048</option><option selected>4096</option><option>8192</option></select></label></div>
+<div id="probeTable"></div>
+<p class="sm">Время профиля охватывает оба размера. Время вызовов учитывает только fx_time_call выбранного размера. Пики показаны в тиках, возвращённых этим измерителем. Момент пика — конец первого блока с максимумом. Короткие окна пересчитаны по префиксам того же полного прогона.</p>
+<p>QUADRAMASCHINE достигает пика DMA8 на кадре 6 040, PITSCHMASCHINE на 7 560. Сокращение окна до 4 096 уже занижает оценку. Очистка перед каждым размером изолирует состояние. Для QUADRAMASCHINE суммарно менее миллисекунды остаётся на подготовку сигнала, очистки и прочее вне измеренных вызовов.</p>
+<p>У POLYHARM отдельная процедура на 12 288 кадров, у NAM два разбиения по 8 кадров и 16 вызовов суммарно. Его стоимость DMA16 рассчитывается отдельно. CAB IR с SPL и асинхронные wet-эффекты не проходят общий цикл. POLY24 занимает около 110 мс. POLYSYNTH отсутствовал в доступном каталоге.</p>
+</section>
+<section id="cache"><div class="tick">04 / ПОВТОРНОЕ ИСПОЛЬЗОВАНИЕ</div><h2>Когда можно пропустить работу</h2>
+<p>При загрузке нового экземпляра с тем же образом пригодны предварительные оценки DMA8 и DMA16. В 40 пресетах второго круга это устраняет все 40 повторных прогонов. При сохранении того же экземпляра оценка вообще не запрашивается.</p>
+<div id="cacheTable"></div>
+<div class="grid"><article><h3>Оценка в SRAM</h3><p>Ключ объединяет CRC образа и 32-битный отпечаток ID, версии, стартовых параметров, BPM и частоты. В измерение попадают заводские или мигрированные значения до восстановления снимка LLP. Данные не переносят состояние, решение о допуске цепи или историю отказов DMA.</p></article><article><h3>Образ в SRAM</h3><p>Только при остановленном аудио и свободном работнике сверяются поколение, ID, версия, размер и CRC с текущей записью LIB6. Завершившие работу временные экземпляры исключены. Повторный монтаж сбрасывает доверие. Неизвестная порча NOR при наличии кода в SRAM обнаружится при следующем полном чтении.</p></article></div>
+<details><summary>FIFO, LRU и цена постоянного хранения</summary>
+<p>При обходе 40 эффектов предел в 40 записей достаточен, в нём нет резерва для других настроек. 64 записи укладываются в бюджет, сохраняют простое кольцо и не требуют изменений при попадании. Модель ниже сравнивает два алгоритма. В ней учтён первый профиль на старте.</p>
+<div class="controls"><label>Распределение запросов<select id="pattern"><option value="walk">40 модулей × 2</option><option value="hot">10 частых + 1 новый × 70</option><option value="overflow">65 модулей × 2</option></select></label></div><div id="policyTable"></div>
+<p>На втором синтетическом потоке при 64 записях LRU выигрывает 10 промахов из 770. В двух обходах из 40 и 65 преимуществ нет. CLOCK не добавлялся. В нативном тесте 64 разных темпа, повтор до вытеснения, переход через конец кольца и повтор после вытеснения проверены счётчиком вызовов.</p>
+<p>После перезагрузки кеш пуст. У каталога LIB6 доступно 3 840 байт на копию, занято 3 384, остаётся 456. Для 144 оценок нужно уже 1 728 байт без версии алгоритма и защиты записей, для 64 нужно 768. У 32 остаётся 72 байта, но требуется изменить протокол фиксации, восстановление и совместимость копий каталога.</p>
+<p>Измерение при установке добавило бы в наблюдавшихся случаях ориентировочно 5–110 мс на обычный синхронный модуль и потребовало бы подготовки DSP. Сохранение после первого запуска добавляет операции NOR. Ожидание штатного обновления каталога оставляет результат несохранённым вплоть до выключения. Для этого этапа выбрано 0 дополнительных записей, секторов и байтов Flash под постоянные оценки. Размер кода и износ не реализованных вариантов не измерялись.</p></details>
+</section>
+<section id="wave"><div class="tick">05 / MASTER</div><h2>Плавное выключение и возврат звука</h2>
+<div class="controls"><label>Осциллограмма Legacy<select id="waveCase"></select></label><label>Масштаб времени<select id="zoom"><option value="all">Весь интервал</option><option value="down">Начало спада</option><option value="up">Открытие Master</option></select></label><label>Амплитуда PCM<select id="scale"><option value="auto">Общий автодиапазон</option><option value="full">Полная шкала</option></select></label></div>
+<figure><canvas id="scope" role="img" aria-label="Выходной PCM и уровень Master до и после изменения"></canvas><figcaption id="caption"></figcaption></figure>
+<p>Бирюзовая кривая показывает минимумы и максимумы левого канала. Жёлтая — относительный коэффициент Master в начале блока, отметка 0 мс — команда. Маркер порога относится к любому каналу. Шаг огибающей PCM составляет 8 кадров, для длинных хвостов 48 кадров. Видны фактические провалы рендера, включая периоды маскирования.</p>
+<p>В каждом из 338 наблюдаемых вызовов загрузки кандидата Master открылся один раз. Длительность спада по меткам IRQ составила 2,662–2,673 мс, подъёма 2,649–2,668 мс. Сохранено по 128 кадров. Во внутренних окнах тишины пиковое значение обоих каналов равно нулю. При совместимых сценах маски и нового подъёма нет.</p>
+<p class="sm">Измерены тон 440 Гц, низкий тон 41 Гц, ограниченный по амплитуде вход, DI и импульс. В edges.csv приведены амплитуда, максимальный шаг PCM и модуль среднего на коротких интервалах. Эти показатели не доказывают отсутствие слышимых щелчков или постоянного смещения ЦАП. После открытия Master вызовы RAW с ненулевым уровнем обнаружены только на штатных переходах к пустой цепи.</p>
+</section>
+<section id="tails"><div class="tick">06 / СОСТОЯНИЕ DSP</div><h2>Что остаётся после импульса</h2>
+<p>До первой команды на входе одиночный импульс, затем нули. Окно измерения открывается через 3 000 кадров после каждой команды и заканчивается за 512 кадров до следующей границы. Считаются ненулевые отсчёты обоих каналов. Маска sync и активность wet сняты контрольной командой.</p>
+<div id="tailTable"></div>
+<p>У REVERSE DELAY сохранена история и после возврата Master виден хвост. При TAILS OFF после удаления наблюдается тишина. Два хвоста имеют маску 3. При повторном включении владение вернулось в активный граф. В wet lane проверены ANALOG BBD и ROOM. Попытка занять занятую линию другим эффектом отклонена обеими версиями, остался пресет 0. Следующая загрузка успешна.</p>
+<p class="sm">Выход во время полной остановки прерывается. В cold проверено принудительное освобождение памяти с двумя REVERSE DELAY и ANALOG BBD. Там подан тон, возможен сброс истории. В отдельном нативном тесте с новой ревизией заголовка REVERSE DELAY и тем же DSP у старого хвоста осталось 20 ненулевых отсчётов. Новый экземпляр на нулевом входе молчал. Для двух разных реализаций DSP на PI32 эта проверка остаётся открытой.</p>
+</section>
+<section id="usb"><div class="tick">07 / USB AUDIO</div><h2>Потери при загрузке</h2>
+<p>Модель USB с хостом, Legacy. OUT — потерянные пакеты воспроизведения. IN — запросы записи при пустой конечной точке. Значения приведены за весь прогон одного перехода.</p><div id="usbTable"></div>
+<p>При повторном Q → Q дуплекс теряет 0 OUT и 1 IN вместо 6 и 7. На холодных цепях потери остаются значительными. Штатный сервис зависит от хода аудио. Независимая раздача тишины потребовала бы обслуживания конечных точек и буферов при остановленном графе, включая проверку исполнения во время NOR. Эту схему не вводили.</p>
+</section>
+<section id="limits"><div class="tick">08 / РЕСУРСЫ И ОГРАНИЧЕНИЯ</div><h2>Что изменилось в сборках</h2>
+<p>Дополнительно занято 800 Б SRAM, включая 672 Б на расширение Hint и 128 Б на поколения. Приложение выросло на 488 Б. Пулы LLFX, BLERAM, NOINIT, физическая разметка, ABI 1.4 и ёмкость пользовательской библиотеки сохранены.</p>
+<div id="memTable"></div>
+<h3>Контроль в установившемся режиме</h3><div id="steadyTable"></div>
+<p>В одинаковых запусках без PC видны разнонаправленные изменения CPU0 и рост отдельных пиков. В контрольном тесте DMA16 задержка импульса остаётся 32 кадра. В 59 прогонах каждого варианта нет поздних блоков, перезаписи, срывов deadline, wet, NAM или SPL. Минимальный запас strict составляет 34,828 мкс у базы и 38,471 мкс у кандидата. Систематического роста DMA в этих сценариях нет.</p>
+<div class="note"><b>CI не пройден.</b> В локальном запуске agent_checks завершились с ошибкой два сравнения аудио и одно сравнение памяти. Все девять превышений ниже относятся к разнице с исходной LIB6. Шесть прежних отклонений LIB6 относительно более ранней карты памяти в это число не входят. Пороги остались без изменений.</div>
+<div id="ciTable"></div>
+<p>Отдельно сохранены предупреждения strict о маскировании DMA и потере USB. При принудительной смене 8 → 32 → 8 обе версии отмечают остановку DMA и аппаратный MUTE. Суммарный разрыв между DMA увеличился с 21 до 39 кадров, на 0,375 мс. Маскирование и аппаратная пауза измеряются раздельно.</p>
+<details><summary>Все прогоны PI32 и запас времени</summary><div id="allRuns"></div></details>
+</section>
+<section id="method"><div class="tick">09 / МЕТОДИКА</div><h2>Границы проверки</h2>
+<p>Внешний наблюдатель собирал PC, время возврата и состояние Master из отдельной копии COMPUMULATOR. Образы прошивки не инструментированы. Сверка десяти пар наблюдаемого и штатного интерпретатора дала одинаковый PCM и число маскированных блоков. Восемь отдельных сравнений P, Q и обоих переходов при одинаковом возрасте DSP совпали побитово по 24 000 кадров каждое.</p>
+<p>Модель использует MIDI Program Change по USB. В отдельных испытаниях работали сцены, панель с энкодером и переход в другой банк, заполненная фрагментированная библиотека и старый CABINET v4. Время панели отсчитывается от отпускания кнопки. Проверки редактора, MIDI Learn и BLE выполнены на моделях протокола и в браузере. Времена физической кнопки, радиоканала BLE и полного пути из редактора не измерены.</p>
+<p>Нативная модель на исходных LLFX для каждой версии прошла 10 000 смешанных и 3 200 упорядоченных переключений, два удержания по 600 секунд, инъекции ошибок NOR и I²S, повторное монтирование и проверку CRC. Это отдельный тест целостности, его результаты не входят в процентили PI32.</p>
+<h3>На физической педали</h3>
+<ol><li>Сохранить резервную копию и проверить способ восстановления. Для каждой ревизии использовать свой стенд LIB6. Не начинать испытания с единственного рабочего устройства.</li><li>Синхронно записать MIDI, LRCLK, аналоговый выход и USB на стабильном 48 кГц. Отдельно измерить контакт кнопки и принятие команды. Сверить холодный старт, повтор, вторую петлю из 40, активные BLE и дуплекс USB.</li><li>Снять переход через ноль на 41 и 440 Гц, DI, перегрузе и импульсе. Прослушать хвосты, отказы и быстрые команды. На обоих профилях проверить минимальный DMA после прогрева и переходы фиксированных режимов, включая 8 ↔ 32.</li></ol>
+<details><summary>Контрольные суммы сборок</summary><div id="packages"></div></details>
+</section></main>
+<footer>COMPUTE · 0.8.7-switching · локальный инженерный отчёт · Legacy / Modern · LIB6 · без публикации прошивки</footer>
+<script>
+"use strict";
+const D=/*DATA*/;
+for (const k in D) if(k!=="waves"){const [fields,...rows]=D[k];D[k]=rows.map(r=>Object.fromEntries(fields.map((f,i)=>[f,r[i]])))}
+const $=s=>document.getElementById(s),fmt=(x,n=3)=>x===""||x==null?"—":Number(x).toLocaleString("ru-RU",{minimumFractionDigits:n,maximumFractionDigits:n});
+const titles={base:"0.8.6",candidate:"0.8.7",once:"Одна проверка",h32:"32 записи",h64:"64 записи"};
+const cases={self:"Тот же слот AMP + CAB","common-repeat":"AMP + CAB · другие параметры",light:"Лёгкие цепи","light-clip":"440 Гц · перегруз","light-low":"41 Гц",rapid:"Два Gate · быстрая серия","drive-repeat":"Смена драйва с AMP + CAB",drive:"Драйв + AMP + CAB",common:"Общие AMP + CAB",parallel:"Две ветви",rig:"Гитарные цепи",cold:"Холодная пересборка",qq:"Q → Q · копия",pq:"P → Q · впервые",qp:"Q → P · впервые",cycle:"Цикл P ↔ Q",walk:"Обход 40 пресетов","pq-v4":"P → Q · CABINET v4","qp-v4":"Q → P · CABINET v4",full:"P → Q · заполненная NOR",panel:"P → Q · панель и банк",busy:"Занятая wet lane",scene:"Сцена REVERSE DELAY",tail:"REVERSE DELAY",cut:"TAILS OFF",multi:"Два хвоста",wet:"ANALOG BBD",room:"ROOM",dma:"DMA8 ↔ 32",clock:"360 ↔ 396 МГц",model:"NAM + CAB",pitch:"Pitch и POLY24",split:"CAB IR",nam:"NAM и модуляция"};
+const names={"light1":"Пустой → пустой","light2":"Пустой → HARD GATE","light3":"HARD GATE → MULTIGATE","light5":"RED LLAMA → TS9 · впервые","common2":"Добавление REVERSE DELAY","common4":"Перестановка AMP и CAB","common6":"Новая bypass-маска","parallel1":"Два одинаковых Gate · параллельно","rig1":"Clean → Crunch","rig2":"Crunch → Lead","rig3":"Lead → Clean","cold1":"Два REVERSE → ANALOG BBD","cold2":"ANALOG BBD → два REVERSE","cyclewarm":"P ↔ Q · прогретые","cyclepq":"P → Q · прогретые","cycleqp":"Q → P · прогретые","walkreturn":"40 пресетов · второй круг","walkfirst":"40 пресетов · первый проход","drive-repeatwarm":"Другой драйв · прогретый","drive-repeatcold":"Другой драйв · впервые"};
+const label=(c,g)=>names[c+g]||cases[c]||c;
+function options(id,items){$(id).replaceChildren(...items.map(([v,t])=>new Option(t,v)))}
+function table(id,header,rows){
+ const t=document.createElement("table"),h=t.createTHead().insertRow(),b=t.createTBody();
+ header.forEach(x=>{let e=document.createElement("th");e.textContent=x;h.append(e)});
+ rows.forEach(row=>{let tr=b.insertRow();row.forEach(val=>{let td=tr.insertCell();if(Array.isArray(val)){td.className=val[1];val=val[0]}td.textContent=val===""?"—":val})});
+ $(id).className="scroll";$(id).replaceChildren(t);
+}
+function compare(){
+ const metric=$("metric").value,group=$("group").value,extra=metric==="signal_ms_median",short=[0,1,3,6,8,9,16,18,19,20,23,25];
+ let rows=D.comparison.filter((r,i)=>group==="short"?short.includes(i):group==="all"||+r.n>1);
+ table("timesTable",["Переход","N","0.8.6","0.8.7","Δ, мс",...(extra?["p95","p99","Макс."]:[])],rows.map(r=>{
+ let a=r["base_"+metric],b=r["candidate_"+metric],d=b-a;
+ return [label(r.case,r.group),r.n,fmt(a),fmt(b),[a===""?"—":(d>0?"+":"")+fmt(d),d>0?"bad":d<0?"good":""],...(extra?["p95","p99","max"].map(k=>r.n>1?fmt(r["candidate_signal_ms_"+k]):"—"):[])]}))
+}
+$("group").onchange=$("metric").onchange=compare;compare();
+$("export").onclick=()=>{let t=$("timesTable").querySelector("table"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+[...t.rows].map(row=>[...row.cells].map(c=>c.textContent).join(";")).join("\n")],{type:"text/csv"}));a.download="compute-087.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+function board(){
+ let s=$("scenario").value,items=[...new Set(D.switches.filter(r=>r.profile===$("board").value&&r.stage==="candidate").map(r=>r.case))];
+ options("scenario",items.map(c=>[c,(cases[c]||c)+" · "+c]));$("scenario").value=items.includes(s)?s:"pq";scenario()
+}
+function scenario(){
+ const rows=D.switches.filter(r=>r.profile===$("board").value&&r.case===$("scenario").value&&r.stage==="candidate");
+ options("idx",rows.map(r=>[r.index,"№ "+r.index+(r.active!==""?" → слот "+r.active:"")]));trace()
+}
+function trace(){
+ let rows=D.switches.filter(r=>r.profile===$("board").value&&r.case===$("scenario").value&&r.index===$("idx").value);
+ let box=$("bars");box.replaceChildren();
+ const mx=Math.max(...rows.map(r=>+r.load_ms)),colors=["#365c71","#18a482","#df9150","#94a8ac"],keys=["Парковка","Профиль","Валидация","Прочее"];
+ if(mx){
+ let k=document.createElement("div");k.className="key";k.innerHTML=keys.map((t,i)=>'<span><i style="background:'+colors[i]+'"></i>'+t+'</span>').join("");box.append(k);
+ rows.forEach(r=>{
+ let vals=[+r.park_ms,+r.profile_ms,+r.validate_ms];vals.push(+r.load_ms-vals.reduce((s,v)=>s+v,0));
+ let l=document.createElement("small");l.textContent=titles[r.stage]+" · "+fmt(r.load_ms)+" мс";box.append(l);
+ let b=document.createElement("div");b.className="bar";
+ vals.forEach((v,i)=>{let e=document.createElement("span");e.style.background=colors[i];e.style.width=100*v/mx+"%";e.title=keys[i]+" · "+fmt(v)+" мс";b.append(e)});box.append(b)})}
+ table("traceTable",["Этап","Вход llp","Начало спада","Спад","Маска","IRQ снова","Первый граф","Сигнал","Провал","Начало роста","Уровень"],rows.map(r=>[titles[r.stage],...["accepted","fade_start","fade","masked","resume","first_graph","signal","gap","gain_start","full"].map(k=>fmt(r[k+"_ms"]))]));
+ table("detailTable",["Этап","Парковка, мс","Профиль, мс","Проверка, мс","Чтения NOR","Байты NOR","Байты LLFX","Проверки","Полные¹","Попадания"],rows.map(r=>[titles[r.stage],fmt(r.park_ms),fmt(r.profile_ms),fmt(r.validate_ms),r.reads,r.bytes,r.image_bytes,r.validations,r.full===""?"—":+r.full + +r.pitch,r.hit]));
+ table("irqTable",["Этап","DMA","МГц","Первый IRQ, мкс","Пик, мкс","Запас, мкс","Апп. MUTE, мс"],rows.map(r=>[titles[r.stage],r.dma,r.clock,fmt(r.irq_first_us),fmt(r.peak_us),fmt(r.slack_us),fmt(r.hardware_mute_ms)]));
+ $("detailTable").insertAdjacentHTML("beforeend","<small>¹ Обычные и pitch. Специальный путь NAM приведён отдельно.</small>");
+}
+$("board").onchange=board;$("scenario").onchange=scenario;$("idx").onchange=trace;board();
+function probe(){
+ let q=$("quantum").value,w=$("window").value,seen=new Set(),rows=[];
+ for(let r of D.profiles){
+ if(seen.has(r.module)||r.path==="hit")continue;seen.add(r.module);
+ let p=+r["peak"+q+"_12288"],v=+r["peak"+q+"_"+w];
+ rows.push([r.module,r.path,fmt(r.ms),r["calls"+q],fmt(+r["call_us"+q]/1000),v||"—",p||"—",[p?fmt(100*(v/p-1),2)+" %":"—",v<p?"bad":""],+r["first_max_frame"+q]||"—"])}
+ table("probeTable",["LLFX","Путь","Профиль, мс","Вызовы","Вызовы, мс","Пик окна","Пик полный","Ошибка","Кадр пика"],rows)
+}
+$("quantum").onchange=$("window").onchange=probe;probe();
+table("cacheTable",["Вариант · второй круг","Hint, Б","Полных","Попаданий","Медиана, мс","p95","p99","Макс."],["base","h32","h64","candidate"].map((stage,i)=>{let r=D.statistics.find(x=>x.stage===stage&&x.case==="walk"&&x.group==="return");return [["LIB6 · 8","Только 32","64 и ключ","Итог · 64"][i],[96,384,768,768][i],r.full,r.hit,...["median","p95","p99","max"].map(k=>fmt(r["signal_ms_"+k]))]}));
+function policy(){table("policyTable",["Алгоритм","Записей","Hint, Б","Запросов","Промахов","Попаданий"],D.policy.filter(r=>r.workload===$("pattern").value).map(r=>[r.algorithm,r.capacity,r.hint_bytes,r.requests,r.misses,r.hits]))}
+$("pattern").onchange=policy;policy();
+options("waveCase",Object.keys(D.waves).filter(k=>k.startsWith("candidate/")).map(k=>{let [_,c,i]=k.split("/");return [c+"/"+i,label(c,i)+" · "+i]}));
+$("waveCase").value="qq/1";
+function draw(){
+ const key=$("waveCase").value,[c,i]=key.split("/"),waves=["base","candidate"].map(s=>D.waves[s+"/"+key]),rows=["base","candidate"].map(s=>D.switches.find(r=>r.stage===s&&r.case===c&&r.profile==="unified"&&r.index===i));
+ let el=$("scope"),w=el.clientWidth,h=265,dpr=window.devicePixelRatio||1;el.width=w*dpr;el.height=h*dpr;
+ let g=el.getContext("2d");g.scale(dpr,dpr);let a=-4,b=waves[0].pcm.length*waves[0].step/48-4;
+ const z=$("zoom").value;
+ if(z==="down"){a=-1;b=9}
+ if(z==="up"){a=Math.max(-4,Math.min(...rows.map(r=>+r.gain_start_ms))-3);b=Math.max(...rows.map(r=>+r.gain_start_ms))+6}
+ const max=$("scale").value==="full"?8388608:Math.max(1,...waves.flatMap(t=>t.pcm.flatMap(e=>e.map(Math.abs))));
+ let X=t=>54+(w-72)*(t-a)/(b-a),n=w>620?8:4;g.font="12px system-ui";g.textAlign="center";
+ const line=(x,y,x2,y2,color)=>{g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.lineTo(x2,y2);g.stroke()};
+ for(let j=0;j<=n;j++){let t=a+(b-a)*j/n;line(X(t),13,X(t),235,"#345159");g.fillStyle="#d2e0e0";g.fillText(fmt(t,1),X(t),252)}
+ waves.forEach((obj,idx)=>{
+ const y=65+idx*116,r=rows[idx];g.fillStyle="#d9e8e7";g.fillText(titles[r.stage],26,y+4);line(54,y,w-18,y,"#67828a");
+ g.save();g.beginPath();g.rect(54,0,w-72,237);g.clip();
+ if(r.signal_ms)line(X(+r.signal_ms),y-48,X(+r.signal_ms),y+46,"#f89d84");
+ line(X(0),y-48,X(0),y+46,"#d4e4dd");g.strokeStyle="#65dbb9";g.beginPath();
+ obj.pcm.forEach(([lo,hi],j)=>{let x=X(j*obj.step/48-4);g.lineTo(x,y-lo/max*42);g.lineTo(x,y-hi/max*42)});g.stroke();
+ g.strokeStyle="#ffc578";g.lineWidth=1.6;g.beginPath();g.moveTo(X(-4),y-45);
+ obj.master.forEach(([t,m])=>g.lineTo(X(t),y+43-88*m));if(obj.master.length){g.lineTo(X(+r.full_ms),y-45)}g.lineTo(w,y-45);g.stroke();g.restore()
+ });
+ $("caption").textContent="Время, мс · общий масштаб ±"+fmt(max,0)+" PCM24 · розовая отметка — сигнал после паузы. "+rows.map(r=>titles[r.stage]+"  "+fmt(r.signal_ms)).join(" / ")+" мс"
+}
+for(let id of ["waveCase","zoom","scale"])$(id).onchange=draw;window.addEventListener("resize",draw);draw();
+function other(rows,r){return rows.find(x=>x.stage==="base"&&x.case===r.case&&x.index===r.index&&x.profile===r.profile)}
+table("tailTable",["Переход","Слот","Sync","Wet активен","Пик 0.8.6","Пик 0.8.7","Ненулевых 0.8.7"],D.tails.filter(r=>r.stage==="candidate"&&r.profile==="unified"&&r.case!=="cold").map(r=>[cases[r.case]+" · "+r.index,r.active,r.sync,+r.wet_active?"Да":"Нет",fmt(other(D.tails,r).post_peak,0),fmt(r.post_peak,0),fmt(r.nonzero,0)]));
+table("usbTable",["Переход","OUT 0.8.6","OUT 0.8.7","IN 0.8.6","IN 0.8.7"],D.runs.filter(r=>r.stage==="candidate"&&/-(usb|in|out)$/.test(r.case)).map(r=>{let b=other(D.runs,r),[c,m]=r.case.split("-");return [c.toUpperCase().split("").join(" → ")+" · "+(m==="usb"?"дуплекс":m.toUpperCase()),...([b,r].map(x=>m==="in"?"—":x.usb_out)),...[b,r].map(x=>m==="out"?"—":x.usb_in)]}));
+table("memTable",["Ресурс, Б","0.8.6","0.8.7","Δ"],[["Свободная RAM",4768,3968],["Свободная BLERAM",1004,1004],["Свободная NOINIT",1008,1008],["Свободная Flash Legacy",57280,56792],["Свободная Flash Modern",49088,48600],["Приложение",268160,268648],["Код LLFX",67072,67072],["DSP pool",253952,253952]].map(([k,b,c])=>[k,...[b,c,c-b].map(x=>fmt(x,0))]));
+table("steadyTable",["Пресет","CPU0 IRQ, % · было","Стало","CPU1, % · было","Стало","Пик, мкс · был","Стал"],D.stock.filter(r=>r.stage==="candidate"&&r.case.length===1).map(r=>{let b=other(D.stock,r);return [(r.profile==="modern"?"Modern":"Legacy")+" · "+r.case.toUpperCase(),...["cpu0","cpu1","peak_us"].flatMap(k=>[fmt(b[k]),fmt(r[k])])]}));
+table("ciTable",["Профиль","Метрика","База","Кандидат","Рост расхода","Допуск"],D.ci.map(r=>[r.component==="m12-modern"?"Modern":"Legacy",r.metric,...[r.base,r.head,r.increase].map(v=>fmt(v,r.metric==="cpu0_irq_percent"?7:r.metric==="irq_peak_us"?4:0)),r.limit]));
+table("allRuns",["Сценарий","Этап","Профиль","Команд","DMA","Пик, мкс","Запас, мкс","Пропуск, кадров","Диагностика"],D.runs.map(r=>[r.case,titles[r.stage],r.profile,r.commands,r.dma_start+" → "+r.dma_end,fmt(r.irq_peak_us),fmt(r.slack_us),r.gaps,r.diagnostics]));
+table("packages",["Этап","Профиль","Сборка","Байты","SHA-256"],D.packages.map(r=>[titles[r.stage],r.profile,r.build,r.size,r.sha256]));
+</script>
+</html>

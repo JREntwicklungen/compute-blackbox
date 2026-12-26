@@ -1,0 +1,957 @@
+stage,profile,case,index,name,module,start_us,end_us
+base,unified,clock,1,llp_load,,0.0,4686.651
+base,unified,clock,1,park_audio,,10.476,3055.44
+base,unified,clock,1,master_ramp,,14.325,14.429
+base,unified,clock,1,llp_cache,,3059.39,3212.388
+base,unified,clock,1,llp_stage,,3242.75,3582.345
+base,unified,clock,1,store_file,HARD GATE,3247.972,3486.893
+base,unified,clock,1,llp_restore_controls,HARD GATE,3586.797,3607.998
+base,unified,clock,1,llp_write_cursor,,3616.668,3686.11
+base,unified,clock,1,preset_clock_set,,3693.302,3904.792
+base,unified,clock,1,plan_graph_for,,3971.695,4079.231
+base,unified,clock,1,start_audio,,4135.203,4552.832
+base,unified,clock,2,llp_load,,0.0,4696.191
+base,unified,clock,2,park_audio,,6.683,3070.907
+base,unified,clock,2,master_ramp,,10.523,10.617
+base,unified,clock,2,llp_cache,,3073.589,3217.224
+base,unified,clock,2,llp_stage,,3242.78,3559.415
+base,unified,clock,2,store_file,HARD GATE,3247.982,3470.822
+base,unified,clock,2,llp_restore_controls,HARD GATE,3563.802,3584.668
+base,unified,clock,2,llp_write_cursor,,3593.231,3617.849
+base,unified,clock,2,preset_clock_set,,3624.959,3833.066
+base,unified,clock,2,plan_graph_for,,3892.059,4005.735
+base,unified,clock,2,start_audio,,4059.409,4564.694
+base,unified,cold,1,llp_load,,0.0,10360.416
+base,unified,cold,1,park_audio,,10.476,3113.365
+base,unified,cold,1,master_ramp,,14.325,15.679
+base,unified,cold,1,llp_cache,,3117.315,3269.063
+base,unified,cold,1,llp_stage,,3300.57,3949.58
+base,unified,cold,1,store_file,ANALOG BBD,3305.823,3740.775
+base,unified,cold,1,llp_recall_cold,,4293.198,10279.847
+base,unified,cold,1,llp_preflight,,4294.511,4662.561
+base,unified,cold,1,store_file,ANALOG BBD,4297.244,4661.71
+base,unified,cold,1,store_file,,4673.936,4819.784
+base,unified,cold,1,store_file,,4822.012,4970.749
+base,unified,cold,1,llp_displace,,4971.427,4987.628
+base,unified,cold,1,llp_stage,,4987.658,5783.513
+base,unified,cold,1,store_file,ANALOG BBD,4987.91,5348.288
+base,unified,cold,1,llp_restore_controls,ANALOG BBD,5784.889,5809.731
+base,unified,cold,1,preset_clock_set,,5825.162,5830.355
+base,unified,cold,1,plan_graph_for,,5903.472,6003.44
+base,unified,cold,1,start_audio,,6051.625,6603.322
+base,unified,cold,1,llp_cold_cursor,,6677.248,10278.502
+base,unified,cold,1,park_audio,,6682.464,9778.705
+base,unified,cold,1,master_ramp,,6685.062,6687.667
+base,unified,cold,1,llp_write_cursor,,9780.01,9858.202
+base,unified,cold,1,start_audio,,9860.863,10275.811
+base,unified,cold,2,llp_load,,0.0,10378.068
+base,unified,cold,2,park_audio,,9.226,3126.744
+base,unified,cold,2,master_ramp,,13.075,14.429
+base,unified,cold,2,llp_cache,,3130.694,3281.178
+base,unified,cold,2,llp_stage,,3314.349,4279.612
+base,unified,cold,2,store_file,REVERSE DELAY,3319.57,3558.538
+base,unified,cold,2,fx_profile_sync,REVERSE DELAY,3760.019,3771.328
+base,unified,cold,2,store_file,REVERSE DELAY,3971.421,4149.913
+base,unified,cold,2,llp_recall_cold,,4626.855,10295.284
+base,unified,cold,2,llp_preflight,,4628.168,4978.123
+base,unified,cold,2,store_file,REVERSE DELAY,4630.87,4801.863
+base,unified,cold,2,store_file,REVERSE DELAY,4802.187,4977.317
+base,unified,cold,2,store_file,,4988.278,5298.974
+base,unified,cold,2,llp_displace,,5300.947,5319.941
+base,unified,cold,2,llp_stage,,5319.97,5828.827
+base,unified,cold,2,store_file,REVERSE DELAY,5320.237,5495.317
+base,unified,cold,2,fx_profile_sync,REVERSE DELAY,5629.641,5630.949
+base,unified,cold,2,llp_restore_controls,REVERSE DELAY,5830.204,5852.888
+base,unified,cold,2,llp_restore_controls,REVERSE DELAY,5852.926,5859.36
+base,unified,cold,2,preset_clock_set,,5873.505,5878.697
+base,unified,cold,2,plan_graph_for,,5941.739,6050.085
+base,unified,cold,2,start_audio,,6105.099,6625.912
+base,unified,cold,2,llp_cold_cursor,,6695.867,10293.939
+base,unified,cold,2,park_audio,,6702.333,9794.282
+base,unified,cold,2,master_ramp,,6704.932,6708.786
+base,unified,cold,2,llp_write_cursor,,9795.587,9829.667
+base,unified,cold,2,start_audio,,9832.328,10291.249
+base,modern,cold,1,llp_load,,0.0,10360.477
+base,modern,cold,1,park_audio,,10.476,3113.455
+base,modern,cold,1,master_ramp,,14.325,15.679
+base,modern,cold,1,llp_cache,,3117.405,3269.153
+base,modern,cold,1,llp_stage,,3300.66,3949.67
+base,modern,cold,1,store_file,ANALOG BBD,3305.912,3740.865
+base,modern,cold,1,llp_recall_cold,,4293.288,10279.908
+base,modern,cold,1,llp_preflight,,4294.601,4662.651
+base,modern,cold,1,store_file,ANALOG BBD,4297.334,4661.8
+base,modern,cold,1,store_file,,4674.026,4819.874
+base,modern,cold,1,store_file,,4822.102,4970.839
+base,modern,cold,1,llp_displace,,4971.517,4987.718
+base,modern,cold,1,llp_stage,,4987.748,5783.603
+base,modern,cold,1,store_file,ANALOG BBD,4988.0,5348.378
+base,modern,cold,1,llp_restore_controls,ANALOG BBD,5784.979,5809.821
+base,modern,cold,1,preset_clock_set,,5825.252,5830.445
+base,modern,cold,1,plan_graph_for,,5903.562,6003.53
+base,modern,cold,1,start_audio,,6051.715,6603.412
+base,modern,cold,1,llp_cold_cursor,,6677.337,10278.563
+base,modern,cold,1,park_audio,,6682.554,9778.804
+base,modern,cold,1,master_ramp,,6685.152,6687.757
+base,modern,cold,1,llp_write_cursor,,9780.109,9858.329
+base,modern,cold,1,start_audio,,9860.99,10275.873
+base,modern,cold,2,llp_load,,0.0,10378.073
+base,modern,cold,2,park_audio,,9.226,3126.735
+base,modern,cold,2,master_ramp,,13.075,14.429
+base,modern,cold,2,llp_cache,,3130.685,3281.169
+base,modern,cold,2,llp_stage,,3314.34,4279.603
+base,modern,cold,2,store_file,REVERSE DELAY,3319.561,3558.529
+base,modern,cold,2,fx_profile_sync,REVERSE DELAY,3760.01,3771.319
+base,modern,cold,2,store_file,REVERSE DELAY,3971.412,4149.904
+base,modern,cold,2,llp_recall_cold,,4626.845,10295.289
+base,modern,cold,2,llp_preflight,,4628.159,4978.114
+base,modern,cold,2,store_file,REVERSE DELAY,4630.861,4801.853
+base,modern,cold,2,store_file,REVERSE DELAY,4802.178,4977.308
+base,modern,cold,2,store_file,,4988.269,5298.965
+base,modern,cold,2,llp_displace,,5300.938,5319.932
+base,modern,cold,2,llp_stage,,5319.961,5828.818
+base,modern,cold,2,store_file,REVERSE DELAY,5320.228,5495.308
+base,modern,cold,2,fx_profile_sync,REVERSE DELAY,5629.632,5630.94
+base,modern,cold,2,llp_restore_controls,REVERSE DELAY,5830.195,5852.879
+base,modern,cold,2,llp_restore_controls,REVERSE DELAY,5852.917,5859.351
+base,modern,cold,2,preset_clock_set,,5873.495,5878.688
+base,modern,cold,2,plan_graph_for,,5941.73,6050.076
+base,modern,cold,2,start_audio,,6105.09,6625.903
+base,modern,cold,2,llp_cold_cursor,,6695.858,10293.944
+base,modern,cold,2,park_audio,,6702.324,9794.207
+base,modern,cold,2,master_ramp,,6704.923,6708.777
+base,modern,cold,2,llp_write_cursor,,9795.512,9829.606
+base,modern,cold,2,start_audio,,9832.267,10291.253
+base,unified,common,1,llp_load,,0.0,6613.005
+base,unified,common,1,park_audio,,10.476,3099.038
+base,unified,common,1,master_ramp,,14.325,14.429
+base,unified,common,1,llp_cache,,3102.988,3254.876
+base,unified,common,1,llp_stage,,3290.498,5508.69
+base,unified,common,1,store_file,JVM AMP,3295.719,3835.629
+base,unified,common,1,store_file,CABINET,4116.458,4979.976
+base,unified,common,1,llp_restore_controls,JVM AMP,5513.141,5550.277
+base,unified,common,1,llp_restore_controls,CABINET,5550.877,5568.033
+base,unified,common,1,llp_write_cursor,,5577.913,5647.355
+base,unified,common,1,preset_clock_set,,5654.551,5659.744
+base,unified,common,1,plan_graph_for,,5726.383,5838.669
+base,unified,common,1,start_audio,,5901.775,6431.397
+base,unified,common,2,llp_load,,0.0,16148.965
+base,unified,common,2,park_audio,,6.726,3122.529
+base,unified,common,2,master_ramp,,10.575,10.679
+base,unified,common,2,llp_cache,,3125.229,3278.326
+base,unified,common,2,llp_stage,,3311.451,15154.701
+base,unified,common,2,store_file,JVM AMP,3316.673,3853.733
+base,unified,common,2,store_file,CABINET,4134.562,4996.831
+base,unified,common,2,store_file,REVERSE DELAY,5519.931,5690.923
+base,unified,common,2,fx_profile_sync,REVERSE DELAY,5892.486,14954.362
+base,unified,common,2,llp_restore_controls,JVM AMP,15159.153,15186.325
+base,unified,common,2,llp_restore_controls,CABINET,15186.926,15201.581
+base,unified,common,2,llp_restore_controls,REVERSE DELAY,15202.182,15208.616
+base,unified,common,2,llp_write_cursor,,15218.456,15243.786
+base,unified,common,2,preset_clock_set,,15250.982,15256.175
+base,unified,common,2,plan_graph_for,,15316.035,15429.763
+base,unified,common,2,start_audio,,15484.357,15954.277
+base,unified,common,3,llp_load,,0.0,6633.307
+base,unified,common,3,park_audio,,6.726,3115.716
+base,unified,common,3,master_ramp,,10.575,10.679
+base,unified,common,3,llp_cache,,3119.666,3271.526
+base,unified,common,3,llp_stage,,3310.41,5529.503
+base,unified,common,3,store_file,JVM AMP,3315.632,3854.292
+base,unified,common,3,store_file,CABINET,4135.12,4997.389
+base,unified,common,3,llp_restore_controls,JVM AMP,5533.955,5569.877
+base,unified,common,3,llp_restore_controls,CABINET,5570.478,5585.133
+base,unified,common,3,llp_write_cursor,,5595.013,5620.343
+base,unified,common,3,preset_clock_set,,5627.54,5632.732
+base,unified,common,3,plan_graph_for,,5695.56,5810.73
+base,unified,common,3,start_audio,,5880.969,6437.663
+base,unified,common,4,llp_load,,0.0,6638.678
+base,unified,common,4,park_audio,,6.726,3121.501
+base,unified,common,4,master_ramp,,10.575,10.679
+base,unified,common,4,llp_cache,,3124.201,3276.062
+base,unified,common,4,llp_stage,,3312.933,5527.551
+base,unified,common,4,store_file,CABINET,3318.185,4288.441
+base,unified,common,4,store_file,JVM AMP,4826.681,5254.904
+base,unified,common,4,llp_restore_controls,CABINET,5532.002,5571.658
+base,unified,common,4,llp_restore_controls,JVM AMP,5572.259,5583.181
+base,unified,common,4,llp_write_cursor,,5593.06,5618.391
+base,unified,common,4,preset_clock_set,,5625.587,5630.78
+base,unified,common,4,plan_graph_for,,5693.413,5799.58
+base,unified,common,4,start_audio,,5852.282,6447.253
+base,unified,common,5,llp_load,,0.0,6639.542
+base,unified,common,5,park_audio,,6.726,3122.84
+base,unified,common,5,master_ramp,,10.575,10.679
+base,unified,common,5,llp_cache,,3125.54,3278.524
+base,unified,common,5,llp_stage,,3315.396,5528.764
+base,unified,common,5,store_file,JVM AMP,3320.618,3855.527
+base,unified,common,5,store_file,CABINET,4136.556,4998.825
+base,unified,common,5,llp_restore_controls,JVM AMP,5533.215,5569.137
+base,unified,common,5,llp_restore_controls,CABINET,5569.738,5584.393
+base,unified,common,5,llp_write_cursor,,5594.273,5619.603
+base,unified,common,5,preset_clock_set,,5626.8,5631.992
+base,unified,common,5,plan_graph_for,,5693.376,5805.331
+base,unified,common,5,start_audio,,5860.245,6449.242
+base,unified,common,6,llp_load,,0.0,6622.765
+base,unified,common,6,park_audio,,6.726,3122.702
+base,unified,common,6,master_ramp,,10.575,10.679
+base,unified,common,6,llp_cache,,3125.402,3278.386
+base,unified,common,6,llp_stage,,3315.258,5530.601
+base,unified,common,6,store_file,JVM AMP,3320.48,3858.79
+base,unified,common,6,store_file,CABINET,4139.619,5001.887
+base,unified,common,6,llp_restore_controls,JVM AMP,5535.052,5570.974
+base,unified,common,6,llp_restore_controls,CABINET,5571.575,5586.231
+base,unified,common,6,llp_write_cursor,,5596.11,5621.44
+base,unified,common,6,preset_clock_set,,5628.637,5633.83
+base,unified,common,6,plan_graph_for,,5695.706,5801.877
+base,unified,common,6,start_audio,,5857.177,6439.698
+base,unified,common,7,llp_load,,0.0,6649.635
+base,unified,common,7,park_audio,,6.726,3122.715
+base,unified,common,7,master_ramp,,10.575,10.679
+base,unified,common,7,llp_cache,,3125.416,3277.15
+base,unified,common,7,llp_stage,,3314.021,5530.614
+base,unified,common,7,store_file,JVM AMP,3319.243,3855.402
+base,unified,common,7,store_file,CABINET,4136.231,4998.5
+base,unified,common,7,llp_restore_controls,JVM AMP,5535.066,5572.238
+base,unified,common,7,llp_restore_controls,CABINET,5572.839,5587.494
+base,unified,common,7,llp_write_cursor,,5597.374,5622.704
+base,unified,common,7,preset_clock_set,,5629.901,5635.093
+base,unified,common,7,plan_graph_for,,5699.232,5810.854
+base,unified,common,7,start_audio,,5872.849,6458.08
+base,modern,common,1,llp_load,,0.0,6613.033
+base,modern,common,1,park_audio,,10.476,3099.038
+base,modern,common,1,master_ramp,,14.325,14.429
+base,modern,common,1,llp_cache,,3102.988,3254.876
+base,modern,common,1,llp_stage,,3290.498,5508.69
+base,modern,common,1,store_file,JVM AMP,3295.719,3835.629
+base,modern,common,1,store_file,CABINET,4116.458,4979.976
+base,modern,common,1,llp_restore_controls,JVM AMP,5513.141,5550.277
+base,modern,common,1,llp_restore_controls,CABINET,5550.877,5568.033
+base,modern,common,1,llp_write_cursor,,5577.913,5647.383
+base,modern,common,1,preset_clock_set,,5654.579,5659.772
+base,modern,common,1,plan_graph_for,,5726.411,5838.697
+base,modern,common,1,start_audio,,5901.803,6431.424
+base,modern,common,2,llp_load,,0.0,16148.911
+base,modern,common,2,park_audio,,6.726,3122.527
+base,modern,common,2,master_ramp,,10.575,10.679
+base,modern,common,2,llp_cache,,3125.227,3278.324
+base,modern,common,2,llp_stage,,3311.449,15154.7
+base,modern,common,2,store_file,JVM AMP,3316.671,3853.732
+base,modern,common,2,store_file,CABINET,4134.56,4996.829
+base,modern,common,2,store_file,REVERSE DELAY,5519.929,5690.921
+base,modern,common,2,fx_profile_sync,REVERSE DELAY,5892.485,14954.36
+base,modern,common,2,llp_restore_controls,JVM AMP,15159.151,15186.323
+base,modern,common,2,llp_restore_controls,CABINET,15186.924,15201.58
+base,modern,common,2,llp_restore_controls,REVERSE DELAY,15202.18,15208.614
+base,modern,common,2,llp_write_cursor,,15218.454,15243.798
+base,modern,common,2,preset_clock_set,,15250.994,15256.187
+base,modern,common,2,plan_graph_for,,15316.047,15429.775
+base,modern,common,2,start_audio,,15484.369,15954.224
+base,modern,common,3,llp_load,,0.0,6633.319
+base,modern,common,3,park_audio,,6.726,3115.78
+base,modern,common,3,master_ramp,,10.575,10.679
+base,modern,common,3,llp_cache,,3119.73,3271.59
+base,modern,common,3,llp_stage,,3310.474,5529.567
+base,modern,common,3,store_file,JVM AMP,3315.696,3854.356
+base,modern,common,3,store_file,CABINET,4135.184,4997.453
+base,modern,common,3,llp_restore_controls,JVM AMP,5534.019,5569.941
+base,modern,common,3,llp_restore_controls,CABINET,5570.542,5585.197
+base,modern,common,3,llp_write_cursor,,5595.077,5620.421
+base,modern,common,3,preset_clock_set,,5627.617,5632.81
+base,modern,common,3,plan_graph_for,,5695.638,5810.808
+base,modern,common,3,start_audio,,5881.047,6437.675
+base,modern,common,4,llp_load,,0.0,6638.692
+base,modern,common,4,park_audio,,6.726,3121.501
+base,modern,common,4,master_ramp,,10.575,10.679
+base,modern,common,4,llp_cache,,3124.201,3276.062
+base,modern,common,4,llp_stage,,3312.933,5527.551
+base,modern,common,4,store_file,CABINET,3318.185,4288.441
+base,modern,common,4,store_file,JVM AMP,4826.681,5254.904
+base,modern,common,4,llp_restore_controls,CABINET,5532.002,5571.658
+base,modern,common,4,llp_restore_controls,JVM AMP,5572.259,5583.181
+base,modern,common,4,llp_write_cursor,,5593.06,5618.405
+base,modern,common,4,preset_clock_set,,5625.601,5630.794
+base,modern,common,4,plan_graph_for,,5693.427,5799.594
+base,modern,common,4,start_audio,,5852.296,6447.267
+base,modern,common,5,llp_load,,0.0,6639.556
+base,modern,common,5,park_audio,,6.726,3122.84
+base,modern,common,5,master_ramp,,10.575,10.679
+base,modern,common,5,llp_cache,,3125.54,3278.524
+base,modern,common,5,llp_stage,,3315.396,5528.764
+base,modern,common,5,store_file,JVM AMP,3320.618,3855.527
+base,modern,common,5,store_file,CABINET,4136.556,4998.825
+base,modern,common,5,llp_restore_controls,JVM AMP,5533.215,5569.137
+base,modern,common,5,llp_restore_controls,CABINET,5569.738,5584.393
+base,modern,common,5,llp_write_cursor,,5594.273,5619.617
+base,modern,common,5,preset_clock_set,,5626.814,5632.006
+base,modern,common,5,plan_graph_for,,5693.39,5805.344
+base,modern,common,5,start_audio,,5860.259,6449.256
+base,modern,common,6,llp_load,,0.0,6622.779
+base,modern,common,6,park_audio,,6.726,3122.702
+base,modern,common,6,master_ramp,,10.575,10.679
+base,modern,common,6,llp_cache,,3125.402,3278.386
+base,modern,common,6,llp_stage,,3315.258,5530.601
+base,modern,common,6,store_file,JVM AMP,3320.48,3858.79
+base,modern,common,6,store_file,CABINET,4139.619,5001.887
+base,modern,common,6,llp_restore_controls,JVM AMP,5535.052,5570.974
+base,modern,common,6,llp_restore_controls,CABINET,5571.575,5586.231
+base,modern,common,6,llp_write_cursor,,5596.11,5621.454
+base,modern,common,6,preset_clock_set,,5628.651,5633.843
+base,modern,common,6,plan_graph_for,,5695.72,5801.891
+base,modern,common,6,start_audio,,5857.191,6439.712
+base,modern,common,7,llp_load,,0.0,6649.651
+base,modern,common,7,park_audio,,6.726,3122.717
+base,modern,common,7,master_ramp,,10.575,10.679
+base,modern,common,7,llp_cache,,3125.417,3277.151
+base,modern,common,7,llp_stage,,3314.023,5530.616
+base,modern,common,7,store_file,JVM AMP,3319.245,3855.404
+base,modern,common,7,store_file,CABINET,4136.233,4998.502
+base,modern,common,7,llp_restore_controls,JVM AMP,5535.067,5572.24
+base,modern,common,7,llp_restore_controls,CABINET,5572.84,5587.496
+base,modern,common,7,llp_write_cursor,,5597.375,5622.719
+base,modern,common,7,preset_clock_set,,5629.916,5635.109
+base,modern,common,7,plan_graph_for,,5699.248,5810.869
+base,modern,common,7,start_audio,,5872.865,6458.096
+base,unified,dma,1,llp_load,,0.0,6198.128
+base,unified,dma,1,park_audio,,10.476,3049.981
+base,unified,dma,1,master_ramp,,14.325,14.429
+base,unified,dma,1,llp_cache,,3053.931,3206.929
+base,unified,dma,1,llp_stage,,3237.311,3576.907
+base,unified,dma,1,store_file,HARD GATE,3242.533,3481.455
+base,unified,dma,1,llp_restore_controls,HARD GATE,3581.358,3602.56
+base,unified,dma,1,llp_write_cursor,,3629.051,3698.493
+base,unified,dma,1,preset_clock_set,,3705.69,3710.883
+base,unified,dma,1,plan_graph_for,,3771.988,3859.319
+base,unified,dma,1,start_audio,,3912.962,6060.121
+base,unified,dma,2,llp_load,,0.0,5957.138
+base,unified,dma,2,park_audio,,6.726,4402.322
+base,unified,dma,2,master_ramp,,10.575,10.679
+base,unified,dma,2,llp_cache,,4405.022,4572.594
+base,unified,dma,2,llp_stage,,4600.519,4924.678
+base,unified,dma,2,store_file,HARD GATE,4605.741,4823.838
+base,unified,dma,2,llp_restore_controls,HARD GATE,4929.129,4950.331
+base,unified,dma,2,llp_write_cursor,,4971.822,4997.152
+base,unified,dma,2,preset_clock_set,,5004.349,5009.542
+base,unified,dma,2,plan_graph_for,,5065.647,5147.978
+base,unified,dma,2,start_audio,,5199.121,5816.491
+base,modern,pq,1,llp_load,,0.0,106529.818
+base,modern,pq,1,park_audio,,10.476,3104.195
+base,modern,pq,1,master_ramp,,14.325,14.429
+base,modern,pq,1,llp_cache,,3108.145,3259.951
+base,modern,pq,1,llp_stage,,3298.535,105136.701
+base,modern,pq,1,store_file,HARD GATE,3303.847,3535.269
+base,modern,pq,1,fx_profile_sync,HARD GATE,3745.328,8857.886
+base,modern,pq,1,store_file,FET COMP,8858.752,9474.02
+base,modern,pq,1,fx_profile_sync,FET COMP,9866.021,22781.592
+base,modern,pq,1,store_file,HARMONIK FUZZ,22782.526,23485.24
+base,modern,pq,1,fx_profile_sync,HARMONIK FUZZ,23860.364,65444.831
+base,modern,pq,1,store_file,QUADRAMASCHINE,65446.307,67653.374
+base,modern,pq,1,fx_profile_sync,QUADRAMASCHINE,68738.868,105034.54
+base,modern,pq,1,llp_restore_controls,HARD GATE,105141.153,105159.243
+base,modern,pq,1,llp_restore_controls,FET COMP,105159.843,105173.96
+base,modern,pq,1,llp_restore_controls,HARMONIK FUZZ,105174.56,105183.494
+base,modern,pq,1,llp_restore_controls,QUADRAMASCHINE,105184.095,105210.562
+base,modern,pq,1,llp_write_cursor,,105220.362,105289.832
+base,modern,pq,1,preset_clock_set,,105297.07,105302.263
+base,modern,pq,1,plan_graph_for,,105369.265,105483.111
+base,modern,pq,1,start_audio,,105542.524,106150.643
+base,modern,qp,1,llp_load,,0.0,88456.488
+base,modern,qp,1,park_audio,,6.726,3113.878
+base,modern,qp,1,master_ramp,,10.575,10.679
+base,modern,qp,1,llp_cache,,3117.829,3281.38
+base,modern,qp,1,llp_stage,,3324.252,87210.025
+base,modern,qp,1,store_file,PITSCHMASCHINE,3329.594,4775.847
+base,modern,qp,1,fx_profile_sync,PITSCHMASCHINE,5620.183,32003.33
+base,modern,qp,1,store_file,JVM AMP,32041.224,32474.397
+base,modern,qp,1,fx_profile_sync,JVM AMP,32760.768,67897.786
+base,modern,qp,1,store_file,CABINET,67899.083,68756.69
+base,modern,qp,1,fx_profile_sync,CABINET,69226.959,87198.866
+base,modern,qp,1,llp_restore_controls,PITSCHMASCHINE,87214.476,87273.049
+base,modern,qp,1,llp_restore_controls,JVM AMP,87273.65,87285.785
+base,modern,qp,1,llp_restore_controls,CABINET,87286.386,87302.466
+base,modern,qp,1,llp_write_cursor,,87312.305,87381.775
+base,modern,qp,1,preset_clock_set,,87389.004,87394.197
+base,modern,qp,1,plan_graph_for,,87454.493,87566.331
+base,modern,qp,1,start_audio,,87623.049,88235.248
+base,modern,qq,1,llp_load,,0.0,10816.645
+base,modern,qq,1,park_audio,,6.726,3113.878
+base,modern,qq,1,master_ramp,,10.575,10.679
+base,modern,qq,1,llp_cache,,3117.829,3281.709
+base,modern,qq,1,llp_stage,,3324.582,9372.311
+base,modern,qq,1,store_file,HARD GATE,3329.803,3547.901
+base,modern,qq,1,store_file,FET COMP,3637.67,4256.907
+base,modern,qq,1,store_file,HARMONIK FUZZ,4655.372,5355.417
+base,modern,qq,1,store_file,QUADRAMASCHINE,5776.613,7981.011
+base,modern,qq,1,llp_restore_controls,HARD GATE,9376.763,9403.603
+base,modern,qq,1,llp_restore_controls,FET COMP,9404.203,9418.32
+base,modern,qq,1,llp_restore_controls,HARMONIK FUZZ,9418.92,9427.854
+base,modern,qq,1,llp_restore_controls,QUADRAMASCHINE,9428.455,9454.922
+base,modern,qq,1,llp_write_cursor,,9464.722,9534.192
+base,modern,qq,1,preset_clock_set,,9541.389,9546.581
+base,modern,qq,1,plan_graph_for,,9613.501,9739.344
+base,modern,qq,1,start_audio,,9798.066,10443.737
+base,unified,pq,1,llp_load,,0.0,106529.69
+base,unified,pq,1,park_audio,,10.476,3104.027
+base,unified,pq,1,master_ramp,,14.325,14.429
+base,unified,pq,1,llp_cache,,3107.977,3259.783
+base,unified,pq,1,llp_stage,,3298.367,105136.533
+base,unified,pq,1,store_file,HARD GATE,3303.679,3535.101
+base,unified,pq,1,fx_profile_sync,HARD GATE,3745.16,8857.718
+base,unified,pq,1,store_file,FET COMP,8858.584,9473.852
+base,unified,pq,1,fx_profile_sync,FET COMP,9865.853,22781.424
+base,unified,pq,1,store_file,HARMONIK FUZZ,22782.358,23485.072
+base,unified,pq,1,fx_profile_sync,HARMONIK FUZZ,23860.196,65444.665
+base,unified,pq,1,store_file,QUADRAMASCHINE,65446.14,67653.208
+base,unified,pq,1,fx_profile_sync,QUADRAMASCHINE,68738.701,105034.372
+base,unified,pq,1,llp_restore_controls,HARD GATE,105140.985,105159.075
+base,unified,pq,1,llp_restore_controls,FET COMP,105159.675,105173.792
+base,unified,pq,1,llp_restore_controls,HARMONIK FUZZ,105174.392,105183.326
+base,unified,pq,1,llp_restore_controls,QUADRAMASCHINE,105183.927,105210.394
+base,unified,pq,1,llp_write_cursor,,105220.194,105289.636
+base,unified,pq,1,preset_clock_set,,105296.875,105302.067
+base,unified,pq,1,plan_graph_for,,105369.069,105482.915
+base,unified,pq,1,start_audio,,105542.328,106150.515
+base,unified,qp,1,llp_load,,0.0,88456.476
+base,unified,qp,1,park_audio,,6.726,3113.832
+base,unified,qp,1,master_ramp,,10.575,10.679
+base,unified,qp,1,llp_cache,,3117.783,3281.333
+base,unified,qp,1,llp_stage,,3324.206,87209.977
+base,unified,qp,1,store_file,PITSCHMASCHINE,3329.548,4775.801
+base,unified,qp,1,fx_profile_sync,PITSCHMASCHINE,5620.137,32003.283
+base,unified,qp,1,store_file,JVM AMP,32041.176,32474.349
+base,unified,qp,1,fx_profile_sync,JVM AMP,32760.721,67897.739
+base,unified,qp,1,store_file,CABINET,67899.036,68756.642
+base,unified,qp,1,fx_profile_sync,CABINET,69226.911,87198.818
+base,unified,qp,1,llp_restore_controls,PITSCHMASCHINE,87214.428,87273.001
+base,unified,qp,1,llp_restore_controls,JVM AMP,87273.602,87285.738
+base,unified,qp,1,llp_restore_controls,CABINET,87286.339,87302.418
+base,unified,qp,1,llp_write_cursor,,87312.258,87381.7
+base,unified,qp,1,preset_clock_set,,87388.928,87394.121
+base,unified,qp,1,plan_graph_for,,87454.418,87566.255
+base,unified,qp,1,start_audio,,87622.973,88235.236
+base,unified,qq,1,llp_load,,0.0,10816.563
+base,unified,qq,1,park_audio,,6.726,3113.832
+base,unified,qq,1,master_ramp,,10.575,10.679
+base,unified,qq,1,llp_cache,,3117.783,3281.663
+base,unified,qq,1,llp_stage,,3324.535,9372.265
+base,unified,qq,1,store_file,HARD GATE,3329.757,3547.855
+base,unified,qq,1,store_file,FET COMP,3637.624,4256.861
+base,unified,qq,1,store_file,HARMONIK FUZZ,4655.325,5355.37
+base,unified,qq,1,store_file,QUADRAMASCHINE,5776.566,7980.965
+base,unified,qq,1,llp_restore_controls,HARD GATE,9376.717,9403.557
+base,unified,qq,1,llp_restore_controls,FET COMP,9404.157,9418.274
+base,unified,qq,1,llp_restore_controls,HARMONIK FUZZ,9418.874,9427.808
+base,unified,qq,1,llp_restore_controls,QUADRAMASCHINE,9428.409,9454.876
+base,unified,qq,1,llp_write_cursor,,9464.676,9534.118
+base,unified,qq,1,preset_clock_set,,9541.315,9546.507
+base,unified,qq,1,plan_graph_for,,9613.427,9739.27
+base,unified,qq,1,start_audio,,9797.992,10443.656
+h64,unified,pq,1,llp_load,,0.0,106658.74
+h64,unified,pq,1,park_audio,,63.275,3229.215
+h64,unified,pq,1,master_ramp,,67.123,68.477
+h64,unified,pq,1,llp_cache,,3233.166,3399.546
+h64,unified,pq,1,llp_stage,,3436.88,105257.766
+h64,unified,pq,1,store_file,HARD GATE,3440.942,3649.035
+h64,unified,pq,1,fx_profile_sync,HARD GATE,3865.733,8978.17
+h64,unified,pq,1,store_file,FET COMP,8979.036,9594.3
+h64,unified,pq,1,fx_profile_sync,FET COMP,9983.801,22906.276
+h64,unified,pq,1,store_file,HARMONIK FUZZ,22907.21,23603.282
+h64,unified,pq,1,fx_profile_sync,HARMONIK FUZZ,23978.406,65565.638
+h64,unified,pq,1,store_file,QUADRAMASCHINE,65567.113,67772.927
+h64,unified,pq,1,fx_profile_sync,QUADRAMASCHINE,68861.309,105155.605
+h64,unified,pq,1,llp_restore_controls,HARD GATE,105260.968,105284.058
+h64,unified,pq,1,llp_restore_controls,FET COMP,105284.658,105296.275
+h64,unified,pq,1,llp_restore_controls,HARMONIK FUZZ,105296.875,105305.809
+h64,unified,pq,1,llp_restore_controls,QUADRAMASCHINE,105306.41,105332.877
+h64,unified,pq,1,llp_write_cursor,,105346.764,105417.457
+h64,unified,pq,1,preset_clock_set,,105425.945,105431.138
+h64,unified,pq,1,plan_graph_for,,105489.052,105604.148
+h64,unified,pq,1,start_audio,,105661.061,106276.982
+h64,unified,qp,1,llp_load,,0.0,88475.91
+h64,unified,qp,1,park_audio,,7.976,3121.719
+h64,unified,qp,1,master_ramp,,11.825,13.179
+h64,unified,qp,1,llp_cache,,3125.67,3290.47
+h64,unified,qp,1,llp_stage,,3332.093,87212.06
+h64,unified,qp,1,store_file,PITSCHMASCHINE,3336.185,4777.434
+h64,unified,qp,1,fx_profile_sync,PITSCHMASCHINE,5620.52,32006.43
+h64,unified,qp,1,store_file,JVM AMP,32044.323,32474.992
+h64,unified,qp,1,fx_profile_sync,JVM AMP,32761.364,67901.145
+h64,unified,qp,1,store_file,CABINET,67902.442,68760.043
+h64,unified,qp,1,fx_profile_sync,CABINET,69226.225,87200.901
+h64,unified,qp,1,llp_restore_controls,PITSCHMASCHINE,87215.261,87276.672
+h64,unified,qp,1,llp_restore_controls,JVM AMP,87277.273,87289.408
+h64,unified,qp,1,llp_restore_controls,CABINET,87290.009,87307.339
+h64,unified,qp,1,llp_write_cursor,,87317.178,87387.87
+h64,unified,qp,1,preset_clock_set,,87397.599,87402.792
+h64,unified,qp,1,plan_graph_for,,87461.838,87574.926
+h64,unified,qp,1,start_audio,,87630.394,88233.033
+h64,unified,qq,1,llp_load,,0.0,10839.61
+h64,unified,qq,1,park_audio,,7.976,3121.719
+h64,unified,qq,1,master_ramp,,11.825,13.179
+h64,unified,qq,1,llp_cache,,3125.67,3290.8
+h64,unified,qq,1,llp_stage,,3332.423,9367.637
+h64,unified,qq,1,store_file,HARD GATE,3336.394,3543.238
+h64,unified,qq,1,store_file,FET COMP,3633.007,4249.403
+h64,unified,qq,1,store_file,HARMONIK FUZZ,4651.955,5351.996
+h64,unified,qq,1,store_file,QUADRAMASCHINE,5773.192,7976.337
+h64,unified,qq,1,llp_restore_controls,HARD GATE,9370.839,9400.178
+h64,unified,qq,1,llp_restore_controls,FET COMP,9400.779,9412.395
+h64,unified,qq,1,llp_restore_controls,HARMONIK FUZZ,9412.996,9421.93
+h64,unified,qq,1,llp_restore_controls,QUADRAMASCHINE,9422.531,9448.998
+h64,unified,qq,1,llp_write_cursor,,9458.798,9529.49
+h64,unified,qq,1,preset_clock_set,,9539.186,9544.379
+h64,unified,qq,1,plan_graph_for,,9608.799,9728.004
+h64,unified,qq,1,start_audio,,9790.864,10452.924
+once,unified,pq,1,llp_load,,0.0,105144.546
+once,unified,pq,1,park_audio,,64.567,3224.057
+once,unified,pq,1,master_ramp,,68.416,68.52
+once,unified,pq,1,llp_cache,,3228.008,3381.064
+once,unified,pq,1,llp_stage,,3430.472,103734.761
+once,unified,pq,1,store_file,HARD GATE,3434.534,3642.627
+once,unified,pq,1,fx_profile_sync,HARD GATE,3802.031,8918.605
+once,unified,pq,1,store_file,FET COMP,8919.475,9537.239
+once,unified,pq,1,fx_profile_sync,FET COMP,9646.337,22568.81
+once,unified,pq,1,store_file,HARMONIK FUZZ,22569.748,23268.37
+once,unified,pq,1,fx_profile_sync,HARMONIK FUZZ,23379.653,64971.024
+once,unified,pq,1,store_file,QUADRAMASCHINE,64972.502,67178.316
+once,unified,pq,1,fx_profile_sync,QUADRAMASCHINE,67335.457,103633.846
+once,unified,pq,1,llp_restore_controls,HARD GATE,103739.212,103761.052
+once,unified,pq,1,llp_restore_controls,FET COMP,103761.653,103772.019
+once,unified,pq,1,llp_restore_controls,HARMONIK FUZZ,103772.62,103781.554
+once,unified,pq,1,llp_restore_controls,QUADRAMASCHINE,103782.155,103808.622
+once,unified,pq,1,llp_write_cursor,,103819.672,103894.502
+once,unified,pq,1,preset_clock_set,,103901.741,103906.933
+once,unified,pq,1,plan_graph_for,,103966.097,104079.943
+once,unified,pq,1,start_audio,,104138.106,104770.483
+once,unified,qp,1,llp_load,,0.0,87459.474
+once,unified,qp,1,park_audio,,111.223,3280.166
+once,unified,qp,1,master_ramp,,115.072,115.176
+once,unified,qp,1,llp_cache,,3284.117,3436.843
+once,unified,qp,1,llp_stage,,3478.465,86264.45
+once,unified,qp,1,store_file,PITSCHMASCHINE,3482.558,4933.044
+once,unified,qp,1,fx_profile_sync,PITSCHMASCHINE,5173.049,31558.908
+once,unified,qp,1,store_file,JVM AMP,31596.805,32027.525
+once,unified,qp,1,fx_profile_sync,JVM AMP,32142.022,67285.892
+once,unified,qp,1,store_file,CABINET,67287.193,68140.708
+once,unified,qp,1,fx_profile_sync,CABINET,68279.865,86254.538
+once,unified,qp,1,llp_restore_controls,PITSCHMASCHINE,86268.901,86326.224
+once,unified,qp,1,llp_restore_controls,JVM AMP,86326.825,86338.96
+once,unified,qp,1,llp_restore_controls,CABINET,86339.561,86355.641
+once,unified,qp,1,llp_write_cursor,,86366.73,86437.423
+once,unified,qp,1,preset_clock_set,,86444.651,86449.844
+once,unified,qp,1,plan_graph_for,,86507.64,86619.478
+once,unified,qp,1,start_audio,,86676.196,87232.032
+once,unified,qq,1,llp_load,,0.0,9308.073
+once,unified,qq,1,park_audio,,111.223,3280.166
+once,unified,qq,1,master_ramp,,115.072,115.176
+once,unified,qq,1,llp_cache,,3284.117,3437.173
+once,unified,qq,1,llp_stage,,3478.795,8000.445
+once,unified,qq,1,store_file,HARD GATE,3482.767,3689.61
+once,unified,qq,1,store_file,FET COMP,3742.1,4357.195
+once,unified,qq,1,store_file,HARMONIK FUZZ,4476.896,5172.85
+once,unified,qq,1,store_file,QUADRAMASCHINE,5334.293,7537.439
+once,unified,qq,1,llp_restore_controls,HARD GATE,8004.896,8032.986
+once,unified,qq,1,llp_restore_controls,FET COMP,8033.587,8043.953
+once,unified,qq,1,llp_restore_controls,HARMONIK FUZZ,8044.554,8053.488
+once,unified,qq,1,llp_restore_controls,QUADRAMASCHINE,8054.088,8080.556
+once,unified,qq,1,llp_write_cursor,,8091.605,8162.298
+once,unified,qq,1,preset_clock_set,,8168.244,8173.437
+once,unified,qq,1,plan_graph_for,,8240.694,8359.899
+once,unified,qq,1,start_audio,,8418.621,8940.464
+candidate,unified,clock,1,llp_load,,0.0,4576.109
+candidate,unified,clock,1,park_audio,,7.976,3114.03
+candidate,unified,clock,1,master_ramp,,11.825,13.179
+candidate,unified,clock,1,llp_cache,,3116.73,3269.728
+candidate,unified,clock,1,llp_stage,,3300.09,3335.345
+candidate,unified,clock,1,llp_restore_controls,HARD GATE,3339.796,3367.248
+candidate,unified,clock,1,llp_write_cursor,,3374.667,3454.934
+candidate,unified,clock,1,preset_clock_set,,3467.126,3678.633
+candidate,unified,clock,1,plan_graph_for,,3741.468,3847.753
+candidate,unified,clock,1,start_audio,,3910.72,4441.039
+candidate,unified,clock,2,llp_load,,0.0,4424.208
+candidate,unified,clock,2,park_audio,,4.183,3126.644
+candidate,unified,clock,2,master_ramp,,8.023,9.367
+candidate,unified,clock,2,llp_cache,,3129.326,3267.96
+candidate,unified,clock,2,llp_stage,,3296.016,3328.521
+candidate,unified,clock,2,llp_restore_controls,HARD GATE,3332.909,3358.774
+candidate,unified,clock,2,llp_write_cursor,,3366.087,3391.956
+candidate,unified,clock,2,preset_clock_set,,3401.566,3622.666
+candidate,unified,clock,2,plan_graph_for,,3685.409,3782.448
+candidate,unified,clock,2,start_audio,,3831.121,4287.345
+candidate,unified,cold,1,llp_load,,0.0,9968.673
+candidate,unified,cold,1,park_audio,,7.976,3049.005
+candidate,unified,cold,1,master_ramp,,11.825,14.429
+candidate,unified,cold,1,llp_cache,,3051.706,3203.453
+candidate,unified,cold,1,llp_stage,,3237.461,3749.166
+candidate,unified,cold,1,store_file,ANALOG BBD,3253.551,3682.256
+candidate,unified,cold,1,llp_recall_cold,,4095.672,9877.211
+candidate,unified,cold,1,llp_preflight,,4096.985,4466.287
+candidate,unified,cold,1,store_file,ANALOG BBD,4099.718,4464.186
+candidate,unified,cold,1,store_file,,4476.413,4622.264
+candidate,unified,cold,1,store_file,,4624.492,4769.094
+candidate,unified,cold,1,llp_displace,,4769.772,4784.722
+candidate,unified,cold,1,llp_stage,,4784.751,5451.446
+candidate,unified,cold,1,store_file,ANALOG BBD,4786.987,5151.506
+candidate,unified,cold,1,llp_restore_controls,ANALOG BBD,5454.072,5481.414
+candidate,unified,cold,1,preset_clock_set,,5500.595,5505.788
+candidate,unified,cold,1,plan_graph_for,,5568.517,5670.985
+candidate,unified,cold,1,start_audio,,5717.92,6201.841
+candidate,unified,cold,1,llp_cold_cursor,,6275.766,9875.867
+candidate,unified,cold,1,park_audio,,6282.233,9377.257
+candidate,unified,cold,1,master_ramp,,6283.581,6287.435
+candidate,unified,cold,1,llp_write_cursor,,9379.811,9467.578
+candidate,unified,cold,1,start_audio,,9470.239,9874.426
+candidate,unified,cold,2,llp_load,,0.0,9640.382
+candidate,unified,cold,2,park_audio,,4.226,3058.093
+candidate,unified,cold,2,master_ramp,,8.075,10.679
+candidate,unified,cold,2,llp_cache,,3060.794,3210.028
+candidate,unified,cold,2,llp_stage,,3241.948,3860.898
+candidate,unified,cold,2,store_file,REVERSE DELAY,3256.772,3491.991
+candidate,unified,cold,2,fx_profile_sync,REVERSE DELAY,3625.463,3637.079
+candidate,unified,cold,2,llp_recall_cold,,4205.691,9560.096
+candidate,unified,cold,2,llp_preflight,,4207.005,4560.663
+candidate,unified,cold,2,store_file,REVERSE DELAY,4209.707,4383.201
+candidate,unified,cold,2,store_file,REVERSE DELAY,4383.526,4558.607
+candidate,unified,cold,2,store_file,,4570.818,4881.517
+candidate,unified,cold,2,llp_displace,,4882.241,4897.483
+candidate,unified,cold,2,llp_stage,,4897.512,5127.549
+candidate,unified,cold,2,fx_profile_sync,REVERSE DELAY,4928.014,4929.63
+candidate,unified,cold,2,llp_restore_controls,REVERSE DELAY,5130.175,5154.109
+candidate,unified,cold,2,llp_restore_controls,REVERSE DELAY,5154.148,5160.582
+candidate,unified,cold,2,preset_clock_set,,5175.976,5181.169
+candidate,unified,cold,2,plan_graph_for,,5240.072,5348.418
+candidate,unified,cold,2,start_audio,,5399.683,5891.876
+candidate,unified,cold,2,llp_cold_cursor,,5962.245,9558.752
+candidate,unified,cold,2,park_audio,,5968.712,9058.82
+candidate,unified,cold,2,master_ramp,,5970.06,5973.915
+candidate,unified,cold,2,llp_write_cursor,,9061.375,9094.206
+candidate,unified,cold,2,start_audio,,9096.866,9557.311
+candidate,modern,cold,1,llp_load,,0.0,9968.599
+candidate,modern,cold,1,park_audio,,7.976,3048.956
+candidate,modern,cold,1,master_ramp,,11.825,14.429
+candidate,modern,cold,1,llp_cache,,3051.656,3203.404
+candidate,modern,cold,1,llp_stage,,3237.411,3749.116
+candidate,modern,cold,1,store_file,ANALOG BBD,3253.502,3682.207
+candidate,modern,cold,1,llp_recall_cold,,4095.622,9877.137
+candidate,modern,cold,1,llp_preflight,,4096.936,4466.238
+candidate,modern,cold,1,store_file,ANALOG BBD,4099.668,4464.136
+candidate,modern,cold,1,store_file,,4476.363,4622.215
+candidate,modern,cold,1,store_file,,4624.443,4769.044
+candidate,modern,cold,1,llp_displace,,4769.723,4784.672
+candidate,modern,cold,1,llp_stage,,4784.702,5451.396
+candidate,modern,cold,1,store_file,ANALOG BBD,4786.937,5151.456
+candidate,modern,cold,1,llp_restore_controls,ANALOG BBD,5454.023,5481.365
+candidate,modern,cold,1,preset_clock_set,,5500.545,5505.738
+candidate,modern,cold,1,plan_graph_for,,5568.467,5670.935
+candidate,modern,cold,1,start_audio,,5717.87,6201.857
+candidate,modern,cold,1,llp_cold_cursor,,6275.782,9875.793
+candidate,modern,cold,1,park_audio,,6282.249,9377.183
+candidate,modern,cold,1,master_ramp,,6283.597,6287.451
+candidate,modern,cold,1,llp_write_cursor,,9379.738,9467.533
+candidate,modern,cold,1,start_audio,,9470.193,9874.352
+candidate,modern,cold,2,llp_load,,0.0,9640.217
+candidate,modern,cold,2,park_audio,,4.226,3057.912
+candidate,modern,cold,2,master_ramp,,8.075,10.679
+candidate,modern,cold,2,llp_cache,,3060.613,3209.847
+candidate,modern,cold,2,llp_stage,,3241.767,3860.717
+candidate,modern,cold,2,store_file,REVERSE DELAY,3256.591,3491.81
+candidate,modern,cold,2,fx_profile_sync,REVERSE DELAY,3625.282,3636.898
+candidate,modern,cold,2,llp_recall_cold,,4205.51,9559.932
+candidate,modern,cold,2,llp_preflight,,4206.824,4560.482
+candidate,modern,cold,2,store_file,REVERSE DELAY,4209.526,4383.02
+candidate,modern,cold,2,store_file,REVERSE DELAY,4383.345,4558.426
+candidate,modern,cold,2,store_file,,4570.637,4881.336
+candidate,modern,cold,2,llp_displace,,4882.06,4897.302
+candidate,modern,cold,2,llp_stage,,4897.332,5127.368
+candidate,modern,cold,2,fx_profile_sync,REVERSE DELAY,4927.833,4929.449
+candidate,modern,cold,2,llp_restore_controls,REVERSE DELAY,5129.994,5153.928
+candidate,modern,cold,2,llp_restore_controls,REVERSE DELAY,5153.967,5160.401
+candidate,modern,cold,2,preset_clock_set,,5175.795,5180.988
+candidate,modern,cold,2,plan_graph_for,,5239.891,5348.238
+candidate,modern,cold,2,start_audio,,5399.502,5891.827
+candidate,modern,cold,2,llp_cold_cursor,,5962.196,9558.587
+candidate,modern,cold,2,park_audio,,5968.662,9058.715
+candidate,modern,cold,2,master_ramp,,5970.011,5973.865
+candidate,modern,cold,2,llp_write_cursor,,9061.27,9094.114
+candidate,modern,cold,2,start_audio,,9096.775,9557.147
+candidate,unified,common,1,llp_load,,0.0,4409.395
+candidate,unified,common,1,park_audio,,7.976,3056.759
+candidate,unified,common,1,master_ramp,,11.825,13.179
+candidate,unified,common,1,llp_cache,,3059.46,3211.347
+candidate,unified,common,1,llp_stage,,3246.969,3284.12
+candidate,unified,common,1,llp_restore_controls,JVM AMP,3288.572,3326.958
+candidate,unified,common,1,llp_restore_controls,CABINET,3327.558,3344.714
+candidate,unified,common,1,llp_write_cursor,,3352.093,3432.36
+candidate,unified,common,1,preset_clock_set,,3444.557,3449.749
+candidate,unified,common,1,plan_graph_for,,3515.139,3624.925
+candidate,unified,common,1,start_audio,,3678.892,4218.7
+candidate,unified,common,2,llp_load,,0.0,13942.934
+candidate,unified,common,2,park_audio,,4.226,3076.495
+candidate,unified,common,2,master_ramp,,8.075,9.429
+candidate,unified,common,2,llp_cache,,3079.196,3228.542
+candidate,unified,common,2,llp_stage,,3264.168,12924.53
+candidate,unified,common,2,store_file,REVERSE DELAY,3299.14,3530.609
+candidate,unified,common,2,fx_profile_sync,REVERSE DELAY,3656.273,12720.013
+candidate,unified,common,2,llp_restore_controls,JVM AMP,12928.982,12957.404
+candidate,unified,common,2,llp_restore_controls,CABINET,12958.005,12972.66
+candidate,unified,common,2,llp_restore_controls,REVERSE DELAY,12973.261,12979.695
+candidate,unified,common,2,llp_write_cursor,,12989.534,13016.115
+candidate,unified,common,2,preset_clock_set,,13028.311,13033.504
+candidate,unified,common,2,plan_graph_for,,13090.864,13196.755
+candidate,unified,common,2,start_audio,,13252.598,13741.544
+candidate,unified,common,3,llp_load,,0.0,4424.657
+candidate,unified,common,3,park_audio,,4.226,3070.931
+candidate,unified,common,3,master_ramp,,8.075,10.679
+candidate,unified,common,3,llp_cache,,3073.632,3224.242
+candidate,unified,common,3,llp_stage,,3261.876,3296.528
+candidate,unified,common,3,llp_restore_controls,JVM AMP,3300.979,3338.151
+candidate,unified,common,3,llp_restore_controls,CABINET,3338.752,3353.408
+candidate,unified,common,3,llp_write_cursor,,3360.787,3395.692
+candidate,unified,common,3,preset_clock_set,,3406.638,3411.831
+candidate,unified,common,3,plan_graph_for,,3472.159,3581.078
+candidate,unified,common,3,start_audio,,3635.461,4226.234
+candidate,unified,common,4,llp_load,,0.0,4256.817
+candidate,unified,common,4,park_audio,,4.226,3074.263
+candidate,unified,common,4,master_ramp,,8.075,9.429
+candidate,unified,common,4,llp_cache,,3076.963,3226.324
+candidate,unified,common,4,llp_stage,,3261.945,3297.834
+candidate,unified,common,4,llp_restore_controls,CABINET,3302.285,3341.941
+candidate,unified,common,4,llp_restore_controls,JVM AMP,3342.541,3353.464
+candidate,unified,common,4,llp_write_cursor,,3360.843,3394.498
+candidate,unified,common,4,preset_clock_set,,3406.694,3411.887
+candidate,unified,common,4,plan_graph_for,,3474.52,3576.937
+candidate,unified,common,4,start_audio,,3628.389,4066.647
+candidate,unified,common,5,llp_load,,0.0,4258.898
+candidate,unified,common,5,park_audio,,4.226,3077.963
+candidate,unified,common,5,master_ramp,,8.075,9.429
+candidate,unified,common,5,llp_cache,,3080.663,3229.897
+candidate,unified,common,5,llp_stage,,3265.519,3301.407
+candidate,unified,common,5,llp_restore_controls,JVM AMP,3305.859,3341.781
+candidate,unified,common,5,llp_restore_controls,CABINET,3342.382,3357.037
+candidate,unified,common,5,llp_write_cursor,,3364.417,3398.071
+candidate,unified,common,5,preset_clock_set,,3410.268,3415.46
+candidate,unified,common,5,plan_graph_for,,3476.844,3582.549
+candidate,unified,common,5,start_audio,,3633.713,4071.083
+candidate,unified,common,6,llp_load,,0.0,4240.809
+candidate,unified,common,6,park_audio,,4.226,3077.899
+candidate,unified,common,6,master_ramp,,8.075,9.429
+candidate,unified,common,6,llp_cache,,3080.599,3229.833
+candidate,unified,common,6,llp_stage,,3265.455,3300.146
+candidate,unified,common,6,llp_restore_controls,JVM AMP,3304.597,3340.519
+candidate,unified,common,6,llp_restore_controls,CABINET,3341.12,3355.776
+candidate,unified,common,6,llp_write_cursor,,3363.155,3400.211
+candidate,unified,common,6,preset_clock_set,,3412.407,3417.6
+candidate,unified,common,6,plan_graph_for,,3479.477,3579.398
+candidate,unified,common,6,start_audio,,3632.198,4061.506
+candidate,unified,common,7,llp_load,,0.0,4265.234
+candidate,unified,common,7,park_audio,,4.226,3075.403
+candidate,unified,common,7,master_ramp,,8.075,9.429
+candidate,unified,common,7,llp_cache,,3078.103,3227.337
+candidate,unified,common,7,llp_stage,,3262.959,3297.65
+candidate,unified,common,7,llp_restore_controls,JVM AMP,3302.101,3339.274
+candidate,unified,common,7,llp_restore_controls,CABINET,3339.874,3354.53
+candidate,unified,common,7,llp_write_cursor,,3361.909,3395.564
+candidate,unified,common,7,preset_clock_set,,3407.76,3412.953
+candidate,unified,common,7,plan_graph_for,,3477.092,3582.464
+candidate,unified,common,7,start_audio,,3643.209,4077.41
+candidate,modern,common,1,llp_load,,0.0,4409.367
+candidate,modern,common,1,park_audio,,7.976,3056.768
+candidate,modern,common,1,master_ramp,,11.825,13.179
+candidate,modern,common,1,llp_cache,,3059.469,3211.357
+candidate,modern,common,1,llp_stage,,3246.978,3284.13
+candidate,modern,common,1,llp_restore_controls,JVM AMP,3288.581,3326.967
+candidate,modern,common,1,llp_restore_controls,CABINET,3327.568,3344.723
+candidate,modern,common,1,llp_write_cursor,,3352.103,3432.397
+candidate,modern,common,1,preset_clock_set,,3444.594,3449.786
+candidate,modern,common,1,plan_graph_for,,3515.176,3624.962
+candidate,modern,common,1,start_audio,,3678.929,4218.672
+candidate,modern,common,2,llp_load,,0.0,13942.881
+candidate,modern,common,2,park_audio,,4.226,3076.439
+candidate,modern,common,2,master_ramp,,8.075,9.429
+candidate,modern,common,2,llp_cache,,3079.14,3228.486
+candidate,modern,common,2,llp_stage,,3264.111,12924.474
+candidate,modern,common,2,store_file,REVERSE DELAY,3299.084,3530.553
+candidate,modern,common,2,fx_profile_sync,REVERSE DELAY,3656.217,12719.957
+candidate,modern,common,2,llp_restore_controls,JVM AMP,12928.925,12957.348
+candidate,modern,common,2,llp_restore_controls,CABINET,12957.948,12972.604
+candidate,modern,common,2,llp_restore_controls,REVERSE DELAY,12973.205,12979.639
+candidate,modern,common,2,llp_write_cursor,,12989.478,13016.073
+candidate,modern,common,2,preset_clock_set,,13028.269,13033.461
+candidate,modern,common,2,plan_graph_for,,13090.822,13196.712
+candidate,modern,common,2,start_audio,,13252.556,13741.491
+candidate,modern,common,3,llp_load,,0.0,4424.547
+candidate,modern,common,3,park_audio,,4.226,3070.88
+candidate,modern,common,3,master_ramp,,8.075,10.679
+candidate,modern,common,3,llp_cache,,3073.581,3224.191
+candidate,modern,common,3,llp_stage,,3261.825,3296.477
+candidate,modern,common,3,llp_restore_controls,JVM AMP,3300.928,3338.1
+candidate,modern,common,3,llp_restore_controls,CABINET,3338.701,3353.357
+candidate,modern,common,3,llp_write_cursor,,3360.736,3395.655
+candidate,modern,common,3,preset_clock_set,,3406.601,3411.794
+candidate,modern,common,3,plan_graph_for,,3472.122,3581.041
+candidate,modern,common,3,start_audio,,3635.424,4226.123
+candidate,modern,common,4,llp_load,,0.0,4256.785
+candidate,modern,common,4,park_audio,,4.226,3074.227
+candidate,modern,common,4,master_ramp,,8.075,9.429
+candidate,modern,common,4,llp_cache,,3076.927,3226.288
+candidate,modern,common,4,llp_stage,,3261.909,3297.798
+candidate,modern,common,4,llp_restore_controls,CABINET,3302.249,3341.905
+candidate,modern,common,4,llp_restore_controls,JVM AMP,3342.506,3353.428
+candidate,modern,common,4,llp_write_cursor,,3360.807,3394.476
+candidate,modern,common,4,preset_clock_set,,3406.672,3411.865
+candidate,modern,common,4,plan_graph_for,,3474.498,3576.915
+candidate,modern,common,4,start_audio,,3628.367,4066.615
+candidate,modern,common,5,llp_load,,0.0,4258.889
+candidate,modern,common,5,park_audio,,4.226,3077.949
+candidate,modern,common,5,master_ramp,,8.075,9.429
+candidate,modern,common,5,llp_cache,,3080.649,3229.883
+candidate,modern,common,5,llp_stage,,3265.505,3301.393
+candidate,modern,common,5,llp_restore_controls,JVM AMP,3305.844,3341.767
+candidate,modern,common,5,llp_restore_controls,CABINET,3342.367,3357.023
+candidate,modern,common,5,llp_write_cursor,,3364.402,3398.071
+candidate,modern,common,5,preset_clock_set,,3410.267,3415.46
+candidate,modern,common,5,plan_graph_for,,3476.843,3582.548
+candidate,modern,common,5,start_audio,,3633.713,4071.073
+candidate,modern,common,6,llp_load,,0.0,4240.898
+candidate,modern,common,6,park_audio,,4.226,3077.974
+candidate,modern,common,6,master_ramp,,8.075,9.43
+candidate,modern,common,6,llp_cache,,3080.674,3229.908
+candidate,modern,common,6,llp_stage,,3265.53,3300.221
+candidate,modern,common,6,llp_restore_controls,JVM AMP,3304.672,3340.594
+candidate,modern,common,6,llp_restore_controls,CABINET,3341.195,3355.851
+candidate,modern,common,6,llp_write_cursor,,3363.23,3400.3
+candidate,modern,common,6,preset_clock_set,,3412.496,3417.689
+candidate,modern,common,6,plan_graph_for,,3479.566,3579.486
+candidate,modern,common,6,start_audio,,3632.286,4061.595
+candidate,modern,common,7,llp_load,,0.0,4265.265
+candidate,modern,common,7,park_audio,,4.226,3075.365
+candidate,modern,common,7,master_ramp,,8.075,9.429
+candidate,modern,common,7,llp_cache,,3078.066,3227.3
+candidate,modern,common,7,llp_stage,,3262.921,3297.613
+candidate,modern,common,7,llp_restore_controls,JVM AMP,3302.064,3339.236
+candidate,modern,common,7,llp_restore_controls,CABINET,3339.837,3354.492
+candidate,modern,common,7,llp_write_cursor,,3361.872,3395.54
+candidate,modern,common,7,preset_clock_set,,3407.737,3412.93
+candidate,modern,common,7,plan_graph_for,,3477.069,3582.44
+candidate,modern,common,7,start_audio,,3643.185,4077.45
+candidate,unified,dma,1,llp_load,,0.0,5936.305
+candidate,unified,dma,1,park_audio,,7.976,3105.939
+candidate,unified,dma,1,master_ramp,,11.825,13.179
+candidate,unified,dma,1,llp_cache,,3108.639,3261.637
+candidate,unified,dma,1,llp_stage,,3292.02,3327.275
+candidate,unified,dma,1,llp_restore_controls,HARD GATE,3331.726,3359.178
+candidate,unified,dma,1,llp_write_cursor,,3386.919,3469.686
+candidate,unified,dma,1,preset_clock_set,,3481.883,3487.075
+candidate,unified,dma,1,plan_graph_for,,3544.43,3630.512
+candidate,unified,dma,1,start_audio,,3680.405,5795.382
+candidate,unified,dma,2,llp_load,,0.0,5381.877
+candidate,unified,dma,2,park_audio,,4.226,4147.77
+candidate,unified,dma,2,master_ramp,,8.075,9.43
+candidate,unified,dma,2,llp_cache,,4150.47,4299.718
+candidate,unified,dma,2,llp_stage,,4330.142,4362.898
+candidate,unified,dma,2,llp_restore_controls,HARD GATE,4367.349,4393.551
+candidate,unified,dma,2,llp_write_cursor,,4425.866,4452.447
+candidate,unified,dma,2,preset_clock_set,,4463.393,4468.586
+candidate,unified,dma,2,plan_graph_for,,4525.941,4605.772
+candidate,unified,dma,2,start_audio,,4653.165,5252.892
+candidate,modern,pq,1,llp_load,,0.0,105044.607
+candidate,modern,pq,1,park_audio,,5.476,3124.021
+candidate,modern,pq,1,master_ramp,,9.325,11.929
+candidate,modern,pq,1,llp_cache,,3126.721,3278.527
+candidate,modern,pq,1,llp_stage,,3317.111,103644.07
+candidate,modern,pq,1,store_file,HARD GATE,3333.314,3559.738
+candidate,modern,pq,1,fx_profile_sync,HARD GATE,3716.442,8830.13
+candidate,modern,pq,1,store_file,FET COMP,8833.221,9450.129
+candidate,modern,pq,1,fx_profile_sync,FET COMP,9556.515,22478.988
+candidate,modern,pq,1,store_file,HARMONIK FUZZ,22482.199,23178.328
+candidate,modern,pq,1,fx_profile_sync,HARMONIK FUZZ,23288.147,64879.514
+candidate,modern,pq,1,store_file,QUADRAMASCHINE,64883.319,67089.139
+candidate,modern,pq,1,fx_profile_sync,QUADRAMASCHINE,67243.488,103543.12
+candidate,modern,pq,1,llp_restore_controls,HARD GATE,103648.522,103670.361
+candidate,modern,pq,1,llp_restore_controls,FET COMP,103670.962,103683.828
+candidate,modern,pq,1,llp_restore_controls,HARMONIK FUZZ,103684.429,103693.363
+candidate,modern,pq,1,llp_restore_controls,QUADRAMASCHINE,103693.964,103720.431
+candidate,modern,pq,1,llp_write_cursor,,103730.231,103800.951
+candidate,modern,pq,1,preset_clock_set,,103813.189,103818.382
+candidate,modern,pq,1,plan_graph_for,,103885.434,103999.28
+candidate,modern,pq,1,start_audio,,104056.193,104666.697
+candidate,modern,qp,1,llp_load,,0.0,87340.233
+candidate,modern,qp,1,park_audio,,5.476,3169.807
+candidate,modern,qp,1,master_ramp,,9.325,10.679
+candidate,modern,qp,1,llp_cache,,3172.507,3323.983
+candidate,modern,qp,1,llp_stage,,3366.856,86154.953
+candidate,modern,qp,1,store_file,PITSCHMASCHINE,3383.141,4829.883
+candidate,modern,qp,1,fx_profile_sync,PITSCHMASCHINE,5068.131,31455.236
+candidate,modern,qp,1,store_file,JVM AMP,31495.407,31923.633
+candidate,modern,qp,1,fx_profile_sync,JVM AMP,32035.402,67179.273
+candidate,modern,qp,1,store_file,CABINET,67182.899,68033.92
+candidate,modern,qp,1,fx_profile_sync,CABINET,68170.331,86145.005
+candidate,modern,qp,1,llp_restore_controls,PITSCHMASCHINE,86159.405,86219.228
+candidate,modern,qp,1,llp_restore_controls,JVM AMP,86219.828,86231.964
+candidate,modern,qp,1,llp_restore_controls,CABINET,86232.565,86248.644
+candidate,modern,qp,1,llp_write_cursor,,86258.484,86329.204
+candidate,modern,qp,1,preset_clock_set,,86341.433,86346.625
+candidate,modern,qp,1,plan_graph_for,,86406.922,86517.509
+candidate,modern,qp,1,start_audio,,86574.227,87113.671
+candidate,modern,qq,1,llp_load,,0.0,4867.601
+candidate,modern,qq,1,park_audio,,5.476,3169.807
+candidate,modern,qq,1,master_ramp,,9.325,10.679
+candidate,modern,qq,1,llp_cache,,3172.507,3324.313
+candidate,modern,qq,1,llp_stage,,3367.185,3408.508
+candidate,modern,qq,1,llp_restore_controls,HARD GATE,3412.96,3442.3
+candidate,modern,qq,1,llp_restore_controls,FET COMP,3442.9,3453.267
+candidate,modern,qq,1,llp_restore_controls,HARMONIK FUZZ,3453.867,3462.801
+candidate,modern,qq,1,llp_restore_controls,QUADRAMASCHINE,3463.402,3489.869
+candidate,modern,qq,1,llp_write_cursor,,3497.169,3567.889
+candidate,modern,qq,1,preset_clock_set,,3580.085,3585.278
+candidate,modern,qq,1,plan_graph_for,,3666.823,3786.028
+candidate,modern,qq,1,start_audio,,3839.75,4492.887
+candidate,unified,pq,1,llp_load,,0.0,105044.684
+candidate,unified,pq,1,park_audio,,5.476,3124.06
+candidate,unified,pq,1,master_ramp,,9.325,11.929
+candidate,unified,pq,1,llp_cache,,3126.76,3278.567
+candidate,unified,pq,1,llp_stage,,3317.15,103644.109
+candidate,unified,pq,1,store_file,HARD GATE,3333.353,3559.777
+candidate,unified,pq,1,fx_profile_sync,HARD GATE,3716.482,8830.169
+candidate,unified,pq,1,store_file,FET COMP,8833.26,9450.168
+candidate,unified,pq,1,fx_profile_sync,FET COMP,9556.555,22479.027
+candidate,unified,pq,1,store_file,HARMONIK FUZZ,22482.239,23178.367
+candidate,unified,pq,1,fx_profile_sync,HARMONIK FUZZ,23288.186,64879.553
+candidate,unified,pq,1,store_file,QUADRAMASCHINE,64883.358,67089.178
+candidate,unified,pq,1,fx_profile_sync,QUADRAMASCHINE,67243.527,103543.159
+candidate,unified,pq,1,llp_restore_controls,HARD GATE,103648.561,103670.401
+candidate,unified,pq,1,llp_restore_controls,FET COMP,103671.001,103683.868
+candidate,unified,pq,1,llp_restore_controls,HARMONIK FUZZ,103684.468,103693.402
+candidate,unified,pq,1,llp_restore_controls,QUADRAMASCHINE,103694.003,103720.47
+candidate,unified,pq,1,llp_write_cursor,,103730.27,103800.962
+candidate,unified,pq,1,preset_clock_set,,103813.201,103818.393
+candidate,unified,pq,1,plan_graph_for,,103885.445,103999.292
+candidate,unified,pq,1,start_audio,,104056.205,104666.774
+candidate,unified,qp,1,llp_load,,0.0,87340.237
+candidate,unified,qp,1,park_audio,,5.476,3169.839
+candidate,unified,qp,1,master_ramp,,9.325,10.679
+candidate,unified,qp,1,llp_cache,,3172.539,3324.015
+candidate,unified,qp,1,llp_stage,,3366.887,86154.985
+candidate,unified,qp,1,store_file,PITSCHMASCHINE,3383.173,4829.915
+candidate,unified,qp,1,fx_profile_sync,PITSCHMASCHINE,5068.163,31455.268
+candidate,unified,qp,1,store_file,JVM AMP,31495.439,31923.665
+candidate,unified,qp,1,fx_profile_sync,JVM AMP,32035.434,67179.305
+candidate,unified,qp,1,store_file,CABINET,67182.931,68033.952
+candidate,unified,qp,1,fx_profile_sync,CABINET,68170.363,86145.037
+candidate,unified,qp,1,llp_restore_controls,PITSCHMASCHINE,86159.437,86219.26
+candidate,unified,qp,1,llp_restore_controls,JVM AMP,86219.86,86231.996
+candidate,unified,qp,1,llp_restore_controls,CABINET,86232.597,86248.676
+candidate,unified,qp,1,llp_write_cursor,,86258.516,86329.208
+candidate,unified,qp,1,preset_clock_set,,86341.437,86346.63
+candidate,unified,qp,1,plan_graph_for,,86406.926,86517.514
+candidate,unified,qp,1,start_audio,,86574.232,87113.675
+candidate,unified,qq,1,llp_load,,0.0,4867.669
+candidate,unified,qq,1,park_audio,,5.476,3169.839
+candidate,unified,qq,1,master_ramp,,9.325,10.679
+candidate,unified,qq,1,llp_cache,,3172.539,3324.345
+candidate,unified,qq,1,llp_stage,,3367.217,3408.54
+candidate,unified,qq,1,llp_restore_controls,HARD GATE,3412.992,3442.332
+candidate,unified,qq,1,llp_restore_controls,FET COMP,3442.932,3453.299
+candidate,unified,qq,1,llp_restore_controls,HARMONIK FUZZ,3453.899,3462.833
+candidate,unified,qq,1,llp_restore_controls,QUADRAMASCHINE,3463.434,3489.901
+candidate,unified,qq,1,llp_write_cursor,,3497.201,3567.893
+candidate,unified,qq,1,preset_clock_set,,3580.09,3585.282
+candidate,unified,qq,1,plan_graph_for,,3666.827,3786.032
+candidate,unified,qq,1,start_audio,,3839.754,4492.955
