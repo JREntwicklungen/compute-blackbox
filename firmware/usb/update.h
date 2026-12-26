@@ -394,23 +394,7 @@ static int store_erase(uint32_t addr)
     return fl_erase4k(addr, &ticks);
 }
 #endif
-static void ota_show(uint32_t step, int32_t code)
-{
-    lcd_rect(0, 0, 240, 240, BLK);
-    const char *stage=step==1 ? "Checking package" : step==2 ? "Checking image" :
-        step==3 ? "Preparing loader" : step==4 ? "Awaiting installer" : "Continue in installer";
-    if (step>=9) {
-        char detail[24]="Error ";
-        char *end=detail+6;
-        if (code<0) *end++='-';
-        number(end,code<0 ? 0u-(unsigned)code : (unsigned)code);
-        lcd_text(8,32,code==1?"Dry run complete":"Update failed",YEL,BLK,1);
-        if (code!=1) lcd_text(8,80,detail,WHT,BLK,1);
-    } else {
-        lcd_text(8,32,stage,YEL,BLK,1);
-        lcd_text(8,80,"Keep power connected",WHT,BLK,1);
-    }
-}
+#include "../hardware/ota_display.h"
 static void ota_commit(const uint8_t *parm)
 {
     guard.pending = 0;

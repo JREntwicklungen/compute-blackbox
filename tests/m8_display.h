@@ -1433,7 +1433,7 @@ static void test_display(void)
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
     live_mode=0;
-    wordmark_strip(0,LOGO_W,YEL);
+    wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
     unsigned phase=8;
     for (unsigned ms=0;ms<1250;ms+=10) {
         unsigned pixels=ui_pixels, edges=led_edges, old=phase;
@@ -1445,7 +1445,7 @@ static void test_display(void)
             for (unsigned y=0;y<LOGO_H;++y) {
                 unsigned bit=logo_bits[y/8*LOGO_STRIDE+x/64] & (128u>>(x/8%8));
                 assert(framebuffer[(240-LOGO_H)/2+y][(240-LOGO_W)/2+x]==
-                       (bit ? (x/32==phase ? WHT : YEL) : BLK));
+                       (bit ? (x/32==phase ? WHT : COMPUTE_YELLOW) : BLK));
             }
     }
     for (unsigned tick=0;tick<8;++tick) {

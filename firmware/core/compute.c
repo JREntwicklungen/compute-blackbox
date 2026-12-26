@@ -257,7 +257,7 @@ static __attribute__((minsize)) void run(void)
     prefs_load();
     splash=logo_enabled;
     if (splash) {
-        wordmark_strip(0,LOGO_W,YEL);
+        wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
         lcd_text(8,193,version_text,WHT,BLK,1);
         lcd_text(8,215,"BUILD " BUILD_ID,WHT,BLK,1);
     }

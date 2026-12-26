@@ -124,6 +124,9 @@ fn stock_probe(m: &mut Machine, path: &str, job: &Value) -> Result<()> {
             // fm1_core_reset latches PWR_CON. The emulator does not execute
             // the ROM or SPL on that write. Capture the handoff explicitly.
             if job["update_probe"] == true && m.soc.read32(0x10000) & 16 != 0 {
+                if let Some(lcd) = job["update_lcd"].as_str() {
+                    fm1_soc::write_bmp(lcd, &m.soc.lcd.fb, m.soc.lcd.inverted)?;
+                }
                 fs::write(path, &m.soc.flash.mem)?;
                 println!("{}", json!({"reset_requested":true}));
                 return Ok(());
