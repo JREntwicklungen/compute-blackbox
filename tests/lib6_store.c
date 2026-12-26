@@ -21,6 +21,78 @@ static void provision(void)
     memcpy(nor+store_addr(0),&d,sizeof d);
     reboot();
 }
+// Exercise the parked preset reader with a real LLFX and the modeled NOR.
+// No audio epoch is necessary: counted_kentaur records the two cold probes.
+static void resident_recall(unsigned n)
+{
+    LlpPreset p;
+    llp_empty_defaults(&p);
+    p.slot[0].id=p.slot[1].id=library.entries[0].id;
+    p.enabled[0]=3;
+    FxSetup next={0};
+    unsigned missing=0;
+    calls8=calls16=reads6=bytes6=0;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
+    FxInstance *a=next.slot[0], *b=next.slot[1];
+    assert(a!=b && a->image==b->image && a->state!=b->state);
+    assert(calls8==1024 && calls16==512);
+    a->state[0]=73;
+    assert(!b->state[0]);
+    fx_live=next;
+    next=(FxSetup){0};
+    fail_read=1;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
+    assert(next.slot[0]==a && next.slot[1]==b && a->state[0]==73);
+    fail_read=0;
+
+    // Same-size valid LLFX, different version and CRC under the old entry.
+    uint8_t *stored=nor+store_first_addr(0);
+    uint32_t version=fx_u32(file+16)+1;
+    memcpy(stored+16,&version,4);
+    uint32_t crc=fx_crc32(stored,n-4);
+    memcpy(stored+n-4,&crc,4);
+    assert(!fx_validate(stored,n) && store_file(0,fx_transfer,NULL)==FX_DAMAGED);
+    next=(FxSetup){0};
+    assert(!llp_stage(&p,&next,&missing,NULL) && missing==3 && !next.slot[0]);
+    memcpy(stored,file,n);
+    missing=0;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing);
+    stored[80]^=1;
+    assert(store_file(0,NULL,a->image)==FX_DAMAGED && !llp_resident(&next,0));
+    assert(fx_stage(&next,stored,n,2,0)==FX_CRC);
+    stored[80]^=1;
+
+    // A reinstalled identical package requires a fresh NOR check, even
+    // while old instances are pinned. A remount invalidates provenance too.
+    unsigned id=p.slot[0].id;
+    assert(!store_change(id,NULL,0,library.entries[0].generation));
+    next=(FxSetup){0};
+    assert(!llp_stage(&p,&next,&missing,NULL) && missing==3);
+    assert(!store_change(id,file,n,0));
+    missing=bytes6=0;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
+    assert(next.slot[0]==a && a->state[0]==73);
+    reboot();
+    assert(!llp_resident(&next,0));
+    fx_live=(FxSetup){0};
+
+    // Recycle a verified descriptor through an uninstalled upload.
+    next=(FxSetup){0};
+    assert(!llp_stage(&p,&next,&missing,NULL) && llp_resident(&next,0));
+    next=(FxSetup){0};
+    assert(!fx_stage(&next,file,n,0,0) && !llp_resident(&next,0));
+    calls8=calls16=0;
+    unsigned bpm=master_bpm;
+    fx_set_tempo(bpm+1);
+    assert(!fx_stage(&next,file,n,1,0) && calls8==1024 && calls16==512);
+    clock_domain=396;
+    assert(!fx_stage(&next,file,n,2,0) && calls8==2048 && calls16==1024);
+    clock_domain=360;
+    fx_set_tempo(bpm);
+    assert(!fx_stage(&next,file,n,3,0) && calls8==2048 && calls16==1024);
+    puts("PASS resident identity, two states, damage, remount, upload, BPM and clock");
+}
+
 #include "storage_model.h"
 static void unavailable(void)
 {
@@ -592,6 +664,7 @@ int main(int argc,char **argv)
     assert(!store_change_kind(id,file,n,0,STORE_FX));
     reboot();
     assert(!store_file(0,NULL,file));
+    resident_recall(n);
     retained_directory();
     assert(!store_change_kind(id,NULL,0,library.entries[0].generation,STORE_FX));
     reboot();

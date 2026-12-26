@@ -479,6 +479,11 @@ static STORE_COLD unsigned store_file(unsigned slot, uint8_t *dest, const uint8_
     while ((n=store_span(slot,pos,&sector,&addr))) {
         if (compare) {
             unsigned rc=store_verify(addr,compare+pos,n);
+#if COMPUTE_LIB6
+            // A failed cold-recovery check must also disqualify resident
+            // copies until a complete library read verifies this entry.
+            if (rc==FX_DAMAGED && e->kind==STORE_FX) store_damaged[slot]=1;
+#endif
             if (rc) return rc;
         } else if (store_read(addr,dest+pos,n)) return FX_IO;
         pos+=n;
@@ -498,7 +503,10 @@ static STORE_COLD unsigned store_file(unsigned slot, uint8_t *dest, const uint8_
         unsigned rc=fx_validate(dest,pos);
         if (rc!=FX_ABI && rc) {store_damaged[slot]=1; return FX_DAMAGED;}
         if (fx_u32(dest+12)!=e->id || fx_u32(dest+16)!=e->version ||
-            !crc_matches) return FX_DAMAGED;
+            !crc_matches) {
+            store_damaged[slot]=1;
+            return FX_DAMAGED;
+        }
         if (rc) {store_damaged[slot]=2; return rc;}
         store_damaged[slot]=0;
     }
