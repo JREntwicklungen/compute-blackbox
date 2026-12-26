@@ -106,12 +106,12 @@ if (phase!=="--stock") {
   await backupPlan(snapshot,backup,restore);
   const other=data("boot6");other[0xff040]^=1;
   await assert.rejects(backupPlan(snapshot,await archive(other),restore));
-  if (six.version==="0.8.8") {
+  for (const archivedVersion of ["0.8.8","0.8.9"]) {
     const prior=data("boot6");
-    const old=logicalImage(read("web/firmware/0.8.8/COMPUTE-0.8.8-"+profile+"-BlackBox.fwsc"));
+    const old=logicalImage(read("web/firmware/"+archivedVersion+"/COMPUTE-"+archivedVersion+"-"+profile+"-BlackBox.fwsc"));
     const app=ufwEntries(old).find(e=>e.type===0);
     prior.set(old.subarray(app.off+from,app.off+app.len),from);
-    assert.equal(await checkNativeBackup(await archive(prior),loadBuild),six.version);
+    assert.equal(await checkNativeBackup(await archive(prior),loadBuild),archivedVersion);
     prior[from+0x180]^=1;
     await assert.rejects(checkNativeBackup(await archive(prior),loadBuild));
   }

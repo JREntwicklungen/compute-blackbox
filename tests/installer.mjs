@@ -84,6 +84,13 @@ assert.equal(current.firmware,"COMPUTE");
 assert.equal(current.label,"COMPUTE "+defaultBuild);
 const modern=await loadBuild(defaultBuild,true);
 assert.equal(modern.label,current.label);
+for (const isModern of [false,true]) {
+  const archived=await loadBuild("0.8.9",isModern,true);
+  assert.equal(archived.build,"d6abd858b1d0");
+  assert.equal(archived.version,defaultBuild);
+  assert.equal(archived.product,isModern ? modern.product : current.product);
+  assert.notEqual(archived.sha256,(isModern ? modern : current).sha256);
+}
 assert.equal(modern.product,"BlackBox_977");
 assert.equal(modern.profile,"Modern");
 assert.equal(current.profile,"Legacy");
