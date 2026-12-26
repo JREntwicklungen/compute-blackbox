@@ -670,8 +670,7 @@ unified-test:
 	sh tools/build.sh m12-modern
 	python3 tests/package.py build/m12-modern
 	python3 tools/stage_firmware.py --check
-	@set -e; for s in factory unified rollback usb; do \
-	    sh tools/build-stock.sh "$$s" v4; dir=$$s; if [ "$$s" = usb ]; then dir=stock-usb; fi; cmp build/$$dir/stock-020.bin web/$$s-v4.bin; done
+	python3 tests/nor_services.py
 	node tests/installer.mjs
 	@set -e; emu=$$(tools/compumulator.sh build | tail -1); test -x "$$emu"; \
 	    STOCK_FOCUSED=1 node tests/stock.mjs "$(FW)" "$(ZIP)" "$$emu"; \

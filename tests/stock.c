@@ -87,7 +87,9 @@ static int ldr_fread(uint32_t a,void *p,uint32_t n) {
 static unsigned first_erase[256];
 #endif
 static int ldr_erase(uint32_t a) {
-#if COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
+#if FROM_V20 && COMPUTE_BACKUP
+    assert(!(a%4096) && (backup_range(a) || (a>=0xba000 && a<0xbd000)));
+#elif COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
     assert(!(a%4096) && (writable(a) || a==ST_VM ||
        (a>=(COMPUTE_MODERN ? 0xa0000 : 0xa6000) && a<0xba000 && a!=0xa3000 && a!=0xa5000)));
 #elif COMPUTE_SERVICE_LIB6
@@ -103,7 +105,9 @@ static int ldr_erase(uint32_t a) {
     memset(nor+a,255,4096); return 0;
 }
 static int ldr_prog(uint32_t a,const void *p,uint32_t n) {
-#if COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
+#if FROM_V20 && COMPUTE_BACKUP
+    assert(n && (a&255)+n<=256 && (backup_range(a&~4095u) || a==BACKUP_TAG || a==BACKUP_RECORD));
+#elif COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
     assert(n && (a&255)+n<=256 && (writable(a&~4095u) || a==STOCK_PIN ||
         (a>=ST_VM && a<ST_VM+4096) || (a>=ST_COPY && a<ST_COPY+sizeof stage)));
 #elif COMPUTE_SERVICE_LIB6

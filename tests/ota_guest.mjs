@@ -10,10 +10,10 @@ import {Updater,UPGRADE,parseIdentity} from "../web/pxota.js";
 import {stageGuard} from "../web/stock.js";
 import {crc16,ufwEntries} from "../web/pxpkg.js";
 
-export function guest(emu,v20,dir,guard=true) {
+export function guest(emu,v20,dir,guard=true,nor_jedec) {
   const read=name=>new Uint8Array(readFileSync(dir+name));
   async function stage(id,job,data,finish,before) {
-    writeFileSync(dir+"ota.json",JSON.stringify({verified_spl:job.firmware!==v20,update_probe:true,...job}));
+    writeFileSync(dir+"ota.json",JSON.stringify({nor_jedec,verified_spl:job.firmware!==v20,update_probe:true,...job}));
     const proc=spawn(emu,[dir+"ota.json"],{stdio:["pipe","pipe","inherit"]});
     const done=once(proc,"exit");
     const replies=createInterface({input:proc.stdout})[Symbol.asyncIterator]();
@@ -41,7 +41,7 @@ export function guest(emu,v20,dir,guard=true) {
       }
       link.send(UPGRADE);
       const updater=new Updater({},null,{perRequest:0});
-      const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && guard ? stageGuard(data.length,/^BlackBox_0(20|21|22|23)$/.test(id)) : undefined);
+      const result=await updater.serve(link,data,finish,10000,n=>{if(n%500===0) console.log(n);},finish===0xe0000000 && guard ? stageGuard(data.length,/^BlackBox_0(?!00)[0-9]{2}$/.test(id)) : undefined);
       console.log(id,result);
       assert(result.finished);
       assert((await link.read()).reset_requested);

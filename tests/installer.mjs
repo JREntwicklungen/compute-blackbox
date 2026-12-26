@@ -10,7 +10,8 @@ import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
 import { expandLibrary, readDirectory } from "../web/unified.js?v=lib5-1";
-import { lib5Writer } from "../web/stock-plan.js?v=lib5-1";
+import { currentService, lib5Writer as lib5Role } from "../web/stock-plan.js?v=lib5-1";
+const lib5Writer=currentService(lib5Role);
 
 const root = new URL("../web/", import.meta.url);
 // A background tab can defer short JavaScript timers while MIDI still arrives.

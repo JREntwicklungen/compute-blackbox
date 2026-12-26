@@ -12,7 +12,8 @@
 static int stock_geometry(void)
 {
     uint32_t id=fl_jedec_ram();
-    return id==0x856014 || id==0xef4014 || id==0xc84014 || id==0xc22014;
+    return id==0x856014 || id==0xeb6014 || id==0xb36014 ||
+           id==0xef4014 || id==0xc84014 || id==0xc22014;
 }
 #else
 #define stock_geometry() (fl_jedec_ram()==0x856014)
@@ -279,6 +280,8 @@ static int preflight(void)
 #if COMPUTE_MODERN
     if (meta[20]!=1) return -4;
 #endif
+#elif COMPUTE_SERVICE_V4
+    if (!stock_geometry()) return -4;
 #endif
 #endif
     for (uint32_t a=0;a<ST_META;a+=ST_BLOCK) {
@@ -350,7 +353,13 @@ static int preflight(void)
     }
     // CRC32 of official flash.bin (including the existing head)
     // and both complete AM4 files including PATCHEND.
-    if (app!=(COMPUTE_MODERN ? 0x39f4d36eu : 0x9d4b2065u) || bank!=0x178e91dcu) return -5;
+    if (bank!=0x178e91dcu) return -5;
+#if COMPUTE_SERVICE_V4 && !COMPUTE_MODERN
+    // Same V20 payload, preserved V8/V9 isd_config.ini and its JLFS CRCs.
+    if (app!=0x9d4b2065u && app!=0x13456961u) return -5;
+#else
+    if (app!=(COMPUTE_MODERN ? 0x39f4d36eu : 0x9d4b2065u)) return -5;
+#endif
     return 0;
 }
 

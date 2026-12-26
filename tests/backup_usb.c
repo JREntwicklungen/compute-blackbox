@@ -36,19 +36,19 @@ static void cleanup_cut(unsigned n)
 
 static void geometries(void)
 {
-    uint32_t ids[]={0xef4014,0xc84014,0xc22014,0x123414,0x856014};
+    uint32_t ids[]={0xef4014,0xc84014,0xc22014,0xeb6014,0xb36014,0x123414,0xeb6015,0x856014};
     for (unsigned j=0;j<sizeof ids/sizeof ids[0];j++) {
         model_jedec=ids[j];
         ota_wr32(host+ST_META+8,model_jedec);
         ota_wr32(host+ST_META+28,stock_crc(0,host+ST_META,28));
         memcpy(nor,seed,sizeof nor);
-        if (model_jedec==0x123414) {
+        if (model_jedec==0x123414 || model_jedec==0xeb6015) {
             assert(run(0,0)<0 && !calls);
             continue;
         }
         assert(!run(0,0));
         assert(!pending(nor+OTA_RES));
-        cleanup_cut(j+1);
+        cleanup_cut(j%5+1);
     }
     memcpy(nor,seed,sizeof nor);
     assert(!run(0,0));
@@ -113,7 +113,7 @@ int main(int argc,char **argv)
     ota_boot_cleanup();
     assert(!memcmp(nor,result,sizeof nor));
     geometries();
-    printf("Four allowed NOR IDs, unknown chip refused, all cleanup erases, ");
+    printf("Six allowed NOR IDs, unknown chip and wrong density refused, all cleanup erases, ");
     printf("Stages %u, %s power cuts and packet loss, ",stages,getenv("ALL_CUTS") ? "all" : "sampled");
 #endif
     if (getenv("UNIFIED_CUT")) {

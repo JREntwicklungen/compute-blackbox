@@ -5,7 +5,7 @@ import {pathToFileURL} from "node:url";
 import {sha256hex} from "../web/pxpkg.js";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive,verifiedArchive} from "../web/recovery.js";
-import {checkNativeBackup,nativeStart,serviceImage,transitionPlan,up6,down6,stock6} from "../web/stock-plan.js";
+import {currentService,revisionPaths,checkNativeBackup,nativeStart,serviceImage,transitionPlan,up6,down6,stock6} from "../web/stock-plan.js";
 import {verifyTransition} from "../web/transition.js";
 
 const local=path=>new Uint8Array(file(new URL("../web/"+path,import.meta.url)));
@@ -22,8 +22,8 @@ export async function preflight(source,repeat,profile) {
   const jedec=new DataView(source.buffer,source.byteOffset).getUint32(8,true);
   const images={};
   for (const [name,ids] of Object.entries({up6,down6,stock6})) {
-    const bytes=local(name+"-"+(modern?"modern":"v4")+".bin");
-    images[name]=await serviceImage(bytes,ids[+modern]);
+    const id=currentService(ids[+modern]);
+    images[name]=await serviceImage(local(revisionPaths[id]),id);
   }
   const to=await loadBuild("0.8.6-lib6",modern),back=await loadBuild(version,modern);
   const up=await transitionPlan(source,repeat,images.up6,to);
@@ -34,7 +34,7 @@ export async function preflight(source,repeat,profile) {
   // match even when a repack changes the physical order of object pages.
   verifyTransition(raw,down,"LIB5");
   return {profile,jedec:jedec.toString(16),source:version,sourceBuild:back.build,archiveSHA256:sha,
-    targetBuild:to.build,packageSHA256:to.sha256,services:[up.service,down.service,stock6[+modern]],
+    targetBuild:to.build,packageSHA256:to.sha256,services:[up.service,down.service,currentService(stock6[+modern])],
     objects:up.logical.files.size,presets:up.logical.banks[0].positions.filter(Boolean).length,
     freePagesLIB6:up.free,returnFreePagesLIB5:down.free,roundTrip:"offline only",writes:0};
 }

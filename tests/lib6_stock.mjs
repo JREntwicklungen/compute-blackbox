@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex} from "../web/pxpkg.js";
-import {serviceImage,stockPlan,stock6,officialImage} from "../web/stock-plan.js";
+import {currentService,revisionPaths,serviceImage,stockPlan,stock6,officialImage} from "../web/stock-plan.js";
 import {factoryBank} from "../web/stock-assets.js";
 const [v20,v23,zip]=process.argv.slice(2);
 const read=name=>new Uint8Array(readFileSync(name));
@@ -18,7 +18,8 @@ for (const modern of [0,1]) {
   raw.set(image.subarray(0,start));
   if(!modern) raw.set(image.subarray(0xa3000,0xa4000),0xa3000);
   const a=await deviceArchive({bytes:raw,jedec:0x856014,sha256:await sha256hex(raw)});
-  const service=await serviceImage(read("web/stock6-"+name+".bin"),stock6[modern]);
+  const id=currentService(stock6[modern]);
+  const service=await serviceImage(read("web/"+revisionPaths[id]),id);
   const transfer=await stockPlan(a,image,bank,service,version);
   execFileSync("cc",["-O2","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_M6=1","-DCOMPUTE_STOCK=2",
       "-DCOMPUTE_SERVICE_LIB6=1","-DCOMPUTE_SERVICE_V3=1","-DCOMPUTE_SERVICE_V4=1",

@@ -6,9 +6,9 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {guest} from "./ota_guest.mjs";
 import {deviceArchive} from "../web/recovery.js";
-import {factoryStage,restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
+import {currentService,factoryStage,restartArea,layoutDiagnostics,directOriginal,matchOriginal,layoutPlan,layoutLegacy,layoutModern,layoutFactory,serviceImage,readSnapshot,
   officialImage,targetFor} from "../web/stock-plan.js";
-import {loadBuild,defaultVersion} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
 import {crc16,sha256hex,ufwEntries} from "../web/pxpkg.js";
 import {expandLibrary} from "../web/unified.js";
 import {originals} from "../web/stock.js";
@@ -18,7 +18,7 @@ const write=(name,bytes)=>writeFileSync(dir+name,bytes);
 const archive=async bytes=>deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
 const [, ,v20,v23,zip,legacy,modern]=process.argv;
 const paths={20:v20,23:v23}, emu={20:legacy,23:modern};
-const service=(variant,id)=>serviceImage(read("build/layout"+variant+"/stock-020.bin"),id);
+const service=(variant,id)=>serviceImage(read("build/layout"+variant+"/stock-020.bin"),currentService(id));
 const factory=await service("-factory",layoutFactory);
 write("layout-ufw",factory);
 const elements={}, ui=originals(name=>elements[name]??={files:[]});
@@ -71,13 +71,13 @@ function loaderAt(raw,base,bytes) {
   raw.set(new TextEncoder().encode("LOADER.BIN\0"),base+16);
   view.setUint16(0,crc16(raw.subarray(base+2,base+32)),true);
 }
-const pkg8=(await loadBuild(defaultVersion)).image;
+const pkg8=(await loadBuild("0.4.6")).image;
 const entry8=ufwEntries(pkg8).find(e=>e.type===100);
 const oldLoader=pkg8.slice(entry8.off,entry8.off+entry8.len);
 const snapshots={};
 for (const version of [20,23]) {
   const {start}=targetFor(version);
-  const pkg=await loadBuild(defaultVersion,version===23);
+  const pkg=await loadBuild("0.4.6",version===23);
   const flash=ufwEntries(pkg.image).find(e=>!e.type);
   const raw=expandLibrary(seed,false,true);
   raw.set(assets[version].image.subarray(0,start));
@@ -155,7 +155,7 @@ for (const from of [20,23]) {
     request.fill(0);
     request.set([13,90,1,90,65,84],2);
     request.set(new TextEncoder().encode("ota-BlackBox_020"),8);
-    request.set([0,208,11,0,173],40);
+    request.set([0,208,11,0,117],40); // fixture() contains four RF records
     request.set([0,160,11],72);
     request.set(new TextEncoder().encode("ota.bin"),88);
     const header=new DataView(request.buffer,request.byteOffset);
@@ -257,7 +257,7 @@ for (const from of [20,23]) {
   const transfer=await layoutPlan(stagedBackup,factory,{...options,sourceProduct:product});
   write(path+".tr",transfer);
   const expected=factoryRun(staged,factory,transfer);
-  await stage(layoutFactory,{firmware,flash_in:dir+path,ram_service:handoff(path,0xbcf00,factory),
+  await stage(currentService(layoutFactory),{firmware,flash_in:dir+path,ram_service:handoff(path,0xbcf00,factory),
     stock_probe:dir+path+"out"},transfer,0xf0000000);
   assert.deepEqual(read(dir+path+"out"),expected);
   assert.deepEqual(expected.slice(0,vm),options.image);

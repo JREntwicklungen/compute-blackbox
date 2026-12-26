@@ -4,7 +4,7 @@
 import {Updater,HS_QUERY,Link,identityFromText,unpack7,NEW_LAYOUT} from "./pxota.js?v=identity-1";
 import {storageRequest,presetBank} from "./llfx.js?v=editor-081";
 import {stockVersion} from "./firmware-info.js?v=editor-081";
-import {stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=editor-081";
+import {serviceRole,stock6,lib5Stock,lib5ModernStock,layoutServices,migrationServices,modernStock,stockWriterID,readerID,rollbackID,stockID,usbID,previousUSB,previousBackup,backupID,loaderID} from "./stock-plan.js?v=editor-081";
 
 const connected=ports=>[...ports.values()].filter(p=>p.state==="connected");
 const ascii=bytes=>String.fromCharCode(...bytes);
@@ -110,7 +110,7 @@ async function checkDirectory(link) {
 
 export async function capabilities(link,id,storageOnly=false,discovering=false) {
   if (id.text===loaderID) return "resume";
-  if ([...stock6,...layoutServices,...migrationServices,modernStock,lib5ModernStock,lib5Stock,stockWriterID,readerID,rollbackID].includes(id.text) || id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
+  if ([...stock6,...layoutServices,...migrationServices,modernStock,lib5ModernStock,lib5Stock,stockWriterID,readerID,rollbackID].includes(serviceRole(id.text)) || id.text===usbID || id.text===previousUSB || id.text===previousBackup || id.text===backupID) {
     check((await storageRequest(link,9)).join()==="16,0,0,0,0,0,64","Unconfirmed USB service.");
     return migrationServices.includes(id.text) || id.text===backupID || id.text===previousBackup ? "writer" : "usb";
   }
@@ -121,7 +121,7 @@ export async function capabilities(link,id,storageOnly=false,discovering=false) 
   catch { /* Older applications may speak only OP or factory MIDI. */ }
   const valid=caps && caps[0]>=3 && caps[0]<=16 && caps.length<=7;
   if (!storageOnly && valid && (caps[6]&64)) return "nor";
-  if ([stockID,"BlackBox_023"].includes(id.text)) return "verify";
+  if ([stockID,"BlackBox_023"].includes(serviceRole(id.text))) return "verify";
   if (!valid && stockVersion(id)!==null) return "factory";
   if (NEW_LAYOUT(id)) return "layout";
   if (!valid && id.model==="BlackBox" && [970,971].includes(id.version)) return "legacy";
@@ -166,9 +166,9 @@ export async function identifyStock($,updater,manual) {
   // Connect ends on the same reply as the regular installer. Route hints
   // only configure the UI. They never authorize a read or a write.
   function select(input,output,id) {
-    const route=id.text===loaderID ? "resume" : [stockID,"BlackBox_023"].includes(id.text) ? "verify" :
-      [...migrationServices,backupID,previousBackup].includes(id.text) ? "writer" :
-      [...stock6,...layoutServices,modernStock,lib5ModernStock,lib5Stock,stockWriterID,readerID,rollbackID,usbID,previousUSB].includes(id.text) ? "usb" : "app";
+    const route=id.text===loaderID ? "resume" : [stockID,"BlackBox_023"].includes(serviceRole(id.text)) ? "verify" :
+      [...migrationServices,backupID,previousBackup].includes(serviceRole(id.text)) ? "writer" :
+      [...stock6,...layoutServices,modernStock,lib5ModernStock,lib5Stock,stockWriterID,readerID,rollbackID,usbID,previousUSB].includes(serviceRole(id.text)) ? "usb" : "app";
     return {...describe(input,output,id),route,auto:!manual || !!manual.auto};
   }
   if (manual) {

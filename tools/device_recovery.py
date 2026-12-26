@@ -369,7 +369,7 @@ def apply(dev, chip, operation):
 
 # Only an original, direct LIB5/LIB6 archive verified before USB attachment
 # can authorize a native replay. Live firmware can be partially erased.
-NATIVE_CHIPS = (0x856014, 0xEF4014, 0xC84014, 0xC22014)
+NATIVE_CHIPS = (0x856014, 0xEF4014, 0xC84014, 0xC22014, 0xEB6014, 0xB36014)
 NATIVE_PRESERVE = frozenset((0x9A, 0xA3, 0xA5, *range(0xBA, 0xBF), 0xDF, 0xE6, 0xEE, 0xEF))
 
 

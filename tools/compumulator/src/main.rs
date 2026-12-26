@@ -199,6 +199,12 @@ fn main_run() -> Result<()> {
     if let Some(image) = physical {
         m.soc.restore_flash(&image);
     }
+    // Change the 9F reply only. Timing, protection and page behavior remain
+    // those of the simulated NOR, not measured properties of another part.
+    if let Some(id) = j["nor_jedec"].as_u64() {
+        if id > 0xffffff { return Err("invalid JEDEC ID".into()); }
+        m.soc.flash.jedec = [(id >> 16) as u8, (id >> 8) as u8, id as u8];
+    }
     if let Some(path) = j["elf_image"].as_str() {
         let image = fs::read(path)?;
         let start = (entry - XIP_BASE) as usize;
