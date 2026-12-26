@@ -25,6 +25,7 @@ class Pedal(EventPedal):
             f"COMPUTE|{self.version}|{profile}|LIB{5 + six}|1.4|{build}".encode()
         )
         self.bank = 0
+        self.bank_count = 2
 
     def request(self, body):
         if body == [0]:
@@ -32,17 +33,22 @@ class Pedal(EventPedal):
         op = body[0]
         if op == 9:
             return [*body[:7], 0, *(self.info if body[5] else EDITOR_CAPS)]
+        if op == 5 and body[7:] == [2]:
+            # Two banks of one page each plus the transaction page.
+            entry = struct.pack("<IIIBBBH20s", 101, 1, 1, 0, 0, 0, 3840, b"Effect A")
+            return [*body[:7], 0, *struct.pack("<IBBB", 1, 148, 144, 0), *entry]
         if op == 67:
             assert body[7] == 0
             idx = body[8]
             name = (b"DEFAULT", b"Live")[idx] if idx < 2 else b""
             uid = idx + 1 if name else 0
-            counts = (2, 1) if name else (0, 0)
-            data = struct.pack("<IIBBBBBB", self.rev, uid, self.bank, *counts, 41, 0, 1)
+            counts = (self.bank_count, 1) if name else (0, 0)
+            data = struct.pack("<IIBBBBBB", self.rev, uid, self.bank, *counts, 144, 0, 1)
             return [*body[:7], 0, *data, *name]
         response = super().request(body)
         if op == 35 and body[5] == 8 and len(response) > 20:
             response[12:16] = self.rev.to_bytes(4, "little")
+            response[20:24] = (144*3840).to_bytes(4, "little")
         return response
 
     def usb(self, frame):
@@ -103,6 +109,22 @@ def editor(browser, ble):
     model.emit(page, ble)
     expect(choices).to_have_value("1", timeout=12000)
     expect(page.locator("#pedal-version")).to_have_text("COMPUTE 0.8.6-lib6")
+    if page.locator("body.inspecting").count():
+        page.locator("#block .close-effect").click()
+    page.locator("#tab-memory").click()
+    tiles = page.locator('#memory-map [data-kind="bank"]')
+    expect(tiles).to_have_count(2)
+    expect(page.locator("#memory-used")).to_have_text("11.25 KiB")
+    expect(page.locator("#memory-free")).to_have_text("540.0 KiB")
+    expect(page.locator("#memory-reserved")).to_have_text("3.75 KiB")
+    live = tiles.filter(has_text="Live")
+    expect(live).to_contain_text("2/40")
+    # A save in an existing page changes the count without allocating more space.
+    model.bank_count = 3
+    model.rev += 1
+    model.emit(page, ble)
+    expect(live).to_contain_text("3/40", timeout=12000)
+    expect(page.locator("#memory-used")).to_have_text("11.25 KiB")
     assert not errors, errors
     page.close()
 

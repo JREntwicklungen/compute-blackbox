@@ -729,11 +729,18 @@ def verify_memory(browser, bluetooth):
     assert not pedal.usage_reads
     page.locator("#tab-memory").click()
     tiles = page.locator("#memory-map > button")
-    expect(tiles).to_have_count(5)
+    expect(tiles).to_have_count(6)
+    micro = page.locator('#memory-map [data-kind="micro"]')
+    expect(micro).to_contain_text("Micro Presets")
+    micro.click()
+    expect(page.locator("#memory-add")).to_be_hidden()
+    expect(page.locator("#memory-remove")).to_be_hidden()
+    page.keyboard.press("Escape")
     assert pedal.usage_reads == [0, 3]
     for name, value in [("used", "75.0"), ("free", "213.75")]:
         expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
-    expect(page.locator(".memory-totals dt")).to_have_text(["Available", "Used"])
+    expect(page.locator(".memory-totals dt:visible")).to_have_text(["Available", "Used"])
+    expect(page.locator("#memory-reserved")).to_be_hidden()
     expect(page.locator("#memory-legend")).to_have_count(0)
     free = tiles.and_(page.locator('[data-kind="free"]'))
     expect(free).to_have_css("background-color", "rgb(210, 210, 210)")
@@ -786,7 +793,7 @@ def verify_memory(browser, bluetooth):
     assert not pedal.removals
     page.locator('#memory-map [data-kind="ir"]').click()
     page.locator("#memory-remove").click()
-    expect(tiles).to_have_count(4)
+    expect(tiles).to_have_count(5)
     expect(page.locator("#memory-used")).to_have_text("56.25 KiB")
     assert pedal.removals == [(14, 0, 2)]
 
@@ -812,7 +819,7 @@ def verify_memory(browser, bluetooth):
         expect(tiles).to_have_count(0)
         pedal.bad_page = False
         page.locator("#memory-retry").click()
-        expect(tiles).to_have_count(4)
+        expect(tiles).to_have_count(5)
     pedal.entries = []
     pedal.changed()
     pedal.emit(page, bluetooth)
