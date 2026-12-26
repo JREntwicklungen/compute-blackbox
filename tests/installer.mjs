@@ -84,9 +84,9 @@ assert.equal(current.firmware,"COMPUTE");
 assert.equal(current.label,"COMPUTE "+defaultBuild);
 const modern=await loadBuild(defaultBuild,true);
 assert.equal(modern.label,current.label);
-for (const isModern of [false,true]) {
-  const archived=await loadBuild("0.8.9",isModern,true);
-  assert.equal(archived.build,"d6abd858b1d0");
+for (const isModern of [false,true]) for (const [i,id] of [[1,"d6abd858b1d0"],[2,"120b31202a92"]]) {
+  const archived=await loadBuild("0.8.9",isModern,i);
+  assert.equal(archived.build,id);
   assert.equal(archived.version,defaultBuild);
   assert.equal(archived.product,isModern ? modern.product : current.product);
   assert.notEqual(archived.sha256,(isModern ? modern : current).sha256);
