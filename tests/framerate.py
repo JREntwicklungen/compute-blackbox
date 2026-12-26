@@ -80,7 +80,7 @@ def variation(process, State, fields):
     assert set(periods(process, State, fields, RANDOM=50)) == straight | {960}
     assert set(periods(process, State, fields, TRIPLETS=1)) == {960}
     elapsed = 0
-    for cycle, frames in enumerate(periods(process, State, fields, SYNC=7), 1):
+    for cycle, frames in enumerate(periods(process, State, fields, SYNC=1, DIVISION=7), 1):
         elapsed += frames
         assert abs(elapsed - cycle * 963.375) <= .5, (cycle, elapsed)
 
@@ -135,16 +135,16 @@ def main():
     count = package[32]
     assert package[33] == 3 and struct.unpack_from("<H", package, 36)[0] == 0
     fields = {
-        name.split(b"\0")[0].decode(): (low, high, default, unit, bit, width)
+        ("DIVISION" if unit==6 else name.split(b"\0")[0].decode()): (low, high, default, unit, bit, width)
         for i in range(count)
         for name, low, high, default, _, unit, bit, width, _ in
         [struct.unpack_from("<12s3H4BH", package, 68 + 24 * i)]
     }
     assert list(fields) == [
         "FRAME", "RATE", "RANDOM", "MIX", "PAN RANDOM", "RETRIG", "TRIPLETS",
-        "SYNC", "MOMENTARY", "FOOT SOURCE", "FOOT CC",
+        "DIVISION", "MOMENTARY", "FOOT SOURCE", "FOOT CC", "SYNC",
     ]
-    assert [fields[key][3] for key in ("FRAME", "RATE", "RETRIG", "SYNC", "MOMENTARY")] == [1, 1, 7, 6, 8]
+    assert [fields[key][3] for key in ("FRAME", "RATE", "RETRIG", "DIVISION", "MOMENTARY", "SYNC")] == [1, 1, 7, 6, 8, 12]
     choice_bytes = struct.unpack_from("<I", package, 64)[0]
     code_start = (68 + 24 * count + choice_bytes + 15) & ~15
     state_bytes, code_bytes, entry = struct.unpack_from("<3H", package, 26)

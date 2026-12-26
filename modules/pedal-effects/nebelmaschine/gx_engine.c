@@ -69,11 +69,12 @@ INLINE void launch_controls(Nebel *e, const uint8_t *values, float sync_hz)
 {
     e->overlap = values[1] >> 2;
     e->sync_hz = sync_hz;
+    e->jitter = sync_hz ? 0.f : .85f*(1.f - llfx_bits(values,122,5)/31.f);
     e->launch_step = sync_hz ? sync_hz/GX_RATE :
                      e->overlap/(e->mean_length ? e->mean_length : e->size*(1.f+.25f*e->variation));
 }
 
-INLINE void controls(Nebel *e, const uint8_t *values, float sync_hz)
+INLINE void controls(Nebel *e, const uint8_t *values)
 {
     float size = GX_RATE*.001f*llfx_bits(values,0,10);
     float variation = .01f*llfx_bits(values,127,7);
@@ -97,7 +98,6 @@ INLINE void controls(Nebel *e, const uint8_t *values, float sync_hz)
         e->rate_limit = 8.f/(e->glide_ratio > 1.f ? e->glide_ratio : 1.f);
     }
     e->glide = glide;
-    e->jitter = sync_hz ? 0.f : .85f*(1.f - llfx_bits(values,122,5)/31.f);
     float shape = .02f*llfx_bits(values,16,7);
     if (!e->random || shape != e->shape) e->window_pending = 65;
     e->shape = shape;
@@ -246,7 +246,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     if (first || first_word || i < sizeof e->saved || e->sync_hz != sync_hz) {
         if (first || (first_word & ~0xfc00u) || i < sizeof e->saved) {
             for (unsigned j=0; j<sizeof e->saved; ++j) e->saved[j] = values[j];
-            controls(e,values,sync_hz);
+            controls(e,values);
         } else {
             e->saved[1] = values[1];
         }

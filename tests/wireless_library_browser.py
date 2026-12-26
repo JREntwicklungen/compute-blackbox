@@ -91,7 +91,7 @@ def run(browser, supported):
         events.append(route.request.post_data_json)
         route.fulfill(status=204, headers={"Access-Control-Allow-Origin": ORIGIN})
     page.route("https://compute-telemetry.kraftknip-dde.workers.dev/**", telemetry)
-    catalog = (WEB/"modules/catalog.json").read_bytes()
+    catalog = (WEB/"compat/abi14/catalog.json").read_bytes()
     kentaur = next(row for row in json.loads(catalog)["modules"] if row["name"]=="KENTAUR")
     def github(route):
         if route.request.url.split("?")[0].endswith(kentaur["file"]):

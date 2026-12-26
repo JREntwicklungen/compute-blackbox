@@ -32,7 +32,8 @@ def run(browser):
 
     handshake = [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]
     with page.expect_request(lambda request: urlsplit(request.url).path == "/pxota.js") as pxota:
-        page.goto(ORIGIN + "/index.html")
+        # The mocked 974 updater is LIB5 and has no migration or filesystem API.
+        page.goto(ORIGIN + "/index.html?version=0.8.3-fix")
     page.evaluate("""async ([url, handshake, app, loader]) => {
         const {Updater, pack7, unpack7} = await import(url);
         const input = {id: 'in', name: 'Test pedal', state: 'connected', connection: 'open', async open() {}};

@@ -21,8 +21,9 @@ class Pedal(EventPedal):
         self.version = version or ("0.8.6-lib6" if six else "0.8.5-lib6-proxy")
         profile = "Modern" if modern else "Legacy"
         build = manifest(self.version)["build"]
+        abi = manifest(self.version)["llfxAbi"]
         self.info = (
-            f"COMPUTE|{self.version}|{profile}|LIB{5 + six}|1.4|{build}".encode()
+            f"COMPUTE|{self.version}|{profile}|LIB{5 + six}|{abi}|{build}".encode()
         )
         self.bank = 0
         self.bank_count = 2
@@ -79,6 +80,9 @@ def connect_installer(browser, model, target):
     expect(page.locator("#d-fw")).to_have_text(
         "COMPUTE " + model.version, timeout=15000
     )
+    # The identity arrives before the Modern manifest is fetched and verified.
+    expect(page.locator("#state")).to_have_text("Connected", timeout=15000)
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target)
     return page, errors
 
 
@@ -93,7 +97,9 @@ def expect_package(page, target, modern):
 
 def same_lib6_update(browser, modern):
     recommended, experimental = "0.8.6-lib6", "0.8.7-switching"
-    for installed, target in ((recommended, experimental), (experimental, recommended)):
+    for installed, target in ((recommended, experimental), (experimental, recommended),
+                              (recommended, "0.8.8"), (experimental, "0.8.8"),
+                              ("0.8.8", recommended), ("0.8.8", experimental)):
         page, errors = connect_installer(browser, Pedal(modern, True, installed), target)
         expect_package(page, target, modern)
         expect(page.locator("#migration-note")).to_be_hidden()
@@ -103,6 +109,16 @@ def same_lib6_update(browser, modern):
         for option in ("clean-install", "basic-modules"):
             expect(page.locator("#" + option)).to_be_enabled()
             expect(page.locator("#" + option)).not_to_be_checked()
+        if "0.8.8" in (installed, target):
+            warnings = []
+            def cancel(dialog):
+                warnings.append(dialog.message)
+                dialog.dismiss()
+            page.on("dialog", cancel)
+            page.locator("#install").click()
+            assert len(warnings) == 1 and "Micro Preset" in warnings[0]
+            assert ("downgrading" in warnings[0]) == (installed == "0.8.8")
+            expect(page.locator("#install")).to_be_enabled()
         assert not errors, errors
         page.close()
 

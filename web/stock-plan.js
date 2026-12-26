@@ -451,7 +451,7 @@ export async function checkNativeBackup(bytes,loadBuild) {
     "A direct, idle LIB5 or LIB6 capture is required.");
   if(layout==="LIB5") readLibrary(raw,layout);
   const start=nativeStart(raw),end=layout==="LIB6"?0x54000:0x48000;
-  for(const version of layout==="LIB6"?["0.8.6-lib6"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
+  for(const version of layout==="LIB6"?["0.8.6-lib6","0.8.7-switching","0.8.8"]:["0.8.5-lib6-proxy","0.8.4-dma","0.8.3-fix"]) {
     const {image}=await loadBuild(version,start===0x6000);
     const app=ufwEntries(image).find(e=>e.type===0 && e.name==="flash.bin");
     if(app?.crcOk && app.len===end && equal(raw.subarray(start,end),image.subarray(app.off+start,app.off+end)))

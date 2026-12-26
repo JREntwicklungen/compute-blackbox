@@ -26,6 +26,7 @@ RAW_OFFSET = 68 + ct.sizeof(ct.c_void_p)
 
 
 def params(sync_frames=0, **overrides):
+    overrides.setdefault("SYNC",4)
     packed, offset = 0, 0
     for field in SPEC["parameters"]:
         packed |= overrides.get(field["name"], field["default"]) << offset
@@ -181,14 +182,14 @@ def verify_host(proc):
 
 def verify_package(package):
     img = package.read_bytes()
-    assert struct.unpack_from("<4s4B", img) == (b"LLFX", 0x82, 1, 4, 1)
+    assert struct.unpack_from("<4s4B", img) == (b"LLFX", 0x82, 1, 5, 1)
     assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), SPEC["version"], 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
     assert img[35] == 0 and img[36:38] == b"\0\0"
     assert img[40:60].split(b"\0")[:2] == [b"PALINDROM DLY", b"DLY"]
     assert struct.unpack_from("<I", img, len(img)-4)[0] == zlib.crc32(img[:-4])
-    fields = SPEC["parameters"]
-    assert img[32] == len(fields)+1
+    fields = [dict(f,name="TIME",min=1,default=4) if f["name"]=="SYNC" else f for f in SPEC["parameters"]]
+    assert img[32] == len(fields)+2 and img[68+24*(len(fields)+1)+19]==12
     i = 68+24*len(fields)
     assert img[i:i+5] == b"TAILS" and img[i+19] == 4
     assert struct.unpack_from("<H", img, i+16)[0] == 1
@@ -197,7 +198,7 @@ def verify_package(package):
         assert d[:12].rstrip(b"\0").decode() == field["name"]
         assert struct.unpack_from("<3H", d, 12) == tuple(field[k] for k in ("min", "max", "default"))
     bank = ((68+24*img[32]+int.from_bytes(img[64:68], "little")+15)&~15) + int.from_bytes(img[28:30], "little")
-    assert img[bank:bank+8] == b"MPR1\x01\x01\x10" + bytes([len(fields)+1])
+    assert img[bank:bank+8] == b"MPR1\x01\x01\x10" + bytes([len(fields)+2])
     assert img[bank+24:bank+40] == params()[:16]
     print(f"PASS native LLFX header, factory preset and CRC ({len(img)} bytes)")
 

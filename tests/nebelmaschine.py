@@ -327,6 +327,7 @@ if __name__ == "__main__":
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
             'float wet_gain(Nebel *e) {return e->wet;}\n'
+            'float grain_jitter(Nebel *e) {return e->jitter;}\n'
             'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return i < e->voices ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
@@ -337,7 +338,8 @@ if __name__ == "__main__":
         host.wet_gain.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
-        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((26,3,129,0))
+        assert b[4] & 64 and b[6] == 5 and b[32:36] == bytes((27,3,129,0))
+        assert b[68+26*24+19:68+26*24+22] == bytes((12,143,1))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:58] == b"NEBELMASCHINE\0REV\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
@@ -345,4 +347,15 @@ if __name__ == "__main__":
                           ct.sizeof(State),ct.sizeof(Params),128,count_instructions=True)
         compare(model,host)
         activation(host)
+        # SYNC lives outside the DSP's cached 17 bytes. Division survives OFF.
+        s = State()
+        p = knobs(SYNC=4)
+        p[44+17] |= 128
+        host.grain_jitter.restype = ct.c_float
+        call(host.llfx_process,s,p,[0]*16)
+        assert host.grain_jitter(s) == 0
+        p[44+17] &= 127
+        struct.pack_into("<ff",p,24,0,0)
+        call(host.llfx_process,s,p,[0]*16)
+        assert host.grain_jitter(s) > 0
         music(host)

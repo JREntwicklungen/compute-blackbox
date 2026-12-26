@@ -47,7 +47,7 @@ for(const modern of [0,1]) {
   const next=await transitionPlan(before,before,up,e);
   const newArchive=await archive(next.target);
   assert.equal((await inspectDevice(newArchive)).layout,"LIB6");
-  assert.equal(await checkNativeBackup(newArchive,lookup),"0.8.6-lib6");
+  assert.equal(await checkNativeBackup(newArchive,lookup),e.version);
   await assert.rejects(transitionPlan(before,before,down,e));
   await assert.rejects(transitionPlan(before,before,up,await build(1-modern)));
   const other=old.slice();other[0xff006]^=1;

@@ -85,6 +85,7 @@ SYSTEM_MODEL = [
     "dma_bypass_compumulator",
     "dma_topology_compumulator",
     "llfx_release_compumulator",
+    "poly_compumulator",
 ]
 
 

@@ -14,15 +14,19 @@ if(existsSync("build/host/recall6.nor")) {
   assert.equal(state.banks[0].positions[30][424],2);
 }
 const word=(a,i)=>new DataView(a.buffer,a.byteOffset).getUint32(i,true);
-const files=new Map();
-const modules=JSON.parse(read("web/basic/manifest.json")).modules;
-for(const {file:path} of modules) {
-  const file=Uint8Array.from(read("web/basic/"+path)), entry=new Uint8Array(20);
-  entry.set(file.slice(12,20));
-  entry.set(file.slice(-4),12);
-  entry[16]=file.length&255;entry[17]=file.length>>8;
-  files.set("0/"+word(file,12),{file,entry,i:files.size});
+function basic(directory) {
+  const files=new Map();
+  const modules=JSON.parse(read(directory+"manifest.json")).modules;
+  for(const {file:path} of modules) {
+    const file=Uint8Array.from(read(directory+path)), entry=new Uint8Array(20);
+    entry.set(file.slice(12,20));
+    entry.set(file.slice(-4),12);
+    entry[16]=file.length&255;entry[17]=file.length>>8;
+    files.set("0/"+word(file,12),{file,entry,i:files.size});
+  }
+  return files;
 }
+const files=basic("web/basic/");
 const p=new Uint8Array(736);p[427]=80;p[435]=120;
 const cab=p.slice();
 cab.set([0x31,0x42,0x41,0x43,7],32);
@@ -48,7 +52,7 @@ const source={files,active:1,banks:[{uid:1,index:0,name:"DEFAULT",positions,sele
   work:{origin:35,dirty:1,preset:positions[6]}};
 const old=encodeLibrary(initial,source,"LIB5").target;
 const {target,free}=convertLibrary(old,"LIB5");
-assert.equal(free,41);
+assert.equal(free,62);
 const current=readLibrary(target,"LIB6");
 assert.equal(current.banks[0].selected,35);
 assert.deepEqual(current.banks[0].positions,positions);
@@ -96,12 +100,17 @@ for(const [off,v] of [[429,255],[425,255],[430,7],[435,2]]) {
 }
 const other={name:"LIVE 2",uid:3,index:4,selected:5,positions:positions.map((p,i)=>i%5===0?p:null)};
 const more=encodeLibrary(target,{...current,banks:[...current.banks,other]},"LIB6");
-assert.equal(more.free,39);checkC(more.target);
+assert.equal(more.free,60);checkC(more.target);
 const chosen=readLibrary(convertLibrary(more.target,"LIB6",3).target,"LIB5");
 assert.deepEqual(chosen.banks[0].positions,other.positions);assert.equal(chosen.work,null);
 assert.equal(chosen.banks[0].selected,5);
 const full={...current,banks:Array.from({length:8},(_,i)=>({...source.banks[0],uid:i+1,index:i,name:i?"BANK"+i:"DEFAULT"}))};
-assert.throws(()=>encodeLibrary(initial,full,"LIB6"),/57600 bytes/);
+const all=encodeLibrary(initial,full,"LIB6");
+assert.equal(all.free,6);
+checkC(all.target);
+const priorPack=basic("web/compat/abi14/");
+assert.equal(encodeLibrary(initial,{...source,files:priorPack},"LIB6").free,41);
+assert.throws(()=>encodeLibrary(initial,{...full,files:priorPack},"LIB6"),/57600 bytes/);
 checkC(encodeLibrary(initial,{...full,files:new Map()},"LIB6").target);
 assert.deepEqual([...new Set(pages6)],pages6);
 const broken=target.slice();

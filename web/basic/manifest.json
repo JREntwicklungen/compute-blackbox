@@ -212,7 +212,7 @@
       "category": "Reverb",
       "panelButton": "REV",
       "file": "nebelmaschine.llfx",
-      "sha256": "631927035ff240d047771d0438310ec401abef7c8d06376cad0d316c08bb4c51",
+      "sha256": "e0302a70bf19627e33eb85fd08aa3150cb29a7d76525a2fd46fb21e1cc792463",
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.8.8"

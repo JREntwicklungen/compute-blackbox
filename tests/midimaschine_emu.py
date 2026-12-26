@@ -9,8 +9,9 @@ import subprocess
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = ROOT / "web/modules/pedal-effects-v1/midimaschine.llfx"
-DRIVE = MODULE.with_name("KENTAUR.llfx")
+# Archived ABI 1.4 tracker, for runs against pre-0.8.8 firmware only.
+MODULE = ROOT / "archive/llfx/midimaschine-v5.llfx"
+DRIVE = ROOT / "web/modules/pedal-effects-v1/KENTAUR.llfx"
 
 
 def run(firmware, folder, name, modules, signal, dma, config, *, capture=False):

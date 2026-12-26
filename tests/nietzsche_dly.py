@@ -24,7 +24,7 @@ def time_index(ms):
 
 
 def params(ms=310, *, sync_frames=0, spill=False, **values):
-    overrides = {"TIME": time_index(ms), **values}
+    overrides = {"TIME": time_index(ms), "SYNC": 4, **values}
     bit = word = 0
     for p in SPEC["parameters"]:
         if p["name"] == "SYNC":
@@ -216,7 +216,7 @@ def verify(process):
 
 def verify_package(path):
     img = path.read_bytes()
-    assert img[:4] == b"LLFX" and img[6] == 4 and img[33] == 3
+    assert img[:4] == b"LLFX" and img[6] == 5 and img[33] == 3
     assert (img[4]&0x7f) == 2  # Container 2 with micro presets, 16-byte snapshot.
     assert struct.unpack_from("<4I", img, 8) == (len(img), int(SPEC["id"], 0), SPEC["version"], 48000)
     assert struct.unpack_from("<H", img, 26)[0] == SPEC["state_bytes"]
@@ -225,7 +225,9 @@ def verify_package(path):
     fields = SPEC["parameters"].copy()
     fields.insert(SPEC["host_tails"]["index"], {"name": "TAILS", "min": 0, "max": 1, "default": 1,
                        "step": 1, "bits": 1})
-    assert img[32] == len(fields)
+    fields = [dict(f,name="TIME",min=1,default=4) if f["name"]=="SYNC" else f for f in fields]
+    fields.append(dict(name="SYNC", min=0, max=1, default=0, step=1, bits=1))
+    assert img[32] == len(fields) and img[68+24*(len(fields)-1)+19]==12
     offsets = {struct.unpack_from("<H", img, 68+24*i+22)[0] for i in range(11, 15)}
     assert len(offsets) == 1 and 0 not in offsets, "share one HEAD level table"
     bit = 0
