@@ -61,12 +61,12 @@ assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-const recommended="0.8.6-lib6";
+const recommended="0.8.8", previous="0.8.6-lib6";
 const experimental="0.8.7-switching";
-const publicVersions=[recommended,"0.8.8",experimental,defaultBuild];
-const publicLabels=["0.8.6-lib6 · Recommended","0.8.8 · Experimental","0.8.7-switching · Experimental","0.8.3-fix · LIB5 Legacy"];
+const publicVersions=[recommended,previous,experimental,defaultBuild];
+const publicLabels=["0.8.8 · Recommended","0.8.6-lib6 · Previous","0.8.7-switching · Experimental","0.8.3-fix · LIB5 Legacy"];
 assert.deepEqual(installerChoices().map(build=>build.version),publicVersions);
-for (const version of [recommended,"0.8.8",experimental]) for (const modern of [false,true]) {
+for (const version of [recommended,previous,experimental]) for (const modern of [false,true]) {
   const lib6=await loadBuild(version,modern);
   assert.equal(lib6.layout,"LIB6");
   if (version===experimental) assert.equal(lib6.build,"d3ae06b6b235");
@@ -516,7 +516,7 @@ for (const [query, expected] of [
   ...fallbackLinks.map(version=>["?version="+version,recommended]),
   ["?version="+defaultBuild,defaultBuild],
   ["?version="+recommended,recommended],
-  ["?version=0.8.8","0.8.8"],
+  ["?version="+previous,previous],
   ["?version="+experimental,experimental],
   ["?version=0.8.5-lib6-proxy","0.8.5-lib6-proxy"],
   ["?version=0.8.4-dma","0.8.4-dma"],

@@ -82,7 +82,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(page.locator("#firmware-details")).to_have_count(0)
         picker = page.locator("#firmware-version")
         expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text(["0.8.6-lib6 · Recommended", "0.8.8 · Experimental", "0.8.7-switching · Experimental", default_version + " · LIB5 Legacy"])
+        expect(picker.locator("option")).to_have_text(["0.8.8 · Recommended", "0.8.6-lib6 · Previous", "0.8.7-switching · Experimental", default_version + " · LIB5 Legacy"])
         expect(page.locator("#version-control")).to_be_visible()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
         expect(page.locator("#basic-modules")).not_to_be_checked()
@@ -104,17 +104,17 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 
 
 def installer_choices(browser, origin=ORIGIN, local=True):
-    labels = ["0.8.6-lib6 · Recommended", "0.8.8 · Experimental", "0.8.7-switching · Experimental", "0.8.3-fix · LIB5 Legacy"]
+    labels = ["0.8.8 · Recommended", "0.8.6-lib6 · Previous", "0.8.7-switching · Experimental", "0.8.3-fix · LIB5 Legacy"]
     page_url = origin + ("/index.html" if local else "/")
     for query, version in (
-        ("", "0.8.6-lib6"),
+        ("", "0.8.8"),
         ("?version=0.8.6-lib6", "0.8.6-lib6"),
         ("?version=0.8.8", "0.8.8"),
         ("?version=0.8.7-switching", "0.8.7-switching"),
         ("?version=0.8.3-fix", "0.8.3-fix"),
         ("?version=0.8.4-dma", "0.8.4-dma"),
         ("?version=0.8.5-lib6-proxy", "0.8.5-lib6-proxy"),
-        ("?version=unknown", "0.8.6-lib6"),
+        ("?version=unknown", "0.8.8"),
     ):
         page = browser.new_page(viewport={"width": 390, "height": 850})
         errors = []
