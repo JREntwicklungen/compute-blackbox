@@ -1430,6 +1430,17 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     return span > irq ? span - irq : 0;
 }
 
+// The probe sees factory or migrated controls BEFORE LLP restore. Do not key
+// on the destination preset, nor on addresses of transient host ports.
+static uint32_t fx_profile_key(const FxInstance *inst)
+{
+    uint32_t key=fx_budget_key(inst);
+#if COMPUTE_M7
+    key=(key^clock_domain)*16777619u;
+#endif
+    return (key^fx_u32(inst->image+12))*16777619u ^ fx_u32(inst->image+16);
+}
+
 static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,unsigned ports)
 {
     enum { PITCH, HARMONIZER, OCTAVE };
@@ -1449,13 +1460,10 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,u
     }
 
     // Profile each installed binary once per boot, outside the audio IRQ.
-    static struct { uint32_t crc, mhz, peak[5]; } cache[3];
+    static struct { uint32_t crc, key, peak[5]; } cache[3];
     unsigned *peak = cache[kind].peak;
-    unsigned mhz=360;
-#if COMPUTE_M7
-    mhz=clock_domain;
-#endif
-    if (!peak[0] || cache[kind].crc != inst->crc || cache[kind].mhz!=mhz) {
+    uint32_t key=fx_profile_key(inst);
+    if (!peak[0] || cache[kind].crc != inst->crc || cache[kind].key!=key) {
         memset(peak, 0, sizeof cache[kind].peak);
         for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
             unsigned recent[8] = {0}, block = 0;
@@ -1505,7 +1513,7 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,u
 #endif
             }
         }
-        cache[kind].mhz=mhz;
+        cache[kind].key=key;
         cache[kind].crc = inst->crc;
     }
     inst->ticks8 = peak[0];
@@ -1554,10 +1562,15 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
     // tempo and clock. Never cache DSP state, a live measurement,
     // a graph qualification or a decision. Normalization happens below.
     typedef struct { uint32_t crc, key; uint16_t t8, t16; } Hint;
-    static Hint hints[8];
+#if COMPUTE_LIB6
+    enum { HINT_COUNT = 64 }; // 768 bytes, cleared at boot. FIFO, no writes on hits.
+#else
+    enum { HINT_COUNT = 8 };
+#endif
+    static Hint hints[HINT_COUNT];
     static unsigned cursor;
-    uint32_t key=(fx_budget_key(fresh)^clock_domain)*16777619u;
-    for (unsigned i=0;active_mode<0 && i<8;++i) {
+    uint32_t key=fx_profile_key(fresh);
+    for (unsigned i=0;active_mode<0 && i<HINT_COUNT;++i) {
         const Hint *h=hints+i;
         if (h->crc==fresh->crc && h->key==key && h->crc) {
             fresh->ticks8=h->t8;
@@ -1593,7 +1606,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         else fresh->ticks16 = peak;
     }
 #if COMPUTE_M7
-    if (active_mode<0) hints[cursor++ & 7]=(Hint){fresh->crc,key,fresh->ticks8,fresh->ticks16};
+    if (active_mode<0) hints[cursor++ % HINT_COUNT]=(Hint){fresh->crc,key,fresh->ticks8,fresh->ticks16};
 #endif
 }
 #endif
