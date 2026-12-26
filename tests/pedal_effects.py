@@ -47,6 +47,88 @@ def band_power(rendered, hz):
     return power
 
 
+def console_response(process, State, spec):
+    fields = spec["parameters"]
+    defaults = [f["default"] for f in fields]
+    assert defaults == [42, 36, 13, 62, 0, 18, 45, 100, 12, 43]
+    flat = [50, 50, 13, 50, 0, 18, 0, 100, 0, 43]
+
+    def render(settings, data, state=None):
+        p = controls(spec, "default")
+        p[:10] = settings
+        if state is None:
+            state = State()
+        out = []
+        for i in range(0, len(data), 32):
+            out.extend(call(process, state, p, data[i:i+32]))
+        return out
+
+    def change(**edits):
+        return [edits.get(f["name"], v) for f, v in zip(fields, flat)]
+
+    def response(settings, probes):
+        scale = 1 << 22
+        impulse = render(settings, [scale]+[0]*8191)
+        assert not any(impulse[1::2])
+        for hz, expected in probes:
+            z = complex(math.cos(math.tau*hz/48000), -math.sin(math.tau*hz/48000))
+            h = 0j
+            for sample in impulse[-2::-2]:
+                h = h*z+sample
+            actual = 20*math.log10(abs(h)/scale)
+            assert abs(actual-expected) < .045, (settings, hz, actual, expected)
+
+    guard = [67108863, -67108864, 17000001, -17000001]*8
+    assert render(flat, guard) == guard
+    assert not any(render(change(VOL=0), guard))
+    assert render(change(VOL=200), [23000, -8000]*16) == [46000, -16000]*16
+    assert not any(render(defaults, [0]*3200))
+    for value, db in [(0, -15), (100, 15)]:
+        response(change(BASS=value), [(0, db), (110, db/2), (24000, 0)])
+        response(change(TREBLE=value), [(0, 0), (5000, db/2), (24000, db)])
+        for k in (2, 5):
+            for i, label in enumerate(fields[k]["choices"]):
+                hz = int(label.split()[0])
+                if k == 2:
+                    response(change(MIDDLE=value, **{"MID FREQ": i}), [(hz, db)])
+                else:
+                    response(change(TREBLE=value, **{"TREBLE MODE": 1, "TREBLE FREQ": i}),
+                             [(hz, db), (hz*.53518376, db/2)])
+    for k in (8, 9):
+        for i, label in enumerate(fields[k]["choices"]):
+            if label != "OFF":
+                response(change(**{fields[k]["name"]: i}), [(int(label.split()[0]), -3.0103)])
+    response(change(**{"LOW CUT": 15, "HIGH CUT": 32}), [(100, -3.01), (1000, 0), (10000, -3.01)])
+    preset = defaults.copy()
+    preset[6] = 0
+    response(preset, [(85, -4.66), (550, -4.25), (5000, 1.73), (20000, 3.57)])
+
+    # A constant-magnitude step isolates the time law from detector ripple.
+    def step(state, db, frames, amount=45):
+        x = round((1 << 23)*10**(db/20))
+        y = render(change(COMP=amount), [x, -x]*frames, state)
+        assert all(l == -r for l, r in zip(y[::2], y[1::2]))
+        return [20*math.log10(v/x) for v in y[::2]]
+
+    makeup = step(State(), -50, 160)[-1]
+    assert abs(makeup-6.632) < .01
+    state = State()
+    rise = [makeup-g for g in step(state, -18, 12000)]
+    fall = [makeup-g for g in step(state, -50, 24000)]
+    assert abs(rise[-1]-12) < .01 and rise[47] < 2
+    attack = next(i for i, v in enumerate(rise) if v >= 12*(1-math.exp(-1)))/48
+    release = next(i for i, v in enumerate(fall) if v <= 12*math.exp(-1))/48
+    assert 3 < attack < 8 and 75 < release < 105, (attack, release)
+    for db in (-40, -36, -34, -32, -24, -12, -6):
+        gr = makeup-step(State(), db, 9600)[-1]
+        assert abs(gr-.75*(.5 if db == -34 else max(0, db+34))) < .01, (db, gr)
+    state = State()
+    steady = step(state, -6, 9600, 100)
+    tail = [steady[-1]]+step(state, -6, 2400, 0)
+    assert tail[-1] == 0 and max(abs(a-b) for a, b in zip(tail, tail[1:])) < .1
+    print(f"DI CONSOLE: makeup {makeup:.2f} dB, attack {attack:.2f} ms, release {release:.2f} ms")
+
+
 def muff_pro_response(process, State, spec):
     fields = spec["parameters"]
     assert [f["name"] for f in fields] == [
@@ -394,6 +476,8 @@ def check(path, work, source, package):
         assert bytes(actual) == bytes(short), path.stem
     if path.stem == "muff-pro-6":
         muff_pro_response(native, State, spec)
+    if path.stem == "di-console":
+        console_response(native, State, spec)
     if path.stem == "triangle-muff":
         triangle_response(native, State)
     if path.stem == "poly-pitch-st":

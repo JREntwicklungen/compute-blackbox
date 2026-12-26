@@ -32,3 +32,31 @@ capable=true;
 await upload(link,file);
 assert.ok(writes>0);
 console.log("PASS UI 3 field references, invalid rows, upload and restore preflight");
+
+const hints=await readFile("web/modules/pedal-effects-v1/di-console.llfx");
+const uiEnd=68+24*hints[32]+hints.readUInt32LE(64)-2;
+const first=uiEnd-hints.readUInt16LE(uiEnd-2)+22;
+for (const invalid of [6,7,8]) {
+  const bad=Buffer.from(hints);
+  bad[first+1]=invalid;
+  bad.writeUInt32LE(crc32(bad.subarray(0,-4)),bad.length-4);
+  assert.throws(()=>checkModule(bad),/widget/);
+}
+let version="0.8.8", transferred=0;
+const device={exchange:async header=>{
+  if (header[0]===9) {
+    if (header[5]===0) return Uint8Array.of(0,0,0,0,0,0,0,128);
+    if (header[5]===1) return Uint8Array.of(0,...new TextEncoder().encode(
+      "COMPUTE|"+version+"|Legacy|LIB6|1.5|abcdef123456"));
+    return Uint8Array.of(0,1,255);
+  }
+  transferred++;
+  return Uint8Array.of(0);
+}};
+await assert.rejects(upload(device,hints),/0\.8\.9/);
+await assert.rejects(validateResource(device,hints,false),/0\.8\.9/);
+assert.equal(transferred,0);
+version="0.8.9";
+await upload(device,hints);
+assert(transferred>0);
+console.log("PASS widget hints, malformed controls and COMPUTE 0.8.9 preflight");

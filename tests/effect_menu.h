@@ -233,6 +233,28 @@ static int test_effect_menu(int count,char **files)
                 assert(fx_top[0]==(k-1<view.count-FX_ROWS ? k-1 : view.count-FX_ROWS));
             }
         }
+        if (fx_u32(fx_transfer+12)==0x4449434f) {
+            assert(tree && view.setup==9 && view.items[5]==6 && !fx_field_visible(inst,5));
+            panel_effect_turn(4,0);
+            assert(fx_field==4);
+            panel_adjust(1,ENC_PARA);
+            fx_menu_build(&view,inst);
+            assert(view.setup==10 && view.items[5]==5 && fx_get(inst,5)==18);
+            panel_effect_turn(1,0);
+            panel_adjust(1,ENC_PARA);
+            assert(fx_get(inst,5)==19);
+            assert(!midi_arm(LEARN_TARGET,0,5));
+            llp_midi(0x0000b00b | (27<<16));
+            assert(!llp_learning && midi_field(&llp_edit.midi[0])==5);
+            panel_effect_turn(-1,0);
+            panel_adjust(-1,ENC_PARA);
+            fx_menu_build(&view,inst);
+            assert(view.setup==9 && view.items[5]==6 && fx_get(inst,5)==19);
+            panel_adjust(1,ENC_PARA);
+            llp_midi(0x7f00b00b | (27<<16));
+            assert(fx_get(inst,5)==36 && fx_get(inst,6)==45);
+            midi_remove(0);
+        }
         if (tree && fx_u32(fx_transfer+12)==0x55495233) {
             assert(total==3 && view.setup==4);
             panel_effect_turn(3,0); panel_push();

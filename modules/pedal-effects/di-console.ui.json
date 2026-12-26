@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "primary": [
+    "BASS",
+    "MIDDLE",
+    "MID FREQ",
+    "TREBLE",
+    "TREBLE MODE",
+    "TREBLE FREQ",
+    "COMP",
+    "VOL",
+    "LOW CUT",
+    "HIGH CUT"
+  ],
+  "controls": {
+    "BASS": {
+      "widget": "bipolar"
+    },
+    "MIDDLE": {
+      "widget": "bipolar"
+    },
+    "MID FREQ": {
+      "widget": "knob"
+    },
+    "TREBLE": {
+      "widget": "bipolar"
+    },
+    "TREBLE MODE": {
+      "widget": "segmented"
+    },
+    "TREBLE FREQ": {
+      "widget": "knob"
+    },
+    "COMP": {
+      "widget": "knob"
+    },
+    "VOL": {
+      "widget": "knob"
+    },
+    "LOW CUT": {
+      "widget": "knob"
+    },
+    "HIGH CUT": {
+      "widget": "knob"
+    }
+  }
+}
