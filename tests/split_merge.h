@@ -133,8 +133,10 @@ static int split_model(const char *file)
     chain_panel_open(); chain_cursor=CH_MERGE;
     chain_panel_push();
     assert(chain_level==CH_MIX);
+    assert(UI_ROUTING!=UI_BYPASS && UI_ROUTING!=llfx_categories[LLFX_CAT_MOD].color &&
+           UI_ROUTING!=llfx_categories[LLFX_CAT_DRV].color);
     frame(12300,50);
-    assert(glass[0][0].shape==FX_TITLE && glass[0][0].bg==chain_color());
+    assert(glass[0][0].shape==FX_TITLE && glass[0][0].bg==UI_ROUTING);
     assert(!strcmp(glass[0][0].text,"MERGE") && !strcmp(glass[5][0].text,"PAN B"));
     assert(glass[2][0].bg==UI_CARD && glass[3][0].shape==PAN_BAR && glass[3][0].bar==56);
     chain_panel_turn(2); chain_panel_push();
@@ -149,7 +151,7 @@ static int split_model(const char *file)
     assert(chain_choice==3);
     chain_panel_push(); chain_panel_turn(1);
     frame(12400,50);
-    assert(glass[3][0].shape==PAN_BAR && !strcmp(glass[3][0].text,"R1"));
+    assert(glass[3][0].fg==UI_ROUTING && glass[3][0].shape==PAN_BAR && !strcmp(glass[3][0].text,"R1"));
     chain_panel_back();
     assert(chain_level==CH_BLOCKS && chain_cursor==CH_MERGE);
     llp_edit.midi[0]=(LlpMapping){2,53,2,0};

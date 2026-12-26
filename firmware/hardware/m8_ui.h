@@ -4,7 +4,7 @@
 #include "ettore/ui_text.h"
 #include "../core/version.h"
 
-enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
+enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_ROUTING=0xd69a, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
 enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR };
@@ -302,14 +302,14 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
     if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
         focus==CH_INSERT+1 || focus==CH_INSERT+2) {
         for (unsigned lane=1;lane<=2;++lane) {
-            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? chain_color():UI_DIM,BLK,JUNCTION);
+            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? UI_ROUTING:UI_DIM,BLK,JUNCTION);
             path_window(lane==1 ? pre : mid,lane==1 ? mid : end,focus,lane,CH_INSERT+lane);
-            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? chain_color():UI_DIM,BLK,JUNCTION);
+            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? UI_ROUTING:UI_DIM,BLK,JUNCTION);
         }
     } else {
         int before=focus==CH_INSERT || focus<pre;
         path_window(before ? 0 : end,before ? pre : FX_SLOTS,focus,0,CH_INSERT+(before ? 0 : 3));
-        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,chain_color(),BLK,FLAT);
+        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,UI_ROUTING,BLK,FLAT);
     }
 }
 
@@ -467,7 +467,7 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
         const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
         unsigned category=entry ? add_category : at;
         if (category==LLFX_CAT_COUNT) {
-            line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:YEL);
+            line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:UI_ROUTING);
             continue;
         }
         const char *label=entry ? module_title(STORE_NAME(entry)) : llfx_categories[category].name;
@@ -527,7 +527,8 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (slot==CH_INPUT) memcpy(desc,gate.enabled?"Gate ON":"Gate OFF",gate.enabled?8:9);
     cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,
          slot==CH_INPUT ? BLK:UI_DIM,slot==CH_INPUT ? chain_color():BLK,FLAT);
-    cell(1,1,139,desc,MEDIUM,chain_color(),BLK,FLAT);
+    uint16_t accent=slot==CH_SPLIT || slot==CH_MERGE ? UI_ROUTING : chain_color();
+    cell(1,1,139,desc,MEDIUM,accent,BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
         line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
@@ -537,7 +538,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     }
     signal_path(slot);
     const char *label=chain_action_label();
-    uint16_t fg=BLK,bg=chain_color();
+    uint16_t fg=BLK,bg=accent;
     if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
     if (loaded && (chain_level==CH_BLOCKS || moving))
         path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
@@ -663,10 +664,11 @@ static __attribute__((noinline,minsize)) void parameter_edit(const char *name,co
                                                             unsigned bar,unsigned shape,int foot)
 {
     line(2,name,MEDIUM,WHT,UI_CARD);
-    cell(3,0,240,value,NAME,YEL,UI_CARD,shape);
+    uint16_t color=page==CHAIN_VIEW ? UI_ROUTING : YEL;
+    cell(3,0,240,value,NAME,color,UI_CARD,shape);
     if (bar) {
         target[3][0].bar=bar;
-        target[3][0].bar_color=YEL;
+        target[3][0].bar_color=color;
     }
     line(4,foot ? "MOD + PARA: LEARN" : "All scenes",MEDIUM,UI_DIM,BLK);
     line(5,"Turn: value   Push: done",SMALL,UI_DIM,BLK);
@@ -675,8 +677,7 @@ static __attribute__((noinline,minsize)) void parameter_edit(const char *name,co
 static __attribute__((noinline,minsize)) void route_view(void)
 {
     int split=chain_cursor==CH_SPLIT;
-    uint16_t color=chain_color();
-    cell(0,0,240,split ? "SPLIT" : "MERGE",NAME,title_ink(color),color,FX_TITLE);
+    cell(0,0,240,split ? "SPLIT" : "MERGE",NAME,BLK,UI_ROUTING,FX_TITLE);
     line(1,"2xHOME: back",SMALL,UI_DIM,BLK);
     if (split) {
         parameter_edit("MODE",split_modes[fx_live.mode],0,FLAT,0);
@@ -695,7 +696,7 @@ static __attribute__((noinline,minsize)) void route_view(void)
         unsigned width=chain_level==CH_GAIN ? 228 : 110;
         unsigned bar=1+(width*v+100)/200;
         if (chain_level==CH_GAIN) parameter_edit(names[j],value,bar,shape,0);
-        else parameter_row(j,names[j],value,bar,color,j==chain_choice,shape);
+        else parameter_row(j,names[j],value,bar,UI_ROUTING,j==chain_choice,shape);
     }
 }
 
