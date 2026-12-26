@@ -317,10 +317,18 @@ static __attribute__((noinline,minsize)) void preset_top(unsigned index,const ch
 {
     char num[]="--";
     int selected=chain_cursor==CH_TITLE;
+    uint16_t color=chain_color(), background=BLK;
+    if (selected) {
+        // Blend 1/16 of the preset color into RGB565 0x1082, rounding each channel.
+        unsigned red=((color>>11)+15*2+8)>>4;
+        unsigned green=(((color>>5)&63)+15*4+8)>>4;
+        unsigned blue=((color&31)+15*2+8)>>4;
+        background=(red<<11)|(green<<5)|blue;
+    }
     slot_number(num,index);
-    cell(0,0,82,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
-    cell(0,1,10,"",SMALL,BLK,selected ? chain_color():BLK,FLAT);
-    cell(0,2,148,name,NAME,WHT,selected ? 0x1082 : BLK,ft_width(&FT_SM,name)>136 ? WRAPPED : FX_TITLE);
+    cell(0,0,82,num,index<LLP_SLOTS?DIGITS:NAME,color,BLK,FLAT);
+    cell(0,1,10,"",SMALL,BLK,selected ? color:BLK,FLAT);
+    cell(0,2,148,name,NAME,WHT,background,ft_width(&FT_SM,name)>136 ? WRAPPED : FX_TITLE);
 }
 
 // EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.

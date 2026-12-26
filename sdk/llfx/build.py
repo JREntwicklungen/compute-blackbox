@@ -245,12 +245,15 @@ def ui_metadata(spec, ui, names, condition):
     for i, name in enumerate(names):
         ctl = controls.get(name, {})
         keys(ctl, (("alternate",) if ui.get("version")==3 else ()) + ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
-        widget = ("auto","slider","select","semitones").index(ctl.get("widget","auto"))
+        widget = ("auto", "slider", "select", "semitones",
+                  "knob", "bipolar", "toggle", "segmented").index(ctl.get("widget", "auto"))
         p = spec["parameters"][i]
         if widget == 3 and (p["min"],p["max"],p["step"]) != (0,48,1):
             raise ValueError("signed pitch requires the sequence port's 0..48 encoding")
-        if widget == 2 and not p.get("choices"):
-            raise ValueError("select requires choices")
+        if widget in (2, 7) and not p.get("choices"):
+            raise ValueError(f"{ctl['widget']} requires choices")
+        if widget == 6 and p["max"] - p["min"] != p["step"]:
+            raise ValueError("toggle requires exactly two values")
         if "alternate" in ctl:
             source = names.index(ctl["alternate"])
             choices = p.get("choices", [])

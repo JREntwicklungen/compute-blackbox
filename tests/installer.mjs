@@ -533,7 +533,7 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const version of ["",...fallbackLinks,defaultBuild,previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+for (const version of ["",...fallbackLinks,defaultBuild,"0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
   window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
   url.searchParams.set("scenario",version);
