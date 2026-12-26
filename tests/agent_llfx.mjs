@@ -32,7 +32,8 @@ for (const row of modules) {
   assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
   assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
-  if (requiresReferences(bytes)) assert.equal(row.minFirmware,"0.8.1",row.file);
+  if (bytes[6]===5) assert.equal(row.minFirmware,"0.8.8",row.file);
+  else if (requiresReferences(bytes)) assert.equal(row.minFirmware,"0.8.1",row.file);
   else if (bytes[6]===4 && bytes[32]>=2 && bytes.toString("ascii",68+24*(bytes[32]-2),79+24*(bytes[32]-2))==="FOOT SOURCE")
     assert.equal(row.minFirmware,"0.7.0-midi",row.file);
   else if (bytes[33]===7)

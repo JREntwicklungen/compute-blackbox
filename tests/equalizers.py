@@ -214,7 +214,7 @@ def main():
             defaults = [field["default"] for field in fields]
             image = Path(target)
             data = image.read_bytes()
-            assert data[6] == 4 and data[35:38] == bytes(3)
+            assert data[6] in (4, 5) and data[35:38] == bytes(3)
             assert int.from_bytes(data[20:24], "little") == RATE
             source = Path(source).resolve()
             native = work/(slug+".so")

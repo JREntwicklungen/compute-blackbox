@@ -114,7 +114,7 @@ static void test_old_scene_colors(const LlpPreset *preset)
     memcpy(sector+((LLP1_BANK_BYTES+15)&~15u),&cursor,sizeof cursor);
     assert(!llp_mount() && !llp_cache(39));
     LlpPreset upgraded=llp_bank.preset[7];
-    assert(upgraded.scene==3 && !memcmp(&upgraded,preset,__builtin_offsetof(LlpPreset,scene)));
+    assert(upgraded.scene==3 && !memcmp(&upgraded,preset,424));
     assert(!memcmp(upgraded.scene_color,default_scene_colors,sizeof upgraded.scene_color));
     upgraded.scene_color[3]=0x1234;
     assert(!llp_write(39,2,&upgraded));

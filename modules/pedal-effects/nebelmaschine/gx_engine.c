@@ -242,7 +242,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     unsigned i = 4;
     while (i+4 <= sizeof e->saved && llfx_clock_word(e->saved,i)==llfx_clock_word(values,i)) i+=4;
     while (i < sizeof e->saved && e->saved[i] == values[i]) ++i;
-    float sync_hz = llfx_bits(values,117,5) ? llfx_sync_hz(p,1.f) : 0.f;
+    float sync_hz = llfx_sync_hz(p,0.f);
     if (first || first_word || i < sizeof e->saved || e->sync_hz != sync_hz) {
         if (first || (first_word & ~0xfc00u) || i < sizeof e->saved) {
             for (unsigned j=0; j<sizeof e->saved; ++j) e->saved[j] = values[j];

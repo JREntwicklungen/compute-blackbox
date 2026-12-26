@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 17,
+  "version": 18,
   "name": "POLY24",
   "category": "SYN",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "snapshot_bytes": 32,
   "host_controls": true,
   "state_bytes": 4416,

@@ -20,7 +20,7 @@ def module(path, work, count_instructions=False):
     # any last word of module state is addressable.
     work.mkdir()
     capacity = (max(size, 512) + 15) & ~15
-    packed = blob[6] == 4
+    packed = blob[6] in (4, 5)
     offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
     if packed:
         offset = (offset+15) & ~15

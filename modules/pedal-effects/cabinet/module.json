@@ -1,10 +1,10 @@
 {
   "audio_headroom": true,
   "id": "0x4341424e",
-  "version": 5,
+  "version": 6,
   "name": "CABINET",
   "category": "CAB",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "sample_rate": 48000,
   "state_bytes": 2436,
   "latency_frames": 0,

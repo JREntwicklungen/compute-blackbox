@@ -43,11 +43,23 @@ static void split_pcm(void)
             assert(tx[i]==(i&1 ? 0x7f800000 : 0x127fffff));
         }
     }
+    EffectRoute empty={.active=active,.scratch=scratch};
+    for (unsigned mode=ROUTE_SUM;mode<=ROUTE_STEREO;++mode) {
+        empty.mode=mode;
+        empty.position=empty.target=effect_gains(mode==ROUTE_LR ? (uint8_t[]){100,0,100,200} : (uint8_t[]){50,100,50,100});
+        for (int i=0;i<32;++i) tx[i]=(i&1) ? -10000 : 10000;
+        effect_chain_process(&empty,tx,tx,16);
+        for (int i=0;i<32;++i) assert(tx[i]==(mode==ROUTE_SUM ? 0 : (i&1) ? -10000 : 10000));
+    }
+    empty.position=empty.target=effect_gains((uint8_t[]){200,100,200,100});
+    for (int i=0;i<32;++i) tx[i]=(i&1) ? -67108864 : 67108863;
+    effect_chain_process(&empty,tx,tx,16);
+    for (int i=0;i<32;++i) assert(tx[i]==((i&1) ? -67108864 : 67108863));
     EffectRoute r={.count=6,.active=active,.scratch=scratch,.split=3,.pre=1,.post=1,
                    .gain={128,128}};
     for (int b=0;b<=100;b+=25) {
         for (int i=0;i<32;++i) tx[i]=(i&1 ? -10000 : 10000)+i;
-        r.position=r.target=b*65536/100;
+        r.position=r.target=effect_gains((uint8_t[]){100-b,100,b,100});
         effect_chain_process(&r,tx,tx,16);
         for (int i=0;i<32;++i) {
             int x=(i&1 ? -10000 : 10000)+i+100;
@@ -59,17 +71,17 @@ static void split_pcm(void)
     r.pre=r.post=0; r.split=0; r.count=1;
     probe[0][2]=0;
     for (int i=0;i<32;++i) tx[i]=(i&1) ? -67108864 : 67108863;
-    r.position=r.target=32768;
+    r.position=r.target=effect_gains((uint8_t[]){50,100,50,100});
     effect_chain_process(&r,tx,tx,16);
     for (int i=0;i<32;++i) assert(tx[i]==((i&1) ? -67108864 : 67108863));
     probe[0][1]=-1;
-    r.position=0; r.target=65536;
+    r.position=effect_gains((uint8_t[]){100,100,0,100}); r.target=effect_gains((uint8_t[]){0,100,100,100});
     for (int j=0;j<16;++j) {
         for (int i=0;i<32;++i) tx[i]=(i&1) ? -65536 : 65536;
         effect_chain_process(&r,tx,tx,16);
         for (int i=0;i<32;++i) assert(tx[i]==(i&1 ? -1 : 1)*(65536-512*(j*16+i/2+1)));
     }
-    r.position=r.target=0; r.align8=history;
+    r.position=r.target=effect_gains((uint8_t[]){100,100,0,100}); r.align8=history;
     for (int i=0;i<32;++i) tx[i]=i+1;
     effect_chain_process(&r,tx,tx,16);
     for (int i=0;i<32;++i) assert(tx[i]==(i<16 ? 0 : i-15));
@@ -113,12 +125,14 @@ static int split_model(const char *file)
     assert(fx_live.end==3 && b!=post && post);
     chain_panel_open(); chain_cursor=CH_MERGE;
     chain_panel_push();
-    assert(chain_level==CH_BALANCE);
+    assert(chain_level==CH_MIX);
+    chain_panel_turn(2); chain_panel_push();
+    assert(chain_level==CH_GAIN);
     GraphTiming *history=observing;
     unsigned opened=opens;
     for (int i=0;i<23;++i) chain_panel_turn(1);
-    assert(route_balance(&fx_live)==73 && opens==opened && history==observing);
-    chain_panel_push();
+    assert(fx_live.mix[2]==73 && fx_live.manual && opens==opened && history==observing);
+    chain_panel_push(); chain_panel_turn(2); chain_panel_push();
     llp_edit.midi[0]=(LlpMapping){2,53,2,0};
     slot_set_buttons(&llp_edit.slot[2],4);
     llp_edit.enabled[1]=4;
@@ -135,18 +149,18 @@ static int split_model(const char *file)
     assert(assigned_slot(2)==3 && llp_edit.midi[0].slot==3 && llp_edit.enabled[1]==8);
     assert(!llp_save(0,0));
     LlpPreset copy;
-    uint8_t bytes[LLP4_FILE_BYTES];
+    uint8_t bytes[LLP5_FILE_BYTES];
     llp_encode(bytes,sizeof bytes,&llp_edit);
-    assert(!llp_decode(bytes,sizeof bytes,&copy) && copy.mix_code==74 && copy.mid==3);
+    assert(!llp_decode(bytes,sizeof bytes,&copy) && copy.vol_b==73 && copy.route_mode==ROUTE_SUM && copy.mid==3);
     copy.mid=17; assert(!llp_valid(&copy));
-    copy=llp_edit; copy.mix_code=102; assert(!llp_valid(&copy));
+    copy=llp_edit; copy.vol_b=201; assert(!llp_valid(&copy));
     assert(!chain_route(0) && !fx_live.parallel && fx_live.slot[3]==b);
-    assert(!llp_apply(0) && fx_live.parallel && fx_live.pre==1 && fx_live.end==4 && fx_live.mix_code==74);
+    assert(!llp_apply(0) && fx_live.parallel && fx_live.pre==1 && fx_live.end==4 && fx_live.mix[2]==73);
     assert(!llp_scene(1) && fx_live.enabled==8 && !llp_scene(0));
-    uint8_t request[]={ED_STATE,1,0,0,0,8,0}, reply[132];
+    uint8_t request[]={ED_STATE,1,0,0,0,12,0}, reply[132];
     unsigned n=0;
-    assert(!editor_exchange(request,sizeof request,reply,&n) && n==132 && reply[18]==129 &&
-           reply[19]>>3==1 && reply[23]>>3==3 && reply[24]>>3==4 && reply[52]==73);
+    assert(!editor_exchange(request,sizeof request,reply,&n) && n==132 && reply[18]==203 &&
+           reply[19]>>3==1 && reply[23]>>3==3 && reply[24]>>3==4 && reply[15]==73);
     chain_cursor=CH_SPLIT;
     chain_para_gesture(1,PARA_WAIT);
     assert(chain_para_gesture(0,PARA_LONG) && chain_level==CH_POINT);

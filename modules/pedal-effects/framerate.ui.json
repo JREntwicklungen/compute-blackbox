@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "primary": ["FRAME", "RATE", "RANDOM", "MIX", "PAN RANDOM", "RETRIG", "TRIPLETS"],
+  "primary": ["FRAME", "RATE", "DIVISION", "RANDOM", "MIX", "PAN RANDOM", "RETRIG", "TRIPLETS"],
   "controls": {
     "FRAME": {"widget": "slider"},
-    "RATE": {"widget": "slider", "editable": ["SYNC", 0]},
+    "RATE": {"widget": "slider"},
     "RANDOM": {"widget": "slider"},
     "MIX": {"widget": "slider"},
     "PAN RANDOM": {"widget": "slider"}

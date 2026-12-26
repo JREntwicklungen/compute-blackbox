@@ -143,6 +143,7 @@ static int test_midi_router(char **files)
     mo_r=mo_w;
     MidiVoiceState *voice=&midi_voices[0];
     voice->desired=(LlfxMidiVoice){.note=43,.channel=5,.velocity=92,.ports=3,.bend=8200,.strike=1};
+    midi_members[0]=1;
     midi_voice_instances=midi_voice_pending=1;
     midi_service_output(932);
     assert(midi_test_tx()==0x4008e50e && midi_test_tx()==0x5c2b9509);

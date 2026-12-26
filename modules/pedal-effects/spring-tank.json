@@ -1,9 +1,9 @@
 {
   "id": "0x53505231",
-  "version": 4,
+  "version": 5,
   "name": "SPRING",
   "category": "REV",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "host_controls": true,
   "foot_midi": true,
   "sample_rate": 48000,

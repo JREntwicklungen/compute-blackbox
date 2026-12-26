@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x4f505443",
-  "version": 5,
+  "version": 6,
   "name": "OPTO COMP",
   "category": "CMP",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "state_bytes": 64,
   "latency_frames": 0,
   "parameters": [

@@ -515,7 +515,7 @@ function sectorTable(out,raw) {
 const geometry=chip=>[0x856014,0xef4014,0xc84014,0xc22014].includes(chip);
 function applicationLibrary(code,slot,modern) {
   if (slot===(modern ? 0x4d740 : 0x4f740) && code.includes(modern ? "UFS8":"UFS7") &&
-      code.includes(modern ? "|Modern|LIB6|1.4|" : "|Legacy|LIB6|1.4|")) return "LIB6";
+      ["1.4","1.5"].some(abi=>code.includes((modern ? "|Modern|" : "|Legacy|")+"LIB6|"+abi+"|"))) return "LIB6";
   if (slot!==(modern ? 0x41740 : 0x43740)) return null;
   if (code.includes(modern ? "UFS6" : "UFS5")) return "LIB5";
   if (code.includes(modern ? "UFS4" : "UFS3")) return "LIB4";

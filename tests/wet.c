@@ -62,6 +62,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "snapshot32.h"
 #include "quadramaschine_storage.h"
 #include "midi_router.h"
+#include "poly_midi.h"
 #endif
 
 #if defined(TEST_NEBEL) || defined(TEST_SCHWARZLOCH) || defined(COMPUTE_GLITSCH_TEST)
@@ -317,6 +318,20 @@ int main(int argc, char **argv)
     if (argc==4 && !strcmp(argv[1],"--chain-screens")) return test_chain_screens(argv+2);
 #endif
 #ifdef COMPUTE_SPL2_TEST
+    if (argc>=3 && !strcmp(argv[1],"--labels")) {
+        for (int j=2;j<argc;++j) {
+            unsigned size=read_file(argv[j],fx_transfer,sizeof fx_transfer);
+            if (fx_validate(fx_transfer,size)) {fprintf(stderr,"Rejected %s\n",argv[j]); return 1;}
+            printf("%u\n",micro_schema(fx_transfer,fx_transfer[32]));
+            for (unsigned i=0;i<fx_transfer[32];++i) {
+                FxControl c=fx_control(fx_transfer,i);
+                if (!fx_choice(fx_transfer,i,c.min)) continue;
+                for (unsigned v=c.min;v<=c.max;v+=c.step)
+                    puts(fx_choice(fx_transfer,i,v));
+            }
+        }
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[1],"--minimum-dma")) return test_minimum_dma(argv[2],argv[3]);
     if (argc>=3 && !strcmp(argv[1],"--spl2")) {
         for (int j=3;j<argc;++j) {
@@ -368,6 +383,7 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--quadramaschine"))
         return test_quadramaschine_storage(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--snapshot32")) return test_snapshot32(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--midi-poly")) return test_poly(argv[2]);
     if (argc==5 && !strcmp(argv[1],"--midi-router")) return test_midi_router(argv+2);
     if (argc==3 && !strcmp(argv[1],"--nam-lane")) { test_nam_lane(argv[2]); return 0; }
     if (argc==4 && !strcmp(argv[1],"--clock-upgrade")) {

@@ -556,7 +556,7 @@ static void llp_panel_foot(int step)
 }
 
 enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REPLACE, CH_REMOVE, CH_ADD, CH_BACK, CH_ACTIONS };
-enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_POINT, CH_BOUNDARY, CH_BALANCE };
+enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_POINT, CH_BOUNDARY, CH_MIX, CH_GAIN };
 static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Replace FX","Remove from chain","Insert before","Back"};
 static unsigned chain_level, chain_cursor, chain_field, chain_choice;
 static const char *chain_message;
@@ -789,11 +789,25 @@ static __attribute__((noinline,minsize)) void chain_panel_turn(int step)
             chain_clamp(value,fx_live.pre+!width,FX_SLOTS-width);
         break;
     }
-    case CH_BALANCE:
-        if (fx_live.parallel)
-            chain_split(1,fx_live.pre,route_mid(&fx_live),route_end(&fx_live),
-                        chain_clamp((int)route_balance(&fx_live)+step,0,100));
+    case CH_MIX:
+        chain_choice=wrapped(chain_choice,step,5);
         break;
+    case CH_GAIN: {
+        FxSetup g=fx_live;
+        if (!g.mode) {
+            unsigned b=route_balance(&g);
+            g.mode=ROUTE_STEREO;
+            g.manual=b!=50;
+            memcpy(g.mix,(uint8_t[]){100-b,100,b,100},4);
+        }
+        if (chain_cursor==CH_SPLIT) g.mode=chain_clamp((int)g.mode+step,1,3);
+        else {
+            g.mix[chain_choice]=chain_clamp((int)g.mix[chain_choice]+step,0,200);
+            g.manual=1;
+        }
+        chain_mix(g.mode,g.pre,route_mid(&g),route_end(&g),g.mix,g.manual);
+        break;
+    }
     }
 }
 
@@ -810,7 +824,7 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
         }
         if (chain_cursor==CH_MERGE || chain_cursor==CH_SPLIT) {
             chain_choice=0;
-            chain_level=chain_cursor==CH_MERGE ? CH_BALANCE : CH_POINT;
+            chain_level=chain_cursor==CH_MERGE ? CH_MIX : CH_GAIN;
         } else if (chain_cursor>=CH_INSERT || !chain_present(chain_cursor)) {
             if (chain_room()) chain_library();
         } else {
@@ -843,6 +857,8 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
         } else {
             if (picking_category) {add_select_category(&chain_choice); return;}
             unsigned at=chain_present(chain_cursor) ? CH_BEFORE+chain_cursor : chain_cursor;
+            if (at>=CH_INSERT && at<CH_ITEMS) at=CH_AUTO+at-CH_INSERT;
+            else if (!fx_live.parallel && at<FX_SLOTS && at==chain_gap(0,FX_SLOTS)) at=CH_AUTO;
             rc=chain_add(add_modules[chain_choice],at);
             if (!rc) chain_cursor=fx_selected;
         }
@@ -863,7 +879,14 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
             chain_split(1,chain_choice,route_mid(&fx_live),route_end(&fx_live),route_balance(&fx_live)) :
             chain_merge(chain_choice);
         break;
-    case CH_BALANCE: rc=FX_OK; break;
+    case CH_MIX:
+        if (chain_choice<4) {chain_level=CH_GAIN; return;}
+        rc=FX_OK;
+        break;
+    case CH_GAIN:
+        if (chain_cursor==CH_MERGE) {chain_level=CH_MIX; return;}
+        rc=FX_OK;
+        break;
     }
     if (page==CHAIN_VIEW) {
         chain_message=rc ? module_result(rc) : chain_level==CH_DEST ? "Moved" :
@@ -913,7 +936,7 @@ static const char *chain_action_label(void)
     if (chain_level==CH_POINT && chain_choice) return "Remove parallel";
     if (chain_level==CH_POINT || chain_level==CH_BOUNDARY)
         return chain_cursor==CH_SPLIT ? "Move split" : "Move merge";
-    if (chain_level==CH_BALANCE) return "Balance";
+    if (chain_level==CH_MIX || chain_level==CH_GAIN) return "Mix";
     if (chain_level==CH_BLOCKS && chain_cursor==CH_SPLIT) return "SPLIT";
     if (chain_level==CH_BLOCKS && chain_cursor==CH_MERGE) return "MERGE";
     if (chain_cursor==CH_TITLE) return "Presets";
@@ -1533,8 +1556,9 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
             unsigned key=direct_key, slot=shortcut_slot(key);
             if (slot==FX_SLOTS) slot=chain_gap(0,FX_SLOTS);
             if (slot!=direct_slot || chain_present(slot)) {panel_shortcut(key); return;}
-            rc=chain_add(add_modules[direct_choice],slot);
-            if (!rc) direct_key=key;
+            unsigned where=assigned_slot(key)>=0 ? slot : CH_AUTO+(fx_live.parallel ? route_part(slot) : 0);
+            rc=chain_add(add_modules[direct_choice],where);
+            if (!rc) {panel_effect_open(fx_selected); direct_key=key;}
         } else {
             unsigned chain=fx_from_chain,key=direct_key;
             rc=chain_replace(add_modules[direct_choice],direct_slot,1);

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {readFileSync as read} from "node:fs";
+import {createHash} from "node:crypto";
+import {describeModule,DemoPedal} from "../web/demo-pedal.js";
+import {edit,liveState,editorEdit,le32,upload} from "../web/llfx.js";
+import {checkModule} from "../web/module-library.js";
+import {checkPreset} from "../web/lib6.js";
+
+const dir="web/modules/",archive="web/compat/abi14/";
+const catalog=root=>JSON.parse(read(root+"catalog.json")).modules;
+const current=catalog(dir),previous=catalog(archive),images=new Map(),files=[],expected=[];
+const dsp=b=>{
+  const code=Math.ceil((68+24*b[32]+b.readUInt32LE(64))/16)*16+(b[35]>=2?16:0);
+  return b.subarray(code,code+b.readUInt16LE(28));
+};
+let count=0,labels=0;
+for (const row of previous) {
+  const prior=read((row.archived?archive:dir)+row.file);
+  assert.equal(createHash("sha256").update(prior).digest("hex"),row.sha256);
+  assert(prior[6]<5 && row.name!=="MIDIMASCHINE");
+  const latest=current.find(x=>x.id===row.id),file=dir+latest.file,b=read(file);
+  images.set(row.name,b);
+  if (!row.archived) continue;
+  assert.equal(b[6],5);
+  const old=describeModule(prior),m=describeModule(b);
+  if (m.params.at(-1)?.unit===12) {
+    const clock=old.params.findIndex(p=>p.unit===6);
+    assert.equal(m.params[clock].min,1);
+    assert.deepEqual(m.params[clock].choices,old.params[clock].choices.slice(1));
+    for (const value of [0,5]) {
+      const pedal=new DemoPedal();
+      pedal.seed([pedal.install(prior)]);
+      pedal.working.slots[0].values[clock]=value;
+      pedal.install(b);
+      const next=pedal.working.slots[0].values;
+      assert.equal(next.at(-1),Number(!!value));
+      assert.equal(next[clock],value||4);
+    }
+  } else {
+    assert.equal(m.schema,old.schema,row.name);
+    assert.deepEqual(m.params,old.params,row.name);
+  }
+  if (row.name!=="NEBELMASCHINE") assert.deepEqual(dsp(b),dsp(prior),row.name);
+  for (const [image,path] of [[old,(row.archived?archive:dir)+row.file],[m,file]]) {
+    files.push(path);
+    expected.push(String(image.schema));
+    for (const p of image.params) {
+      expected.push(...p.choices);
+      labels+=p.choices.length;
+    }
+  }
+  ++count;
+}
+if (process.argv[2]) {
+  const lines=execFileSync(process.argv[2],["--labels",...files],{encoding:"utf8",maxBuffer:4000000}).trimEnd().split("\n");
+  assert.equal(lines.length,expected.length);
+  expected.forEach((v,i)=>assert.equal(lines[i],v,"pedal/editor label "+i));
+}
+assert.throws(()=>checkModule(read("archive/llfx/midimaschine-v5.llfx")),/mono/);
+const oldLink={exchange:async header=>{assert.equal(header[0],9);return new Uint8Array(7);}};
+await assert.rejects(upload(oldLink,images.get("MIC PRE")),/1.5/);
+const pedal=new DemoPedal(),link=pedal.link();
+async function add(name,pos=64) {
+  const m=pedal.install(images.get(name));
+  await editorEdit(link,pedal.rev,edit.add,[...le32(m.id),...le32(m.generation),pos]);
+  return m.id;
+}
+const delay=await add("PALINDROM DLY");
+pedal.working.maps[0]=[0,2,7];
+pedal.working.slots[0].enabled=[false,true,false,true];
+const amp=await add("JVM AMP"),cab=await add("CABINET"),drive=await add("BLUES DRIVER");
+let state=await liveState(link);
+assert.deepEqual(state.ids.slice(0,4),[drive,amp,cab,delay]);
+assert.deepEqual(pedal.working.maps[0],[3,2,7]);
+assert.deepEqual(state.masks,[7,15,7,15]);
+for (const [mode,mix,manual] of [[1,[50,100,50,100],0],[2,[100,0,100,200],0],[3,[200,7,99,160],1],[1,[200,7,99,160],1]]) {
+  await editorEdit(link,pedal.rev,edit.route,[mode,1,2,3,...mix,manual]);
+  state=await liveState(link);
+  assert.deepEqual(state.mix,mix);
+  assert.equal(state.mode,mode);
+  assert.equal(state.free,pedal.free*3840);
+}
+const mic=await add("MIC PRE",66);
+state=await liveState(link);
+assert.deepEqual(state.ids.slice(0,5),[drive,amp,mic,cab,delay]);
+assert.deepEqual([state.pre,state.mid,state.end],[1,2,4]);
+const raw=new Uint8Array(736);
+raw.set([52,145,8,80,0,0,16,24,0,0,0,120],424);
+raw.set([100,100,200],733);
+checkPreset(raw);
+raw[735]=201;
+assert.throws(()=>checkPreset(raw));
+console.log("PASS ABI 1.5",count,"upgrades,",labels,"before/after labels, schemas, DSP, SYNC, routing, placement, old firmware refusal");

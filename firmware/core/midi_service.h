@@ -76,9 +76,11 @@ static unsigned midi_type(unsigned status)
 static void midi_voice_link_lost(unsigned source)
 {
     if (!midi_voices_ready) return;
-    for (unsigned i=0;i<FX_BANKS;++i) {
+    for (unsigned i=0;i<LLFX_MIDI_VOICES;++i) {
         const LlfxMidiVoice *sent=&midi_voices[i].sent[source];
-        if (sent->velocity || sent->bend!=8192) {
+        if (sent->velocity || midi_port_bend[source][sent->channel]!=8192) {
+            if (midi_port_bend[source][sent->channel]!=8192)
+                midi_port_bend[source][sent->channel]=UINT16_MAX;
             midi_voices[i].release|=1u<<source;
             midi_voice_pending|=1u<<i;
         }
@@ -93,8 +95,10 @@ static void midi_register(unsigned source,MidiTrySend *send)
     else midi_voice_connected&=~(1u<<source);
     fm1_irq_off();
     if (!send) midi_voice_link_lost(source);
-    midi_voice_pending|=midi_voice_instances;
-    if (send && midi_voices_ready) for (unsigned i=0;i<FX_BANKS;++i)
+    if (send && midi_voices_ready)
+        for (unsigned i=0;i<LLFX_MIDI_VOICES;++i)
+            if (midi_voices[i].desired.velocity) midi_voice_pending|=1u<<i;
+    if (send && midi_voices_ready) for (unsigned i=0;i<LLFX_MIDI_VOICES;++i)
         if (midi_voices[i].release&(1u<<source)) midi_voice_pending|=1u<<i;
     fm1_irq_on();
 }

@@ -1,17 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. One copy-on-write store object holds all user records.
-enum { MICRO_USER=128 };
-typedef struct {
-    uint32_t id, schema, resource;
-    uint8_t count, resource_kind, reserved[2];
-    char name[16];
-    uint8_t values[32];
-} MicroRecord;
-typedef struct { unsigned count; MicroRecord rows[MICRO_USERS]; } MicroBank;
-_Static_assert(sizeof(MicroRecord)==MICRO2_RECORD_BYTES && 12+MICRO_USERS*MICRO2_RECORD_BYTES<=STORE_PAYLOAD,"single library block");
-static MicroBank micro_bank __attribute__((section(".fx_states")));
+_Static_assert(sizeof(MicroRecord)==MICRO2_RECORD_BYTES && 12+MICRO_USERS*MICRO_RECORD_BYTES<=STORE_PAYLOAD,"single library block");
 static uint32_t micro_generation;
-static int micro_cached;
 
 static unsigned micro_record_bytes(const MicroRecord *r)
 {
@@ -31,7 +21,7 @@ static unsigned micro_open(void)
     const StoreEntry *e=&library.entries[slot];
     if (micro_cached && micro_generation==e->generation) return FX_OK;
     micro_cached=0;
-    if (e->size>12+MICRO_USERS*MICRO2_RECORD_BYTES) return FX_DAMAGED;
+    if (e->size>STORE_PAYLOAD) return FX_DAMAGED;
     int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     fx_upload.id=0;
@@ -54,16 +44,24 @@ static unsigned micro_open(void)
 // Hash the prefix's meaning and packing, excluding defaults and table offsets.
 static uint32_t micro_schema(const uint8_t *p,unsigned count)
 {
-    uint32_t h=preset_hash(2166136261u,p+6,1);
+    uint8_t abi=p[6]==5 ? 4 : p[6];
+    uint32_t h=preset_hash(2166136261u,&abi,1);
     for (unsigned i=0;i<count;++i) {
         const uint8_t *d=fx_param(p,i);
         unsigned name=p[6]==2 || p[6]==3 ? 8 : 12;
         unsigned word=p[6]==1 ? 1 : 2;
         h=preset_hash(h,d,name+2*word);
-        h=preset_hash(h,d+name+3*word,p[6]==4 ? 4 : word);
-        if (p[6]==4 && fx_u16(d+22)) {
+        h=preset_hash(h,d+name+3*word,p[6]>=4 ? 4 : word);
+        if (p[6]>=4 && fx_u16(d+22)) {
             FxControl c=fx_control(p,i);
-            const uint8_t *table=fx_param(p,p[32])+fx_u16(d+22)-1;
+            unsigned offset=fx_u16(d+22);
+            if (p[6]==5 && (offset&0x8000)) {
+                const uint8_t *scale=fx_param(p,p[32])+(offset&32767)-1;
+                for (unsigned j=0;j<=(unsigned)(c.max-c.min);j+=c.step)
+                    h=preset_hash(h,fx_scale_label(scale,j/c.step),12);
+                continue;
+            }
+            const uint8_t *table=fx_param(p,p[32])+offset-1;
             h=preset_hash(h,table,(1+(c.max-c.min)/c.step)*(c.unit>=LLFX_UNIT_HZ_TABLE ? 2 : 12));
         }
     }
@@ -197,7 +195,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
         FxControl c=fx_control(p,i);
         unsigned v=micro_control(inst,r,layout,i);
         if ((c.unit==LLFX_UNIT_TAILS && fx_ui(p) && (fx_ui(p)[0]&UI_TREE)) ||
-            (inst->foot_cc && i+2>=inst->foot_cc) || c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
+            (inst->foot_cc && i+2>=inst->foot_cc && i<inst->foot_cc) || c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
             (i+1==fx_seq_ref(inst,3) || i+1==inst->hold_field)) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }
@@ -220,6 +218,11 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
     unsigned count=micro_bank.count;
     if (index>count || (!r && index==count)) return FX_BOUNDS;
     if (index==count && count==MICRO_USERS) return FX_FULL;
+    unsigned required=12;
+    for (unsigned i=0;i<count;++i)
+        if (i!=index) required+=micro_record_bytes(&micro_bank.rows[i]);
+    if (r) required+=micro_record_bytes(r);
+    if (required>STORE_PAYLOAD) return FX_FULL;
     int mode=park_preset_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
     micro_cached=0;

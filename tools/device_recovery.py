@@ -158,7 +158,7 @@ def lib5_identity(raw):
             continue
         loader = f"UFS{tag + int(modern)}".encode()
         layout = f"LIB{generation}"
-        marker = rb"COMPUTE\|([^|\x00]+)\|" + profile + rb"\|" + layout.encode() + rb"\|1\.4\|[0-9a-f]{12,40}\x00"
+        marker = rb"COMPUTE\|([^|\x00]+)\|" + profile + rb"\|" + layout.encode() + (rb"\|1\.[45]" if generation==6 else rb"\|1\.4") + rb"\|[0-9a-f]{12,40}\x00"
         found = re.search(marker, area[:end])
         if found and loader in area[:end]:
             return f"COMPUTE {found[1].decode()} {profile.decode()} {layout}"

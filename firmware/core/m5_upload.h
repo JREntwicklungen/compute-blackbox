@@ -42,6 +42,9 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
         if (offset < fx_upload.received && len <= fx_upload.received-offset)
             return memcmp(fx_transfer+offset, p+7, len) ? FX_ORDER : FX_OK;
         if (offset != fx_upload.received) return FX_ORDER;
+#if COMPUTE_M7
+        if (offset+len>MICRO_START) micro_cached=0;
+#endif
         memcpy(fx_transfer+offset, p+7, len);
         fx_upload.received += len;
         return FX_OK;

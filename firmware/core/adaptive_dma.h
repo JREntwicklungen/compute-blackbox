@@ -155,7 +155,7 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
 #endif
     if (graph->parallel) {
         unsigned end=route_end(graph);
-        key.split=!!(key.enabled & ((1u<<end)-(1u<<graph->pre)));
+        key.split=1;
         unsigned route=graph->pre | (route_mid(graph)<<5) | (end<<10);
         key.parameters=(key.parameters^route^0x80000000u)*16777619u;
     }
@@ -1094,7 +1094,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     if (!restart && route->align8 && guitar_route.align8 && route->align8!=guitar_route.align8 &&
         route->delay_b==guitar_route.delay_b && !reordered)
         memcpy(route->align8,guitar_route.align8,sizeof fx_routes.history[0]);
-    int previous_gain=guitar_route.position;
+    struct EffectGains previous_gain=guitar_route.position;
     int ramp=guitar_route.scratch && route->scratch && !restart;
 #endif
     guitar_route = *route;
@@ -1412,7 +1412,7 @@ static void fx_expire_dma_replies(FxInstance *inst,const uint8_t *port)
 static void fx_foot_control_edit(FxInstance *inst,unsigned field,unsigned value)
 {
     unsigned control=field+1;
-    unsigned routing=inst->foot_cc && control+1>=inst->foot_cc;
+    unsigned routing=inst->foot_cc && (control==inst->foot_cc || control+1==inst->foot_cc);
     if (!routing && control!=inst->hold_field && control!=inst->freeze_foot_field &&
         (!fx_sequence(inst->image) || control!=fx_seq_ref(inst,3))) return;
     if (value==fx_get(inst,field)) return;

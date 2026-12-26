@@ -48,7 +48,8 @@ int effect_route_prepare(EffectRoute *route, const EffectBranch branches[2],
     if (next.count && next.gain[0] && next.gain[1])
         next.scratch = (int32_t *)(active + next.count);
 #if COMPUTE_M7
-    next.target=next.position=32768;
+    next.mode=ROUTE_STEREO;
+    next.target=next.position=(struct EffectGains){{8192,8192,8192,8192}};
 #endif
     *route = next;
     return 1;
@@ -72,6 +73,22 @@ static int32_t route_sample(int32_t sample)
 }
 
 #if COMPUTE_M7
+struct EffectGains effect_gains(const uint8_t mix[4])
+{
+    struct EffectGains g;
+    for (unsigned i=0;i<4;i+=2) {
+        unsigned vol=mix[i], pan=mix[i+1];
+        g.q[i]=(vol*(pan>100 ? 200-pan : 100)*16384+5000)/10000;
+        g.q[i+1]=(vol*(pan<100 ? pan : 100)*16384+5000)/10000;
+    }
+    return g;
+}
+
+static inline int32_t merge_sample(int32_t a,int32_t b,unsigned l,unsigned r)
+{
+    return route_sample((int32_t)(((int64_t)a*l+(int64_t)b*r+8192)>>14));
+}
+
 // Separate from the serial loop. Advance both histories even at the endpoints.
 // The 64-bit product also covers opposite rails of the wide internal bus.
 static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int32_t *tx,unsigned frames)
@@ -79,7 +96,17 @@ static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int3
     int32_t *b=r->scratch;
     unsigned merge=r->count-r->post;
     run_instances(r->active,r->pre,tx,frames);
-    for (unsigned i=0;i<frames*SLOTS;++i) b[i]=tx[i];
+    if (r->mode==ROUTE_SUM) {
+        for (unsigned i=0;i<frames*SLOTS;i+=2) {
+            int32_t mono=(tx[i]+tx[i+1])>>1;
+            tx[i]=tx[i+1]=b[i]=b[i+1]=mono;
+        }
+    } else if (r->mode==ROUTE_LR) {
+        for (unsigned i=0;i<frames*SLOTS;i+=2) {
+            b[i]=b[i+1]=tx[i+1];
+            tx[i+1]=tx[i];
+        }
+    } else for (unsigned i=0;i<frames*SLOTS;++i) b[i]=tx[i];
     run_instances(r->active+r->pre,r->split-r->pre,tx,frames);
     run_instances(r->active+r->split,merge-r->split,b,frames);
     if (r->align8) {
@@ -94,16 +121,19 @@ static __attribute__((noinline)) void route_parallel_process(EffectRoute *r,int3
             r->align8[i&15]=sample;
         }
     }
-    int gain=r->position;
-    for (unsigned i=0;i<frames*SLOTS;i+=2) {
-        int step=r->target-gain;
-        gain+=step>256 ? 256 : step< -256 ? -256 : step;
-        for (unsigned j=i;j<i+2;++j) {
-            int64_t delta=(int64_t)b[j]-tx[j];
-            tx[j]=route_sample(tx[j]+((delta*gain+32768)>>16));
+    uint16_t *g=r->position.q;
+    const uint16_t *t=r->target.q;
+    int ramp=g[0]!=t[0] || g[1]!=t[1] || g[2]!=t[2] || g[3]!=t[3];
+    if (!ramp && g[0]==8192 && g[1]==8192 && g[2]==8192 && g[3]==8192) {
+        for (unsigned i=0;i<frames*SLOTS;++i) tx[i]=route_sample((tx[i]+b[i]+1)>>1);
+    } else for (unsigned i=0;i<frames*SLOTS;i+=2) {
+        if (ramp) for (unsigned j=0;j<4;++j) {
+            int delta=(int)t[j]-g[j];
+            g[j]+=delta>64 ? 64 : delta< -64 ? -64 : delta;
         }
+        tx[i]=merge_sample(tx[i],b[i],g[0],g[2]);
+        tx[i+1]=merge_sample(tx[i+1],b[i+1],g[1],g[3]);
     }
-    r->position=gain;
     run_instances(r->active+merge,r->post,tx,frames);
 }
 

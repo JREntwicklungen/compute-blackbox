@@ -13,7 +13,8 @@ typedef struct {
     uint16_t enabled[LLP_SCENES];
     // High bits were required to be zero. Legacy readers reject extended
     // routes via the mode byte. LLP size, CRC and extension strides stay fixed.
-    uint8_t scene, parallel:1, mix_code:7, latency:3, pre:5, limit;
+    uint8_t scene:2, route_mode:2, manual:1, vol_hi:1, route_reserved:2;
+    uint8_t parallel:1, mix_code:7, latency:3, pre:5, limit;
     uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
     // Former channel byte: low nibble MIDI channel, bit 7 opts out of
     // long-tap mute. All previously valid records have bits 4..7 clear.
@@ -24,7 +25,8 @@ typedef struct {
     uint16_t scene_color[LLP_SCENES];
     uint8_t extra[FX_SLOTS][LLFX_SNAPSHOT32_BYTES-FX_CONTROL_BYTES];
     struct { uint16_t lo, hi; } range[8];
-    uint32_t custom; // bit per mapping: explicit range, or toggle for bypass
+    uint8_t custom; // bit per mapping: explicit range, or toggle for bypass
+    uint8_t pan_a, vol_b, pan_b; // LLP5, only when route_mode is nonzero
 } LlpPreset;
 
 #include "../hardware/panel_palette.h"
@@ -56,7 +58,7 @@ enum { LLP2_PRESET_BYTES=444, LLP2_BANK_BYTES=20+LLP_PER_GROUP*LLP2_PRESET_BYTES
        LLP5_MAGIC=0x35504c4c, LLP_EXT5_TAG=0x355842, LLP5_PRESET_BYTES=736 };
 static unsigned llp_extended(const LlpPreset *p)
 {
-    if (p->custom) return 3;
+    if (p->custom || p->route_mode) return 3;
     for (unsigned i=0;i<8;++i) if (p->midi[i].used) {
         if (p->midi[i].cc==p->scene_cc) return 3;
         for (unsigned j=0;j<i;++j)
@@ -177,8 +179,10 @@ static void slot_set_buttons(LlpInstance *s,unsigned buttons)
 
 static int llp_valid(const LlpPreset *p)
 {
-    if (p->custom>255 || p->scene >= 4 || p->mix_code > 101 ||
-        (p->mix_code ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
+    if (p->route_reserved || (p->route_mode ?
+        ((p->mix_code | (p->vol_hi<<7))>200 || p->pan_a>200 || p->vol_b>200 || p->pan_b>200) :
+        (p->manual || p->vol_hi || p->pan_a || p->vol_b || p->pan_b || p->mix_code>101)) ||
+        ((p->route_mode || p->mix_code) ? (!p->parallel || p->pre>p->mid || p->mid>p->end || p->end>FX_SLOTS || p->pre==p->end)
                      : (p->pre || p->mid || p->end)) || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
         p->release >= GATE_CHOICES || p->channel_reserved || p->scene_cc > 127 ||
@@ -191,7 +195,7 @@ static int llp_valid(const LlpPreset *p)
         }
         if (m->used > 2 || m->cc > 127 || m->slot >= FX_SLOTS) return 0;
         unsigned tag=p->slot[m->slot].reserved[0];
-        if (tag!='X' && tag!='Y' && m->control >= (m->used==2 ? 192 : FX_CONTROL_BITS+1)) return 0;
+        if (tag!='X' && tag!='Y' && m->control >= (m->used==2 ? 192 : (tag=='W' || tag=='Q') ? 193 : FX_CONTROL_BITS+1)) return 0;
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -200,7 +204,7 @@ static int llp_valid(const LlpPreset *p)
         if (extra && (!p->slot[i].id || !llp_packed(&p->slot[i]) || (tag=='Y' && !p->slot[i].count))) return 0;
         for (unsigned j=extra;j<sizeof p->extra[i];++j) if (p->extra[i][j]) return 0;
         if (p->slot[i].name_char && (p->slot[i].name_char < 32 || p->slot[i].name_char > 126)) return 0;
-        if (p->slot[i].count > (extra==16 ? 255 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && !p->mix_code && i>=2 && p->slot[i].id)) return 0;
+        if (p->slot[i].count > (extra==16 ? 255 : extra==8 ? 192 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && !p->route_mode && !p->mix_code && i>=2 && p->slot[i].id)) return 0;
         if (p->slot[i].id) occupied |= 1u<<i;
     }
     for (unsigned scene=0;scene<LLP_SCENES;++scene)

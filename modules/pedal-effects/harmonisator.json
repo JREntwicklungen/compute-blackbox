@@ -1,10 +1,10 @@
 {
   "id": "0x48393130",
-  "version": 1,
+  "version": 2,
   "name": "H910",
   "category": "Pitch",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "host_controls": true,
   "raw_input": true,
   "audio_headroom": true,

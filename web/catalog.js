@@ -19,6 +19,7 @@ export const defaultVersion = builds[0].version;
 export function installerChoices() {
   return [
     {version:"0.8.6-lib6", label:"Recommended"},
+    {version:"0.8.8", label:"Experimental"},
     {version:"0.8.7-switching", label:"Experimental"},
     {version:defaultVersion, label:"LIB5 Legacy"},
   ];
@@ -56,5 +57,5 @@ export async function loadBuild(version, modern=false) {
     throw Error("Inconsistent firmware profile");
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
   return { ...pkg, label, displayLabel: build.modern || version===archivedModern ? "COMPUTE · Previous experimental build" : build.displayLabel ?? label, sha256: entry.sha256,
-    version, selection:version, file:entry.file, profile:entry.profile, build:meta.build };
+    version, selection:version, file:entry.file, profile:entry.profile, llfxAbi:meta.llfxAbi, build:meta.build };
 }

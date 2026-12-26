@@ -1,9 +1,9 @@
 {
   "id": "0x52455631",
-  "version": 4,
+  "version": 5,
   "name": "REVERB",
   "category": "REV",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "sample_rate": 48000,
   "state_bytes": 39460,
   "latency_frames": 0,

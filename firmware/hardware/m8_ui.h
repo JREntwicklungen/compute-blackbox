@@ -492,11 +492,8 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
         const char *part=parts[slot-CH_INSERT];
         for (unsigned i=0;(desc[7+i]=part[i]);++i) {}
     } else if (slot==CH_MERGE || slot==CH_SPLIT) {
-        unsigned b=route_balance(&fx_live);
-        desc[0]='A'; desc[1]=' ';
-        char *end=number(desc+2,100-b);
-        memcpy(end,"% B ",4);
-        end=number(end+4,b); *end++='%'; *end=0;
+        static const char mode[][8]={"STEREO","SUM","L/R","STEREO"};
+        memcpy(desc,mode[fx_live.mode],8);
     }
     if (slot<FX_SLOTS) {
         char *end=desc;
@@ -524,13 +521,32 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
         line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
         return;
     }
-    if (chain_level==CH_BALANCE) {
-        line(1,"MERGE",MEDIUM,UI_DIM,BLK);
-        line(2,"Balance",MEDIUM,chain_color(),UI_CARD);
+    if (chain_level==CH_GAIN && slot==CH_SPLIT) {
+        line(1,"SPLIT",MEDIUM,UI_DIM,BLK);
+        line(2,"MODE",MEDIUM,chain_color(),UI_CARD);
         line(3,desc,NAME,WHT,UI_CARD);
-        target[3][0].bar=1+228*route_balance(&fx_live)/100;
-        target[3][0].bar_color=chain_color();
-        line(5,"Turn: mix   Push: done",SMALL,UI_DIM,BLK);
+        line(5,"Turn: mode   Push: done",SMALL,UI_DIM,BLK);
+        return;
+    }
+    if (chain_level==CH_MIX || chain_level==CH_GAIN) {
+        static const char *names[]={"VOL A","PAN A","VOL B","PAN B","BACK"};
+        unsigned b=route_balance(&fx_live);
+        const uint8_t *mix=fx_live.mode ? fx_live.mix : (const uint8_t[]){100-b,100,b,100};
+        line(0,"MERGE",NAME,WHT,BLK);
+        for (unsigned j=0;j<5;++j) {
+            char value[8]="";
+            if (j<4) {
+                unsigned v=mix[j];
+                if (!(j&1)) number(value,v);
+                else if (v==100) value[0]='C';
+                else {value[0]=v<100 ? 'L' : 'R'; number(value+1,v<100 ? 100-v : v-100);}
+            }
+            int pick=chain_choice==j;
+            uint16_t color=pick ? chain_color() : WHT;
+            cell(1+j,0,120,names[j],MEDIUM,color,BLK,FLAT);
+            cell(1+j,1,120,value,MEDIUM,pick && chain_level==CH_GAIN ? BLK : color,
+                 pick && chain_level==CH_GAIN ? chain_color() : BLK,FLAT);
+        }
         return;
     }
     signal_path(slot);
@@ -546,8 +562,8 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : slot==CH_TITLE ? "PARA presets   HOME live" :
         chain_level==CH_BOUNDARY ? "Push: apply   2xHOME back" :
-        chain_level==CH_BLOCKS && slot==CH_MERGE ? "Tap: balance  Hold: menu" :
-        chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Hold: menu" : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+        chain_level==CH_BLOCKS && slot==CH_MERGE ? "Tap: mix  Hold: menu" :
+        chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Tap: mode  Hold: menu" : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void direct_view(void)
@@ -581,7 +597,7 @@ static __attribute__((noinline,minsize)) void direct_view(void)
             if ((unsigned)at<micro_count && micro_panel_current() && direct_revision==library.revision) {
                 unsigned id=micro_ids[at];
                 const uint8_t *b=micro_factory(micro_target->image);
-                label=id>=MICRO_USER ? micro_bank.rows[id-MICRO_USER].name : (const char *)b+8+id*(16+b[6]);
+                label=id>=MICRO_USER ? (micro_cached && id-MICRO_USER<micro_bank.count ? micro_bank.rows[id-MICRO_USER].name : "--") : (const char *)b+8+id*(16+b[6]);
             }
             line(3+delta,label,MEDIUM,delta?WHT:BLK,delta?BLK:YEL);
         }
@@ -1173,7 +1189,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
     static const struct { const char *text; uint8_t y,face; uint16_t color; } lines[]={
         {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
         {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
-        {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD 1.4",119,SMALL,YEL},
+        {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD " COMPUTE_LLFX_ABI,119,SMALL,YEL},
         {"Native 48 kHz",134,SMALL,WHT},{"Elements from",150,SMALL,UI_DIM},
         {"Open Black Box / EttoreBox",165,SMALL,WHT},{"GNU GPL V3",186,SMALL,WHT},
         {"2026 Volgastimme",210,SMALL,WHT},{"/ Alex Knip",225,SMALL,WHT}

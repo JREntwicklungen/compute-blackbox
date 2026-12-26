@@ -63,6 +63,8 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
     for (unsigned i=0;i<count;++i,d+=2) {
         if (d[1]>3) return FX_FORMAT;
         unsigned unit=fx_param(p,i)[19];
+        if (unit==LLFX_UNIT_SYNC && p[6]==5 && fx_control(p,count-1).unit==LLFX_UNIT_SYNC_ENABLE) unit=0;
+        if (unit==LLFX_UNIT_SYNC_ENABLE) unit=LLFX_UNIT_SYNC;
         if (tree && d[0]==UI_SETUP) {
             if (unit!=LLFX_UNIT_TAILS && sync++) return FX_FORMAT;
         } else if (tree && d[0]==UI_BEHAVIOR) {
@@ -143,7 +145,11 @@ static __attribute__((noinline,minsize)) const char *fx_label_part(const char *l
 {
     unsigned n=0;
     while (label[n] && label[n]!='|') ++n;
-    if (alternate && label[n]) return label+n+1;
+    if (alternate && label[n]) {
+        label+=n+1;
+        n=0;
+        while (label[n]) ++n;
+    }
     memcpy(out,label,n);
     out[n]=0;
     return out;
