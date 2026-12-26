@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 tc=${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}
 version=1
 flags=
+opt=-Os
 backup=0
 b=build/stock
 if [ "${1:-}" = backup ]; then
@@ -41,6 +42,11 @@ if [ "${3:-}" = lib5 ]; then
     b="$b-lib5-${2:-legacy}"
 fi
 case "${3:-}" in
+    factory6)
+        test "$1:$2" = factory:modern
+        flags="$flags -DCOMPUTE_SERVICE_LIB6=1"
+        opt=-Oz
+        b="$b-factory6-modern" ;;
     up6|down6|stock6)
         case "$1:$3" in unified:up6|unified:down6|rollback:stock6) ;; *) exit 2 ;; esac
         case "$2" in v4|modern) ;; *) exit 2 ;; esac
@@ -51,7 +57,7 @@ esac
 mkdir -p "$b"
 cc="$tc/pi32v2/bin/clang"
 "$cc" -target pi32v2 $flags -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -c firmware/loader/crt0_ldr.S -o "$b/start.o"
-"$cc" -target pi32v2 $flags -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
+"$cc" -target pi32v2 $flags "$opt" -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
     -DCOMPUTE_M6=1 -DCOMPUTE_STOCK="$version" -DCOMPUTE_BACKUP="$backup" -Ifirmware/hardware/bsp -c firmware/loader/loader.c -o "$b/service.o"
 "$tc/pi32v2/bin/ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/start.o" "$b/service.o" -o "$b/service.elf"
 "$tc/common/bin/objcopy" -O binary -j .text "$b/service.elf" "$b/service.bin"

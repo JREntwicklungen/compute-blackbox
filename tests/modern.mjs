@@ -8,7 +8,8 @@ import {guest} from "./ota_guest.mjs";
 import {nativeFactory,modernStock,modernWriter,serviceImage,migrationPlan,officialImage,
   nativeStart,stockPlan,readSnapshot,backupPlan} from "../web/stock-plan.js";
 import {deviceArchive} from "../web/recovery.js";
-import {loadBuild,defaultVersion} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
+const defaultVersion="0.8.3-fix"; // Historical LIB5 fixture.
 import {sha256hex,ufwEntries} from "../web/pxpkg.js";
 import {factoryBank} from "../web/stock-assets.js";
 import {readDirectory} from "../web/unified.js";

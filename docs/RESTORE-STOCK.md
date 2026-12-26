@@ -24,13 +24,9 @@ Install COMPUTE, move between supported firmware versions, return to the origina
 
 ### Install COMPUTE
 
-Click **Install COMPUTE** and follow the prompts. The tool chooses the firmware profile based on the compatible layout. Leave **Install basic modules** checked to install the selected 29-module set, or uncheck it to preserve installed modules when updating compatible storage. Under **Installation options**, use Clean install only if you intend to reset user data.
+Click **Install COMPUTE**. Installing from stock erases factory sounds and settings. Select a private backup folder, confirm once and keep power and USB connected. The installer creates LIB6 with the DEFAULT bank. **Install Basic Pack** adds 48 effects after restart.
 
-Choose a private backup folder if requested. Do not disconnect the pedal while the update is running. After the new firmware answers, open the [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html).
-
-### COMPUTE 0.5.1-memory
-
-Switching to LIB5 requires **Clean install**. It deletes user modules, NAM captures, IRs, LLP presets and Micro Presets. Keep the verified device safety copy for Resume. Returning to 0.5.0-blefix also uses Clean install. Regular OTA within LIB5 preserves the library. Use the native stock target for Restore Stock from LIB5. [LIB5 compatibility and measurements](LIB5.md)
+Leave Basic Pack and Clean install off to keep data during a compatible update. An existing [LIB5 library](PRESET-BANK.md) is backed up and converted separately.
 
 ### Restore Stock (V20 or V23)
 
@@ -98,7 +94,7 @@ The installer checks the AC791N boot layout, application, VM journal, radio reco
 
 The current migration and native recovery services accept 1 MiB NOR IDs `856014`, `EF4014`, `C84014`, `C22014`, `EB6014` and `B36014`. Support for the last two is experimental. COMPUTE has model coverage for these parts. See [evidence and limits](MIGRATION-ENGINEERING.md#nor-and-stock-ota).
 
-For a new installation from stock, keep the backup folder and USB power connected through **both** steps. The installer boots 0.8.5 before installing the selected LIB6 version. Use **Resume** with the same folder and version after an interruption. If an old temporary service refused the operation before writing, use **Return to current firmware** before starting a fresh installation.
+After an interruption, reconnect and choose **Resume update** with the original backup folder. If an old temporary service refused the operation before writing, use **Return to current firmware** first.
 
 | Source | Available route / validation |
 | --- | --- |

@@ -22,22 +22,11 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-The Firmware Installer offers four versions for Legacy and Modern hardware.
+[Install COMPUTE 0.8.8](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
-- **0.8.8 · Recommended** is selected by default. SPLIT and MERGE use the LLFX controls with silver headers. [Install 0.8.8](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.8) over an existing LIB6 build with Clean Install and Basic Pack unchecked. Back up before switching versions. Older firmware cannot use ABI 1.5 effects, new parallel presets or expanded Micro Preset banks. The old MIDIMASCHINE requires earlier firmware.
-- **0.8.6-lib6 · Previous** remains available with PRESET BANK. [Install 0.8.6-lib6](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.6-lib6) · [PRESET BANK and LIB6 transition guide](docs/PRESET-BANK.md)
-- **0.8.7-switching · Experimental** speeds up repeat preset changes. Updating from 0.8.6-lib6 or returning to it uses the standard in-place LIB6 update. [Install 0.8.7-switching](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.7-switching) · [Switching measurements](docs/evidence/087-switching/README.md)
-- **0.8.3-fix · LIB5 Legacy** keeps the LIB5 layout. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw)
+For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
 
-The earlier trial builds are available through direct links. [0.8.4-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.4-dma) · [0.8.5-lib6-proxy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.5-lib6-proxy) · [Changelog](CHANGELOG.md)
-
-Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. The installer selects the Legacy or Modern package automatically. [Archived firmware](web/firmware-archive.js)
-
-0.8.3-fix includes the Adaptive DMA recovery and diagnostics from 0.8.2-dma. If the buffer jumps, keep the pedal powered, connect Sound Editor over USB and choose **Settings → Diagnostics → Copy Diagnostics**. The report keeps the last rise separately from the current graph. [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [Adaptive DMA measurements](docs/evidence/082-dma/README.md)
-
-**Back up before updating.** For an in-place update, **Clean install** and **Install basic modules** start off. Keep them off to retain presets, settings and the installed library. For a LIB5 ↔ LIB6 transition the installer disables both options and verifies a backup before writing. Keep the entire backup folder. [Transition and rollback steps](docs/PRESET-BANK.md)
-
-The installer checks whether the update can keep user data. **Clean Install** erases user data after confirmation. Follow the installer’s backup prompts and keep the tab open to resume an interrupted installation.
+Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. If the buffer jumps, keep the pedal powered and open **Settings → Diagnostics → Copy Diagnostics** in [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) over USB.
 
 Recent LLFX additions include the new [OCTAVER](modules/pedal-effects/OCTAVER.md), [CABINET](modules/pedal-effects/cabinet/README.md), measured [MUFF PRO](modules/pedal-effects/MUFF-PRO.md), [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) and [MISTRESS](modules/pedal-effects/ELADY.md), plus independent dry levels on FET COMP and OPTO COMP. Modules can be updated separately from firmware.
 

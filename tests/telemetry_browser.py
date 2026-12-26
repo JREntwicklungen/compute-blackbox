@@ -32,7 +32,7 @@ def run(browser):
 
     handshake = [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]
     with page.expect_request(lambda request: urlsplit(request.url).path == "/pxota.js") as pxota:
-        # The mocked 974 updater is LIB5 and has no migration or filesystem API.
+        # The mocked 976 updater is LIB6 and has no migration or filesystem API.
         page.goto(ORIGIN + "/index.html?version=0.8.3-fix")
     page.evaluate("""async ([url, handshake, app, loader]) => {
         const {Updater, pack7, unpack7} = await import(url);
@@ -42,9 +42,9 @@ def run(browser):
                 input.onmidimessage({data: window.inLoader ? loader : app});
             } else {
                 const header = unpack7(frame.slice(1, -1)).slice(6, 13);
-                if (header[0] !== 9) throw Error('Unexpected MIDI command');
-                const info = header[5] === 1
-                    ? new TextEncoder().encode('COMPUTE|0.8.1|Legacy|LIB5|1.4|5d80b381524c')
+                if (![9,43].includes(header[0])) throw Error('Unexpected MIDI command');
+                const info = header[0]===43 ? [0,0,0,0,1,0,0,0,144,65,0] : header[5] === 1
+                    ? new TextEncoder().encode('COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
                     : [16, 255, 1, 255, 255, 255, 128];
                 const body = [...header, 0, ...info];
                 input.onmidimessage({data: [
@@ -56,20 +56,30 @@ def run(browser):
         const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
         Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => access});
         Updater.prototype.installOn = async function (device) {
-            if (device.id.text !== 'BlackBox_974') throw Error('Wrong install target');
+            if (device.id.text !== 'BlackBox_976') throw Error('Wrong install target');
             device.link.close();
         };
         Updater.prototype.resume = async function () {
-            const device = await this.find(id => id.text === 'ota-OpenPocket_904');
+            const device = await this.find(id => id.text === 'ota-OpenPocket_906');
             if (!device) return false;
             device.link.close();
             return true;
         };
-    }""", [pxota.value.url, handshake, identity("BlackBox_974"), identity("ota-OpenPocket_904")])
-    version = page.locator("#firmware-version").input_value()
-    page.locator("#basic-modules").uncheck()
+    }""", [pxota.value.url, handshake, identity("BlackBox_976"), identity("ota-OpenPocket_906")])
+    version = page.locator("#pkgver").inner_text().split()[-1]
     page.locator("#connect").click()
     expect(page.locator("#state")).to_have_text("Connected")
+    page.locator("#mode-label summary").click()
+    page.locator("#clean-install").check()
+    page.locator("#install").click()
+    expect(page.locator("#storage-confirm")).to_be_visible()
+    expect(page.locator("#confirm-title")).to_have_text("Clean Install?")
+    expect(page.locator("#save-first")).to_be_hidden()
+    page.locator("#storage-confirm button[value=cancel]").click()
+    expect(page.locator("#msg")).to_contain_text("Clean Install cancelled")
+    expect(page.locator("#state")).to_have_text("Connected")
+    expect(page.locator("#clean-install")).not_to_be_checked()
+    assert not attempts
     with page.expect_console_message(predicate=lambda msg: "[COMPUTE statistics]" in msg.text):
         page.locator("#install").click()
         expect(page.locator("#msg")).to_contain_text("Completed · Package sent")

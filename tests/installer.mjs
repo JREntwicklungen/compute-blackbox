@@ -4,14 +4,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
-import { loadBuild, installerChoices, defaultVersion } from "../web/catalog.js";
+import { loadBuild, defaultVersion } from "../web/catalog.js";
 import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
-import { expandLibrary, readDirectory } from "../web/unified.js?v=lib5-1";
-import { currentService, lib5Writer as lib5Role } from "../web/stock-plan.js?v=lib5-1";
-const lib5Writer=currentService(lib5Role);
+import {readLibrary} from "../web/lib6.js";
+import {lib6Factory} from "../web/stock-plan.js";
 
 const root = new URL("../web/", import.meta.url);
 // A background tab can defer short JavaScript timers while MIDI still arrives.
@@ -56,17 +55,15 @@ const archivedTrials=["0.7.15-ble","0.7.14-ble","0.7.13-ble","0.7.12-ble","0.7.1
 const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
-assert.equal(defaultBuild,"0.8.3-fix");
+const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
+assert.equal(defaultBuild,header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1]);
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-const recommended="0.8.8", previous="0.8.6-lib6";
+const recommended=defaultBuild, previous="0.8.6-lib6";
 const experimental="0.8.7-switching";
-const publicVersions=[recommended,previous,experimental,defaultBuild];
-const publicLabels=["0.8.8 · Recommended","0.8.6-lib6 · Previous","0.8.7-switching · Experimental","0.8.3-fix · LIB5 Legacy"];
-assert.deepEqual(installerChoices().map(build=>build.version),publicVersions);
 for (const version of [recommended,previous,experimental]) for (const modern of [false,true]) {
   const lib6=await loadBuild(version,modern);
   assert.equal(lib6.layout,"LIB6");
@@ -79,15 +76,15 @@ assert.deepEqual(memoryPair.map(build=>build.profile),["Legacy","Modern"]);
 assert.equal(memoryPair[0].build,memoryPair[1].build);
 assert.equal((await loadBuild("m12-dma-live-04")).product, "BlackBox_972");
 const current = await loadBuild(defaultBuild);
-assert.equal(current.product,"BlackBox_974");
-assert.equal(current.layout,"LIB5");
+assert.equal(current.product,"BlackBox_976");
+assert.equal(current.layout,"LIB6");
 assert.equal((await loadBuild(rollbackVersion)).layout,"LIB4");
 assert.equal((await loadBuild(rollbackVersion,true)).product,"BlackBox_975");
 assert.equal(current.firmware,"COMPUTE");
 assert.equal(current.label,"COMPUTE "+defaultBuild);
 const modern=await loadBuild(defaultBuild,true);
 assert.equal(modern.label,current.label);
-assert.equal(modern.product,"BlackBox_975");
+assert.equal(modern.product,"BlackBox_977");
 assert.equal(modern.profile,"Modern");
 assert.equal(current.profile,"Legacy");
 assert.equal(current.build,modern.build);
@@ -118,7 +115,11 @@ for (const ext of ["json", "fwsc"]) {
   };
   await assert.rejects(loadBuild("m5-kentaur-01"), /SHA-256/);
 }
-globalThis.fetch = original;
+const packages=[];
+globalThis.fetch = async path=>{
+  if (String(path).endsWith(".fwsc")) packages.push(path);
+  return original(path);
+};
 
 const html = await readFile(new URL("index.html", root), "utf8");
 const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {
@@ -129,8 +130,8 @@ const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([
 let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el, addEventListener() {} };
-// Keep the existing LIB5 installation fixtures pinned to their original package.
-globalThis.window = { location: { search: "?version="+defaultBuild }, addEventListener() {}, setInterval() {} };
+// An old public link opens the current installer.
+globalThis.window = { location: { search: "?version=0.8.3-fix" }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
 el("basic-modules").checked = /\bchecked\b/.test(html.match(/<input[^>]+id="basic-modules"[^>]*>/)[0]);
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
@@ -159,6 +160,7 @@ output.send = frame => {
       else if (identity) body.push(16,255,0,255,255,255,255);
       else body.push(16,capabilities,0,capabilities===143 ? 1 : 0);
     }
+    if (d[6] === 43) body.push(0,0,0,0,1,0,0,0,144,...new TextEncoder().encode(current.version+" "+current.build),0);
     if (d[6] === 4) installed = true;
     if (d[6] === 6) installed = false;
     if (d[6] === 5 && installed) body.push(...recorded);
@@ -175,34 +177,18 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
   ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"]);
 assert.equal(elements.has("select-latest"), false);
 assert(!elements.has("version-options"));
-assert.deepEqual(el("firmware-version").options.map(option=>option.text),
-  publicLabels);
-assert.equal(el("version-control").hidden,false);
-assert.equal(el("firmware-version").value,defaultBuild);
+assert(!elements.has("firmware-version") && !elements.has("version-control"));
+assert.deepEqual(packages,[]);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
-assert.equal(el("basic-modules").disabled,false);
+assert.equal(el("basic-modules").disabled,true);
 assert.equal(el("basic-modules").checked,false);
 assert.match(html, /id="install-progress" hidden/);
 assert.equal(el("action-full").disabled,true);
 assert.equal(el("action-backup").disabled,true);
 assert.equal(el("action-stock").disabled,true);
 assert.equal(el("stock-go").hidden,true);
-el("clean-install").checked=true;
-el("basic-modules").checked=true;
-el("clean-install").onchange();
-assert.equal(el("install").textContent,"Clean Install");
-assert.equal(el("basic-modules").checked,true);
-el("clean-install").checked=false;
-el("clean-install").onchange();
-assert.equal(el("install").textContent,"Install COMPUTE");
-
-el("basic-modules").checked=true;
-assert.equal(el("basic-modules").checked,true);
-el("basic-modules").checked=false;
-assert.equal(el("basic-modules").checked,false);
-assert.equal(el("pkgver").textContent, (await loadBuild(defaultBuild)).displayLabel);
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [8, 9, 16, 17, 19, 20, 21, 22, 23, 970]) {
@@ -210,7 +196,8 @@ for (const version of [8, 9, 16, 17, 19, 20, 21, 22, 23, 970]) {
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent,version===970 ? "COMPUTE · Version unknown" : "Stock V"+version);
-  assert.equal(el("install").disabled, false);
+  assert.equal(el("install").disabled, version===970);
+  assert.equal(el("install").textContent,"Install COMPUTE");
   assert.equal(frames.length,0);
 }
 assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
@@ -223,21 +210,21 @@ await el("connect").onclick();
 assert.equal(el("d-fw").textContent,"COMPUTE 0.4.0-rc.1");
 assert(!elements.has("firmware-details") && !elements.has("rollback-link"));
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
-assert.equal(el("clean-install").checked,true);
 assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
-// Clean LIB4 → LIB5 with a USB loss after the transaction is bound.
+// Direct stock install with USB loss after the transaction is bound.
 {
-  const lib4=await loadBuild(rollbackVersion);
-  const app=ufwEntries(lib4.image).find(entry=>entry.type===0);
+  identified.id={text:"BlackBox_020",model:"BlackBox",version:20};
+  identity=null;
+  packages.length=0;
+  await el("connect").onclick();
+  assert.deepEqual(packages,[]);
   const fixture=spawn("python3",["-c", "import sys; sys.path.insert(0,'tests'); from rom_recovery import fixture; sys.stdout.buffer.write(fixture())"]);
   const exited=once(fixture,"exit");
   const chunks=[];
   for await (const chunk of fixture.stdout) chunks.push(chunk);
   assert.equal((await exited)[0],0);
   const raw=Buffer.concat(chunks);
-  raw.set(lib4.image.subarray(app.off+0x4000,app.off+app.len),0x4000);
-  raw.set(expandLibrary(raw,false,true));
   const bytes=new DataView(raw.buffer);
   const put16=(offset,value)=>bytes.setUint16(offset,value,true);
   const put32=(offset,value)=>bytes.setUint32(offset,value,true);
@@ -248,7 +235,22 @@ assert.equal(el("mode-label").hidden,true);
   const send=output.send, serve=Updater.prototype.serve, write=Updater.prototype.write;
   const timing={...TIMING};
   TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
-  window.showDirectoryPicker=()=>{ throw Error("Unexpected folder request"); };
+  const entries=new Map();
+  window.showDirectoryPicker=async({mode})=>{
+    assert.equal(mode,"readwrite");
+    return folder;
+  };
+  const folder={
+    entries:()=>entries.entries(),
+    getFileHandle:async name=>{
+      let saved;
+      const handle={kind:"file",getFile:async()=>saved,createWritable:async()=>({
+        async write(data) {saved=new Blob([data]); saved.lastModified=0;},async close() {}
+      })};
+      entries.set(name,handle);
+      return handle;
+    }
+  };
   globalThis.requestAnimationFrame=()=>{ throw Error("Firmware installation waited for a frame"); };
   const addEventListener=document.addEventListener;
   document.hidden=true;
@@ -264,7 +266,9 @@ assert.equal(el("mode-label").hidden,true);
   const expectedModules=kit.length;
   globalThis.confirm=message=>{
     assert.equal(document.hidden,false);
-    assert.match(message,/^Clean Install deletes/);
+    assert.match(message,/erase factory sounds and settings/);
+    assert.equal(entries.size,1);
+    assert.deepEqual(packages,["./firmware/"+current.version+"/"+current.file]);
     confirms++;
     return true;
   };
@@ -273,19 +277,20 @@ assert.equal(el("mode-label").hidden,true);
     if (frame.length===10 && frame[7]===0x40) return send(frame);
     const data=unpack7(frame.slice(1,-1)), h=data.slice(6,13), page=h[5]+256*h[6];
     let payload;
-    if (h[0]===9 && h[5]===0) payload=identified.id.text===lib5Writer ? [16,0,0,0,0,0,64] : [16,255,1,255,255,255,255];
+    if (h[0]===9 && h[5]===0) payload=identified.id.text===lib6Factory ? [16,0,0,0,0,0,64] : restarted ? [16,255,1,255,255,255,255] : [0];
     else if (restarted && h[0]===9 && h[5]===2) payload=[1,255];
     // QUADRAMASCHINE in the Basic Pack checks the LLFX UI 3 capability page.
     else if (restarted && h[0]===9 && page===3) payload=[1,1];
     else if (restarted && h[0]===43) payload=[0,0,0,0,1,0,0,0,144,...ascii.encode(current.version+" "+current.build),0];
-    else if (restarted && h[0]===5) payload=data[13]===2 ? [1,0,0,0,144,144,0] : [];
+    else if (restarted && h[0]===5) payload=data[13]===2 ? [1,0,0,0,148,147,0] : [];
     else if (restarted && h[0]===12) payload=[];
     else if (restarted && h[0]===32) payload=[1,0,0,0,40,0,0,0,0,0,255,0];
     else if (restarted && [1,2,4,48].includes(h[0])) {
       if (h[0]===4) {
         assert.match(el("steps").innerHTML,/class="on">Installing Basic Pack…/);
         assert.doesNotMatch(el("steps").innerHTML,/Completed/);
-        assert.equal(el("msg").textContent,"Please wait. Do not disconnect USB. · "+(moduleWrites+1)+"/"+expectedModules+" · "+kit[moduleWrites].name);
+        assert.ok(el("msg").textContent.startsWith("Please wait. Do not disconnect USB. · "+(moduleWrites+1)+"/"+expectedModules+" · "));
+        assert.ok(parseFloat(el("bar").style.width)>=75);
         assert.ok(parseFloat(el("bar").style.width)<100);
         moduleWrites++;
       }
@@ -304,7 +309,7 @@ assert.equal(el("mode-label").hidden,true);
       ~body.reduce((sum,value)=>sum+value,0)&255]),247]});
   };
   Updater.prototype.serve=async (_,ufw)=>{
-    const stage=0xe0000, request=0xe4f00;
+    const stage=0xba000, request=0xbcf00;
     raw.set(ufw.subarray(1024),stage);
     raw.fill(0,stage,stage+32);
     put16(stage+2,65535);
@@ -317,38 +322,54 @@ assert.equal(el("mode-label").hidden,true);
     put16(request+2,0x5a0d);
     put16(request+4,0x5a01);
     put16(request+6,0x5441);
-    raw.set(ascii.encode("ota-FM-1_015"),request+8);
+    raw.set(ascii.encode("ota-BlackBox_020"),request+8);
+    put32(request+40,0xbd000);
+    put32(request+44,117);
+    raw.set(ascii.encode("ota.bin"),request+88);
     put32(request+72,stage);
     put16(request,crc16(raw.subarray(request+2,request+80)));
-    identified.id={text:lib5Writer,model:"ota-COMPUTE-Backup"};
+    identified.id={text:lib6Factory,model:"ota-COMPUTE-Factory"};
     return {finished:true};
   };
   Updater.prototype.write=async (_,transfer)=>{
-    assert.equal(readDirectory(transfer,true,true,true).files.size,0);
+    const lib=readLibrary(transfer.subarray(0,0x100000),"LIB6");
+    assert.equal(lib.files.size,0);
+    assert.deepEqual(lib.banks.map(b=>b.name),["DEFAULT"]);
     if (!attempt) {
       attempt=transfer;
       const pin=transfer.subarray(0x100420,0x100440);
-      raw.set(pin,0xe3d00);
-      raw.set(pin.map(value=>255-value),0xe3d20);
+      raw.set(pin,0xbcd00);
+      raw.set(pin.map(value=>255-value),0xbcd20);
+      // A newer unrelated copy must not determine Resume's NOR geometry.
+      const saved=await entries.values().next().value.getFile();
+      const foreign=new Uint8Array(await saved.arrayBuffer());
+      foreign.set([20,96,235,0],8);
+      foreign.set(new Uint8Array(await crypto.subtle.digest("SHA-256",foreign.subarray(0,-32))),foreign.length-32);
+      const file=new Blob([foreign]);
+      file.lastModified=Date.now();
+      entries.set("other.compute-device",{kind:"file",getFile:async()=>file});
       return {finished:false};
     }
     assert.deepEqual(transfer,attempt);
+    for (const [a,b] of [[0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
+      raw.set(transfer.subarray(a,b),a);
+    raw.fill(255,0xba000,0xbd000);
     restarted=true;
-    identified.id={text:current.product,model:"BlackBox",version:974};
-    identity=`COMPUTE|${current.version}|Legacy|LIB5|1.4|${current.build}`;
+    identified.id={text:current.product,model:"BlackBox",version:976};
+    identity=`COMPUTE|${current.version}|Legacy|LIB6|1.5|${current.build}`;
     return {finished:true};
   };
   try {
     el("basic-modules").checked=true;
     const installing=el("install").onclick();
     const showTab=await Promise.race([hiddenApproval,installing]);
-    assert.equal(typeof showTab,"function","Clean Install must wait for confirmation when hidden");
+    assert.equal(typeof showTab,"function",el("msg").textContent);
     assert.equal(confirms,0);
     assert.equal(attempt,undefined);
     document.hidden=false;
     showTab();
     await installing;
-    assert.match(el("msg").textContent,/Keep this tab open, reconnect and use Resume/);
+    assert.match(el("msg").textContent,/resume with the same folder/);
     assert.ok(attempt);
     assert.equal(el("resume").disabled,false);
     assert.equal(el("basic-modules").checked,true);
@@ -370,7 +391,7 @@ assert.equal(el("mode-label").hidden,true);
     delete globalThis.confirm;
   }
 }
-identity="COMPUTE|0.5.1-sram|Legacy|LIB5|1.4|feed1234beef";
+identity="COMPUTE|0.5.1-sram|Legacy|LIB6|1.5|feed1234beef";
 el("basic-modules").checked=true;
 await el("connect").onclick();
 assert.equal(el("clean-install").checked,false);
@@ -475,7 +496,7 @@ assert.match(el("msg").textContent,/Firmware installed. Basic module replacement
 assert.equal(telemetry.length,1);
 assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:defaultBuild,module:null});
 el("basic-modules").checked=false;
-identified={...rebooted,id:{text:"ota-OpenPocket_904",model:"ota-OpenPocket"}};
+identified={...rebooted,id:{text:"ota-OpenPocket_906",model:"ota-OpenPocket"}};
 await el("connect").onclick();
 Updater.prototype.resume=async()=>true;
 await el("resume").onclick();
@@ -486,24 +507,24 @@ assert.equal(telemetry[1].version,defaultBuild);
 Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
-for (const version of [20,21,22,23,555,972,973,974,975]) {
+for (const version of [20,21,22,23,555,972,973,974,975,976,977]) {
   identified={...rebooted,id:{text:"BlackBox_"+String(version).padStart(3,"0"),model:"BlackBox",version}};
   await el("connect").onclick();
-  assert.equal(el("install").disabled,false);
+  assert.equal(el("install").disabled,[555,972,973].includes(version));
   assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
-  assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([22,23,975].includes(version)?modern:current).sha256));
+  if (version>=974) assert(el("log").textContent.split("SHA-256 ").at(-1).startsWith(([975,977].includes(version)?modern:current).sha256));
   assert(!elements.has("m6-bridge"));
 }
 for (const previous of [previousRelease,previousPublic,"0.8.1","0.8.2-dma","0.8.3","0.8.4-dma","0.8.5-lib6-proxy"]) for (const isModern of [true,false]) {
   const pkg=await loadBuild(previous,isModern);
   assert.equal(pkg.layout,"LIB5");
-  assert.equal(pkg.product,isModern ? modern.product : current.product);
+  assert.equal(pkg.product,isModern ? "BlackBox_975" : "BlackBox_974");
   assert.notEqual(pkg.sha256,(isModern ? modern : current).sha256);
 }
-for (const name of ["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
+for (const name of [lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907","ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904","ota-OpenPocket_902","ota-OpenPocket_901","ota-OpenPocket_900","ota-foreign_999"]) {
   identified={...rebooted,id:{text:name,model:name.split("_")[0]}};
   await el("connect").onclick();
-  assert.equal(el("resume").disabled,!["ota-OpenPocket_905","ota-COMPUTE-Factory_005","ota-COMPUTE-Backup_005","ota-COMPUTE-Factory_004","ota-COMPUTE-Backup_004","ota-COMPUTE-From20_003","ota-COMPUTE-Backup_003","ota-OpenPocket_904"].includes(name));
+  assert.equal(el("resume").disabled,![lib6Factory,"ota-OpenPocket_906","ota-OpenPocket_907"].includes(name));
 }
 const fallbackLinks=[
   "0.6.0-parallel","0.6.1-parallel","0.6.2-ui","0.5.2-dma2","0.5.2-dma",previousPublic,
@@ -512,34 +533,16 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const [query, expected] of [
-  ["",recommended],
-  ...fallbackLinks.map(version=>["?version="+version,recommended]),
-  ["?version="+defaultBuild,defaultBuild],
-  ["?version="+recommended,recommended],
-  ["?version="+previous,previous],
-  ["?version="+experimental,experimental],
-  ["?version=0.8.5-lib6-proxy","0.8.5-lib6-proxy"],
-  ["?version=0.8.4-dma","0.8.4-dma"],
-]) {
-  window.location.search = query;
+for (const version of ["",...fallbackLinks,defaultBuild,previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+  window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
-  url.searchParams.set("scenario", expected + query);
+  url.searchParams.set("scenario",version);
+  packages.length=0;
   await (await import(url)).ready;
-  assert.equal(el("pkgver").textContent, (await loadBuild(expected)).displayLabel);
-  assert.equal(el("firmware-version").value,expected);
-  const options=el("firmware-version").options;
-  assert.deepEqual(options.filter(option=>!option.hidden).map(option=>option.text),publicLabels);
-  if (publicVersions.includes(expected)) {
-    assert.equal(options.length,publicVersions.length);
-  } else {
-    assert.equal(options.length,publicVersions.length+1);
-    assert.equal(options.at(-1).value,expected);
-    assert.equal(options.at(-1).disabled,true);
-  }
+  assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+  assert.deepEqual(packages,[]);
   assert.equal(el("basic-modules").checked,false);
   assert.equal(el("clean-install").checked,false);
-  assert.equal(el("version-control").hidden,false);
 }
 for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
   window.location.search=query;
@@ -577,4 +580,4 @@ await el("connect").onclick();
 assert.match(el("state").textContent,/0\.8\.0-alpha/);
 assert.equal(el("connect").textContent,"Connect");
 assert.equal(el("pedal-version").textContent,"");
-console.log("PASS public firmware choices, direct links, archive integrity, protected updates and editor version floor");
+console.log("PASS current firmware, direct factory install, Resume, Basic Pack, old links, archive integrity, protected updates and editor version floor");

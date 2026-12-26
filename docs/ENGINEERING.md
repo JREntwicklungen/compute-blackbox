@@ -1,8 +1,6 @@
 # COMPUTE engineering index
 
-Read this file on the branch under review. The first entry in `installerChoices()` is the public installer default. The catalog's `defaultVersion` is the existing LIB5 default for tools. [Firmware catalog](../web/catalog.js) · [Module catalog](../web/modules/catalog.json)
-
-Build IDs in the roadmap and investigation logs identify particular experiments. The build script resolves the profile, slot and output directory. The current diagnostic and regular development profiles can differ. [Build script](../tools/build.sh)
+Read the [firmware catalog](../web/catalog.js) for the single published `defaultVersion`. The [build script](../tools/build.sh) resolves profiles, slots and output paths.
 
 | Working on | Read first | Evidence / next lookup |
 | --- | --- | --- |
@@ -17,21 +15,9 @@ Build IDs in the roadmap and investigation logs identify particular experiments.
 
 ## Firmware identity and publication
 
-Firmware development continues on `main` from 0.8.7-switching. The 0.8.7 release packages come from the verified switching revision [5cc4488a5f25](https://github.com/alexknip-volgastimme/compute-blackbox/commit/5cc4488a5f25ba450cf71e792f48313a4689b9ab). They retain the Build ID of the last firmware input commit. The installer updates between both LIB6 versions in place with Clean Install and Basic Pack off by default.
+[COMPUTE 0.8.8](../web/firmware/0.8.8/manifest.json) retains application Build ID `b1816411fa4a` and ABI 1.5. Run `sh tools/build.sh m12-pair` for one COMPUTE_DUAL application and two native packages. Individual `m12-unified` and `m12-modern` commands remain available. Build ID follows application source inputs independently of packaging and RAM services.
 
-| Public version | Installer status | Build ID and input commit | Package manifest |
-| --- | --- | --- | --- |
-| 0.8.6-lib6 | Recommended | [`007054af9318`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/007054af9318b3395eb25aab955cd880bf11a205) | [Legacy and Modern](../web/firmware/0.8.6-lib6/manifest.json) |
-| 0.8.7-switching | Experimental | [`d3ae06b6b235`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/d3ae06b6b23553914801acc627f8dc58b6aab139) | [Legacy and Modern](../web/firmware/0.8.7-switching/manifest.json) |
-| 0.8.3-fix | LIB5 Legacy | [`a8054e876676`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/a8054e876676b72b2601bd51b08c688dcb60886e) | [Legacy and Modern](../web/firmware/0.8.3-fix/manifest.json) |
-| 0.8.4-dma | Direct link | [`4c836b18712d`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/4c836b18712da54a27060bf7eef8e84746c69bd5) | [Legacy and Modern](../web/firmware/0.8.4-dma/manifest.json) |
-| 0.8.5-lib6-proxy | Direct link | [`fb1bfdb8cd6c`](https://github.com/alexknip-volgastimme/compute-blackbox/commit/fb1bfdb8cd6c1dd416119beec2439eb527b4e875) | [Legacy and Modern](../web/firmware/0.8.5-lib6-proxy/manifest.json) |
-
-The consolidation includes [Adaptive DMA #31](https://github.com/alexknip-volgastimme/compute-blackbox/pull/31), [LIB6 research #32](https://github.com/alexknip-volgastimme/compute-blackbox/pull/32), [LIB6 #33](https://github.com/alexknip-volgastimme/compute-blackbox/pull/33) and [switching #34](https://github.com/alexknip-volgastimme/compute-blackbox/pull/34) through their common branch history. The 0.8.7 packages were copied from the tested pair. See the [CI comparison against 0.8.6](evidence/087-switching/ci.csv) and [experimental results](evidence/087-switching/README.md).
-
-Set [COMPUTE_VERSION](../firmware/core/version.h) once. Use SemVer patch releases for fixes, minor releases for features, and a suffix such as `-rc.1` for prereleases. The first stable release is `1.0.0`. The two hardware profiles share the release version. For an opt-in trial, stage the pair with `--experimental` on its branch. Expose a public direct link through `installerLinkChoice()` and use `installerChoices()` for entries in the main picker. Keep the recommended pair and its digest intact. Recovery and diagnostic builds stay out of the picker. Staging a successor moves the previous version's digest to `web/firmware-archive.js`. Emergency recovery can resume a named older package. LLFX ABI, preset format, Flash layout and M-UPGRADE identifiers evolve independently.
-
-Commit the firmware inputs first. From a checkout with Git history, run `python3 tools/stage_firmware.py`. It builds and checks both profiles, stages their packages and publishes their digest in the catalog. For an explicitly requested rebuild of the same version use `--refresh-build`. Include `--experimental` when refreshing an existing experimental entry while preserving the recommended release. It gives the new packages build-specific filenames, archives the previous manifest and advances the current manifest. Build is the abbreviated Git commit of the latest firmware or build input change. Run `python3 tools/stage_firmware.py --check` to compare local builds with the staged files, `node tests/installer.mjs`, `node tests/firmware_update.mjs` and `python3 tests/firmware_identity.py`. Follow the [publication workflow](../.agents/skills/compute-release/SKILL.md) for deployment.
+Set [COMPUTE_VERSION](../firmware/core/version.h) once and commit the inputs. Run `python3 tools/stage_firmware.py` to replace the current pair and archive its predecessor for recovery. Use `--refresh-build` only for an explicitly requested rebuild. Run `python3 tools/agent_checks.py installer` for targeted offline installer verification with the current published application. See [release workflow](../.agents/skills/compute-release/SKILL.md) and [factory tests](MIGRATION-ENGINEERING.md#nor-and-stock-ota).
 
 USB and Bluetooth use the existing capabilities command (op 9). Bit 7 of payload byte 6 at index 0 advertises index 1. Its reply is ASCII `COMPUTE|version|profile|layout|ABI|build` without a terminator. Read the protocol ID separately from the M-UPGRADE or GATT handshake. A missing or malformed page leaves the installed version unknown. This query requires no Flash access. Package selection uses OTA compatibility and the physical JLFS check during migration. MIDI port labels only affect probe order.
 
@@ -60,7 +46,7 @@ Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang 
 | Extended catalog level and route measurements | `make gain-staging-test` |
 | Infrastructure drift and review candidates | `python3 tools/agent_audit.py --report` |
 
-System CI builds both LIB5 profiles on each side, compares performance by profile, and exercises NOR dump, cold NAM admission and cold USB negotiation. Legacy is the default profile for the longer topology and recovery scenarios. The old diagnostic `m12-nor-dump` targets a smaller, pre-LIB5 slot. When the layout or build scheme changes, check the workflow defaults, profile list in the runner, package staging, linker map and `tests/agent_checks.py` together.
+System CI builds both native profiles on each side, compares performance by profile, and exercises NOR dump, cold NAM admission and cold USB negotiation. Legacy is the default profile for the longer topology and recovery scenarios. The old diagnostic `m12-nor-dump` targets a smaller, pre-LIB5 slot. When the layout or build scheme changes, check the workflow defaults, profile list in the runner, package staging, linker map and `tests/agent_checks.py` together.
 
 The [module catalog](../web/modules/catalog.json) defines the active library. Test its module IDs against Make's source and target paths, including Legacy entries. The broad Make build goals also expose experimental and archived sources for explicit work. Use `make ettorebox-archive-test` for archived amp DSP or build a named package for older LLFX investigations. Historical binaries can remain inputs to compatibility tests.
 

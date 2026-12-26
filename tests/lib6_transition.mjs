@@ -74,6 +74,12 @@ for(const modern of [0,1]) {
     run(path+name+suffix,files,{stdio:"inherit",env:{...process.env,UNIFIED_CUT:cut}});
     const interrupted=await archive(load(cut));
     const retry=await recoverTransition(folder,interrupted,service,pkg);
+    const recovered=await recoverTransition(folder,interrupted,service,{version:"new"},async version=>{
+      assert.equal(version,pkg.version);
+      return pkg;
+    });
+    assert.equal(recovered.build,pkg);
+    assert.deepEqual(recovered.plan.transfer,plan.transfer);
     assert(retry.resume);assert.deepEqual(retry.transfer,plan.transfer);
     await assert.rejects(recoverTransition(folder,interrupted,service,{...pkg,sha256:"wrong"}));
     entries.delete("original.compute-device");

@@ -665,9 +665,8 @@ build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_S
 .PHONY: unified-test
 unified-test:
 	@test -f "$(FW)" && test -f "$(ZIP)" || { echo "Set FW to BlackBox V20 FWSC and ZIP to M-EFCS"; exit 1; }
-	sh tools/build.sh m12-unified
+	sh tools/build.sh m12-pair
 	python3 tests/package.py build/m12-unified
-	sh tools/build.sh m12-modern
 	python3 tests/package.py build/m12-modern
 	python3 tools/stage_firmware.py --check
 	python3 tests/nor_services.py

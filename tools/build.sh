@@ -29,6 +29,11 @@ if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m9-editor-events-dir ]; then echo "build/$events_id"; exit 0; fi
 if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
+pair=0
+case "${1:-}" in
+    m12-pair) pair=1; set -- m12-unified ;;
+    m12-hwdsp-pair) pair=1; set -- m12-hwdsp-legacy ;;
+esac
 expanded=0
 modern=0
 hardware_dsp=0
@@ -121,11 +126,14 @@ esac
 if [ "$expanded" = 1 ]; then
     id=Legacy; b=build/m12-unified; version=76; slot=0x4F740
 fi
+modern_profile() {
+    modern=1; id=Modern; b=build/m12-modern; version=77; slot=0x4D740
+    if [ "$hardware_dsp" = 1 ]; then b=build/m12-hwdsp-modern; fi
+}
 if [ "$modern" = 1 ]; then
-    id=Modern; b=build/m12-modern; version=77; slot=0x4D740
-fi
-if [ "$hardware_dsp" = 1 ]; then
-    if [ "$modern" = 1 ]; then b=build/m12-hwdsp-modern; else b=build/m12-hwdsp-legacy; fi
+    modern_profile
+elif [ "$hardware_dsp" = 1 ]; then
+    b=build/m12-hwdsp-legacy
 fi
 if [ "$debug_diag" = 1 ]; then
     if [ "$modern" = 1 ]; then b=build/m12-debug-modern; else b=build/m12-debug-legacy; fi
@@ -137,7 +145,9 @@ sdk=firmware/hardware/sdk
 mkdir -p "$b"
 build_id=$id
 if [ "$expanded" = 1 ]; then
-    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/build.sh tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py tools/pxpkg.py 2>/dev/null || echo unknown)
+    # The embedded identity follows application inputs. Repackaging or
+    # changing a standalone RAM service does not create a new application.
+    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py ":(exclude)firmware/loader" 2>/dev/null || echo unknown)
 fi
 cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$build_id"
@@ -214,14 +224,28 @@ for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done
 cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
-# Match the reference loader compilation independently of the app's CPU/FPU flags.
-"$cc" -target pi32v2 -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
-"$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
-    -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
-"$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
-"$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
-"$od" -h "$b/compute.elf" > "$b/app-sections.txt"
-"$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
-python3 tools/check_layout.py "$b" "$slot" "$release"
-python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
-python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --app-slot "$slot" --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"
+# Keep the loader, SPL, physical slot and FWSC specific to each board.
+package_profile() {
+    "$cc" -target pi32v2 -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
+    "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
+        -DCOMPUTE_MODERN=$modern -DCOMPUTE_LIB6=$expanded -DCOMPUTE_UNIFIED=$expanded -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
+    "$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
+    "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
+    "$od" -h "$b/compute.elf" > "$b/app-sections.txt"
+    "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
+    python3 tools/check_layout.py "$b" "$slot" "$release"
+    python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
+    python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --app-slot "$slot" --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"
+}
+package_profile
+if [ "$pair" = 1 ]; then
+    # Both use COMPUTE_DUAL and the smaller link limit. Keep the matching
+    # ELF and map beside each package for historical tooling and diagnostics.
+    shared=$b
+    modern_profile
+    mkdir -p "$b"
+    for file in compute.elf compute.map build_id.h text.bin ram_text.bin data.bin "COMPUTE-$release.bin"; do
+        cp "$shared/$file" "$b/$file"
+    done
+    package_profile
+fi

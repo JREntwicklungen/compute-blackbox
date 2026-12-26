@@ -16,8 +16,8 @@ semver = rf"{number}\.{number}\.{number}(?:-{identifier}(?:\.{identifier})*)?(?:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare fresh builds to the staged release")
-    parser.add_argument("--hardware-dsp", action="store_true", help="stage the link-only Hardware DSP pair")
-    parser.add_argument("--experimental", "--experiment", action="store_true", help="stage a link-only pair")
+    parser.add_argument("--hardware-dsp", action="store_true", help="archive a Hardware DSP pair")
+    parser.add_argument("--experimental", "--experiment", action="store_true", help="archive a diagnostic pair")
     parser.add_argument("--refresh-build", action="store_true", help="publish a new build of the current version with new package filenames")
     args = parser.parse_args()
     experimental = args.experimental or args.hardware_dsp
@@ -41,10 +41,11 @@ def main():
     files = {}
     packages = []
     targets = ("m12-hwdsp-legacy", "m12-hwdsp-modern") if args.hardware_dsp else ("m12-unified", "m12-modern")
+    if not check:
+        subprocess.run(["sh", "tools/build.sh", "m12-hwdsp-pair" if args.hardware_dsp else "m12-pair"], check=True)
     for target, profile in zip(targets, ("Legacy", "Modern")):
         folder = Path("build") / target
         if not check:
-            subprocess.run(["sh", "tools/build.sh", target], check=True)
             subprocess.run(["python3", "tests/package.py", folder], check=True)
         meta = json.loads((folder / "manifest.json").read_bytes())
         entry, = meta.pop("packages")
@@ -66,17 +67,19 @@ def main():
     source = catalog.read_text()
     row = f'  release("{version}", "{digest}"),'
     marker = "const builds = [\n"
-    if experimental:
-        marker = "const experiments = [\n"
     if args.hardware_dsp:
         row = (f'  {{...release("{version}", "{digest}"), '
                'displayLabel:"COMPUTE · Hardware DSP diagnostic"},')
     archive = Path("web/firmware-archive.js")
     history = archive.read_text()
+    # Historical diagnostic commands stage an offline archive entry only.
+    if experimental:
+        marker = "=> [\n"
+        source, catalog = history, archive
     start = source.index(marker) + len(marker)
     end = source.index("];", start)
     if check:
-        # Both the regular release and link-only builds are installable.
+        # Check the active entry, or the requested archived diagnostic.
         selected = row in source.splitlines()
         if not selected or any((dest / name).read_bytes() != data for name, data in files.items()):
             raise SystemExit("Staged release differs from fresh builds")

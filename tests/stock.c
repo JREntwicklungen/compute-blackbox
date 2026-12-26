@@ -83,12 +83,13 @@ static void ldr_progress(uint32_t a,uint32_t n) { (void)a; (void)n; }
 static int ldr_fread(uint32_t a,void *p,uint32_t n) {
     assert(a+n<=sizeof nor); memcpy(p,nor+a,n); return 0;
 }
-#if COMPUTE_LAYOUT
+#if COMPUTE_LAYOUT || (FROM_V20 && COMPUTE_BACKUP)
 static unsigned first_erase[256];
 #endif
 static int ldr_erase(uint32_t a) {
 #if FROM_V20 && COMPUTE_BACKUP
     assert(!(a%4096) && (backup_range(a) || (a>=0xba000 && a<0xbd000)));
+    if (!cut) first_erase[a/4096]=calls+1;
 #elif COMPUTE_SERVICE_LIB6 && !COMPUTE_BACKUP
     assert(!(a%4096) && (writable(a) || a==ST_VM ||
        (a>=(COMPUTE_MODERN ? 0xa0000 : 0xa6000) && a<0xba000 && a!=0xa3000 && a!=0xa5000)));

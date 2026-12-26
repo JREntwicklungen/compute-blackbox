@@ -5,7 +5,8 @@ import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {guest} from "./ota_guest.mjs";
-import {loadBuild,defaultVersion} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
+const defaultVersion="0.8.3-fix"; // Historical LIB5 fixture.
 import {deviceArchive,inspectDevice} from "../web/recovery.js";
 import {sha256hex,ufwEntries} from "../web/pxpkg.js";
 import {backupPlan,lib5Factory,lib5ModernStock,lib5ModernWriter,lib5Stock,lib5Writer,

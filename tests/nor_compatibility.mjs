@@ -7,20 +7,20 @@ import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {crc16,sha256hex,logicalImage,ufwEntries} from "../web/pxpkg.js";
-import {currentService,revisionPaths,serviceRole,serviceImage,lib5Factory,nativeFactory,
+import {currentService,revisionPaths,serviceRole,serviceImage,lib6Factory,lib5Factory,nativeFactory,
   layoutFactory,factoryStage,restartArea,migrationSource,migrationPlan,officialImage} from "../web/stock-plan.js";
 import {factorySource,servicePaths,modernHint} from "../web/stock.js";
 const read=p=>new Uint8Array(readFileSync(p));
 globalThis.fetch=async p=>new Response(read("web/"+p));
-const build=await loadBuild("0.8.5-lib6-proxy");
+const build=await loadBuild("0.8.8");
 const EB=0xeb6014;
 const pinned=id=>serviceImage(read("web/"+servicePaths[id]),id);
 for (const id of Object.keys(revisionPaths)) {
   assert.equal(currentService(serviceRole(id)),id);
-  assert.notEqual(serviceRole(id),id);
+  if (id!==lib6Factory) assert.notEqual(serviceRole(id),id);
   assert.equal(modernHint({text:id}),modernHint({text:serviceRole(id)}));
   await pinned(id);
-  await assert.rejects(serviceImage(read("web/"+servicePaths[id]),serviceRole(id)));
+  if (id!==lib6Factory) await assert.rejects(serviceImage(read("web/"+servicePaths[id]),serviceRole(id)));
 }
 for (const v of ["008","009","016","017","019","020","021","022","023"])
   assert(factorySource({text:"BlackBox_"+v}));
@@ -92,7 +92,7 @@ function fixture(ufw,n=512) {
   header(raw,0xb8000,ota.length);
   return raw;
 }
-for (const role of [nativeFactory,lib5Factory,layoutFactory]) {
+for (const role of [nativeFactory,lib5Factory,lib6Factory,layoutFactory]) {
   const service=await pinned(currentService(role));
   for (const n of [173,512,4093,4096]) {
     const raw=fixture(service,n);
@@ -103,7 +103,7 @@ for (const role of [nativeFactory,lib5Factory,layoutFactory]) {
     await assert.rejects(restartArea(raw));
   }
 }
-const service=await pinned(currentService(lib5Factory)),raw=fixture(service);
+const service=await pinned(lib6Factory),raw=fixture(service);
 const source=await archive(raw);
 for (const chip of [0x856014,0xef4014,0xc84014,0xc22014,EB,0xb36014]) {
   const src=await archive(raw,chip);
@@ -141,6 +141,11 @@ for (const change of [
   await assert.rejects(migrationSource(await archive(bad),service,true));
 }
 const {transfer}=await migrationPlan(source,source,service,build,true);
+assert.deepEqual([...transfer.slice(0x100018,0x10001c)],[2,6,0,4]);
+await assert.rejects(migrationPlan(source,source,service,await loadBuild("0.8.8",true),true),/profile/);
+await assert.rejects(migrationPlan(source,source,service,await loadBuild("0.8.3-fix"),true),/LIB5/);
+const priorService=await pinned(currentService(lib5Factory)),priorSource=await archive(fixture(priorService));
+await assert.rejects(migrationPlan(priorSource,priorSource,priorService,build,true),/LIB5/);
 const pin=transfer.subarray(0x100420,0x100440),live=raw.slice();
 live.set(pin,0xbcd00);
 const resume=async b=>migrationPlan(source,await archive(b),service,build,true);
@@ -156,7 +161,7 @@ mkdirSync(dir,{recursive:true});
 writeFileSync(dir+"staged",raw);
 writeFileSync(dir+"transfer",transfer);
 execFileSync("cc",["-O2","-DCOMPUTE_STOCK=2","-DCOMPUTE_M6=1","-DCOMPUTE_SERVICE_V3=1",
-  "-DCOMPUTE_SERVICE_V4=1","-DCOMPUTE_SERVICE_LIB5=1","-DCOMPUTE_MODERN=1","-DFROM_V20=1",
+  "-DCOMPUTE_SERVICE_V4=1","-DCOMPUTE_SERVICE_LIB6=1","-DCOMPUTE_MODERN=1","-DFROM_V20=1",
   "tests/factory_nor.c","-o",dir+"factory"],{stdio:"inherit"});
 execFileSync(dir+"factory",[dir+"staged",dir+"transfer"],{stdio:"inherit"});
 console.log("PASS service pins, geometry, #27 fragments, VM boundaries, corruption and factory resume");

@@ -18,8 +18,8 @@ from llfx_inventory import active_inventory, build_commands, flat_pedal_effect, 
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
-LIB5_PROFILES = ("m12-unified", "m12-modern")
-PROFILE = LIB5_PROFILES[0]
+NATIVE_PROFILES = ("m12-unified", "m12-modern")
+PROFILE = NATIVE_PROFILES[0]
 EDITOR = [
     "editor",
     "demo_editor",
@@ -105,6 +105,10 @@ def changed(base):
 
 def select(paths, mode):
     groups, modules = set(), set()
+    if mode == "installer":
+        # Explicit offline verification of an installer-only release. The
+        # paired build must reproduce the published firmware byte for byte.
+        return {"groups": ["distributed", "native-installer"], "modules": []}
     if mode == "quick":
         return {"groups": ["quick"], "modules": []}
     probes = {"tests/" + n.replace("-", "_") + ".py": n for n in HOST_PROBES}
@@ -284,20 +288,37 @@ def module_checks(manifests, rows, check, full_library):
     return tests
 
 
-def build_firmware(cwd, profile):
+def build_packages(cwd, profile):
     log = output("sh", "tools/build.sh", profile, cwd=cwd)
     print(log, end="", flush=True)
     packages = re.findall(r"^package (build/[^:\n]+\.fwsc):", log, re.MULTILINE)
-    if len(packages) != 1:
-        raise ValueError("Expected one freshly built Black Box package")
-    fw = cwd / packages[0]
-    if current_build(fw.parent)[0] != fw:
-        raise ValueError(f"Build output and manifest disagree: {fw}")
-    run(PY, "tests/package.py", fw.parent.relative_to(cwd), cwd=cwd)
+    if len(packages) != (2 if profile == "m12-pair" else 1):
+        raise ValueError(f"Unexpected package count for {profile}")
+    builds = {}
+    for package in packages:
+        fw = cwd / package
+        if current_build(fw.parent)[0] != fw:
+            raise ValueError(f"Build output and manifest disagree: {fw}")
+        run(PY, "tests/package.py", fw.parent.relative_to(cwd), cwd=cwd)
+        builds[fw.parent.name] = fw
+    if profile == "m12-pair" and set(builds) != set(NATIVE_PROFILES):
+        raise ValueError("Expected both native profiles")
+    return builds
+
+
+def build_firmware(cwd, profile):
+    fw, = build_packages(cwd, profile).values()
     return fw
 
 
-def snapshot(cwd, manifests, system, profile):
+def native_pair(cwd, profiles):
+    # Older comparison revisions only have the individual entry points.
+    if set(profiles) == set(NATIVE_PROFILES) and "m12-pair)" in (cwd / "tools/build.sh").read_text():
+        return build_packages(cwd, "m12-pair")
+    return {}
+
+
+def snapshot(cwd, manifests, system, profile, paired=None):
     rows = build_commands(cwd) if manifests else {}
     selected = {}
     # Only a manifest absent from the revision can represent a new module.
@@ -332,7 +353,7 @@ def snapshot(cwd, manifests, system, profile):
             )
         )
         metrics = {manifest: values[pkg] for manifest, pkg in selected.items()}
-    fw = build_firmware(cwd, profile) if system else None
+    fw = (paired[profile] if paired else build_firmware(cwd, profile)) if system else None
     if fw:
         _, app = current_build(fw.parent)
         size = app.stat().st_size
@@ -624,10 +645,11 @@ def verify(plan, args, base):
 
     before, after, images, layouts = {}, {}, {}, {}
     profiles = [args.profile] if system else []
-    if system and args.profile in LIB5_PROFILES:
-        profiles.extend(p for p in LIB5_PROFILES if p != args.profile)
+    if system and args.profile in NATIVE_PROFILES:
+        profiles.extend(p for p in NATIVE_PROFILES if p != args.profile)
+    paired = gate(native_pair, ROOT, profiles)
     for profile in profiles:
-        result = gate(snapshot, ROOT, [], True, profile)
+        result = gate(snapshot, ROOT, [], True, profile, paired)
         if result is not None:
             data, images[profile] = result
             after[profile] = data["firmware"]
@@ -645,16 +667,17 @@ def verify(plan, args, base):
                      "--no-checkout", str(ROOT), old) and check(
                          "git", "-C", old, "checkout", "--quiet", "--detach", base
                      ):
-                for profile in profiles:
-                    base_profile = (args.base_profile or profile) if profile == args.profile else profile
-                    result = gate(snapshot, old, [], True, base_profile)
+                base_profiles = [(args.base_profile or p) if p == args.profile else p for p in profiles]
+                base_pair = gate(native_pair, old, base_profiles)
+                for profile, base_profile in zip(profiles, base_profiles):
+                    result = gate(snapshot, old, [], True, base_profile, base_pair)
                     if result is not None:
                         data, base_fw = result
                         before[profile] = data["firmware"]
                         if profile in images:
                             target = out if profile == args.profile else out / profile
                             target.mkdir(exist_ok=True)
-                            if profile in LIB5_PROFILES:
+                            if profile in NATIVE_PROFILES:
                                 layouts[profile] = gate(compare_layout, base_fw, images[profile],
                                                         before[profile], after[profile])
                             gate(compare_audio, old, images[profile], base_fw, [], args, target)
@@ -713,6 +736,16 @@ def verify(plan, args, base):
     if "browser" in groups:
         for name in BROWSER:
             check(PY, f"tests/{name}.py")
+    if "native-installer" in groups:
+        check(PY, "tests/agent_checks.py")
+        check("node", "tests/installer.mjs")
+        if gate(build_packages, ROOT, "m12-pair"):
+            check(PY, "tools/stage_firmware.py", "--check")
+        check(PY, "tests/nor_services.py")
+        check(PY, "tests/firmware_identity.py", "--installer-only")
+        check("make", "lib6-writers", "CC=cc")
+        check("node", "tests/lib6.mjs")
+        check("node", "tests/lib6_transition.mjs")
     if "installer" in groups:
         check("node", "tests/installer.mjs")
         check("node", "tests/firmware_update.mjs")
@@ -723,14 +756,14 @@ def verify(plan, args, base):
         check("node", "tests/agent_packages.mjs")
     if system:
         fw = images.get(args.profile)
-        if args.profile in (*LIB5_PROFILES, "m12-nor-dump", "m12-restore"):
+        if args.profile in (*NATIVE_PROFILES, "m12-nor-dump", "m12-restore"):
             if check(
                 "cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"
             ):
                 check("node", "tests/nor_dump.mjs", out / "nor-model")
             for image in images.values():
                 check(PY, "tests/nor_dump_compumulator.py", image, out / ("nor-" + image.parent.name))
-                if image.parent.name in LIB5_PROFILES:
+                if image.parent.name in NATIVE_PROFILES:
                     check(PY, "tests/dma_fixed_nam_compumulator.py", image,
                           out / ("cold-" + image.parent.name), "--cold-only")
                     if "release" not in groups:
@@ -795,7 +828,7 @@ def main():
     os.environ.setdefault("CC", "clang")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
-        "mode", choices=("auto", "quick", "full", "release"), default="auto", nargs="?"
+        "mode", choices=("auto", "quick", "full", "release", "installer"), default="auto", nargs="?"
     )
     p.add_argument(
         "--base",
@@ -838,7 +871,7 @@ def main():
         "--paths", nargs="+", help="explicit scenario paths in place of Git discovery"
     )
     args = p.parse_args()
-    if (args.profile in LIB5_PROFILES and args.base_profile in LIB5_PROFILES
+    if (args.profile in NATIVE_PROFILES and args.base_profile in NATIVE_PROFILES
             and args.profile != args.base_profile):
         p.error("Legacy and Modern have different XIP slots. Compare the same profile.")
     if args.allow_sound_change is not None and (

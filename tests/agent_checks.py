@@ -19,15 +19,26 @@ spec.loader.exec_module(runner)
 
 
 class Selection(unittest.TestCase):
-    def test_lib5_profiles(self):
+    def test_native_profiles(self):
         workflow = (root / ".github/workflows/agent-checks.yml").read_text()
         self.assertIn("default: " + runner.PROFILE, workflow)
         for key in ("PROFILE", "BASE_PROFILE"):
             line, = (line for line in workflow.splitlines() if line.strip().startswith(key + ":"))
             self.assertIn("|| '" + runner.PROFILE + "'", line)
-        self.assertEqual(set(runner.LIB5_PROFILES), {"m12-unified", "m12-modern"})
-        for profile in runner.LIB5_PROFILES:
+        self.assertEqual(set(runner.NATIVE_PROFILES), {"m12-unified", "m12-modern"})
+        for profile in runner.NATIVE_PROFILES:
             self.assertIn('"' + profile + '"', (root / "tools/stage_firmware.py").read_text())
+
+    def test_paired_build_with_older_reference(self):
+        with patch.object(runner, "build_packages") as build:
+            runner.native_pair(root, runner.NATIVE_PROFILES)
+            build.assert_called_once_with(root, "m12-pair")
+            with tempfile.TemporaryDirectory() as tmp:
+                old = Path(tmp)
+                (old / "tools").mkdir()
+                (old / "tools/build.sh").write_text("echo old")
+                self.assertEqual(runner.native_pair(old, runner.NATIVE_PROFILES), {})
+                build.assert_called_once()
 
     def test_leaf_effect_and_parameter(self):
         src = "modules/pedal-effects/stereotool/"

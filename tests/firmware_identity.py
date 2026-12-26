@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Read the running firmware over fake USB and fragmented BLE in Chromium."""
+import sys
 import shutil
 import subprocess
 from playwright.sync_api import expect, sync_playwright
@@ -80,20 +81,14 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
     else:
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
         expect(page.locator("#firmware-details")).to_have_count(0)
-        picker = page.locator("#firmware-version")
-        expect(picker).to_have_value(default_version)
-        expect(picker.locator("option")).to_have_text(["0.8.8 · Recommended", "0.8.6-lib6 · Previous", "0.8.7-switching · Experimental", default_version + " · LIB5 Legacy"])
-        expect(page.locator("#version-control")).to_be_visible()
+        expect(page.locator("#firmware-version")).to_have_count(0)
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
         expect(page.locator("#basic-modules")).not_to_be_checked()
-        if layout == "LIB5":
-            expect(page.locator("#clean-install")).not_to_be_checked()
-            expect(page.locator("#keep-data")).to_be_visible()
-            expect(page.locator("#install")).to_have_text("Install COMPUTE")
+        expect(page.locator("#clean-install")).not_to_be_checked()
+        expect(page.locator("#mode-label")).to_be_hidden()
+        expect(page.locator("#install")).to_have_text("Install COMPUTE")
+        if layout=="LIB5":
             expect(page.locator("#install")).to_be_enabled()
-        else:
-            expect(page.locator("#clean-install")).to_be_checked()
-            expect(page.locator("#keep-data")).to_be_hidden()
     scripts = page.evaluate("""() => performance.getEntriesByType('resource')
         .map(r=>new URL(r.name).pathname).filter(name=>name.endsWith('.js'))""")
     assert len(set(scripts)) == len(scripts), scripts
@@ -104,19 +99,11 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 
 
 def installer_choices(browser, origin=ORIGIN, local=True):
-    labels = ["0.8.8 · Recommended", "0.8.6-lib6 · Previous", "0.8.7-switching · Experimental", "0.8.3-fix · LIB5 Legacy"]
     page_url = origin + ("/index.html" if local else "/")
-    for query, version in (
-        ("", "0.8.8"),
-        ("?version=0.8.6-lib6", "0.8.6-lib6"),
-        ("?version=0.8.8", "0.8.8"),
-        ("?version=0.8.7-switching", "0.8.7-switching"),
-        ("?version=0.8.3-fix", "0.8.3-fix"),
-        ("?version=0.8.4-dma", "0.8.4-dma"),
-        ("?version=0.8.5-lib6-proxy", "0.8.5-lib6-proxy"),
-        ("?version=unknown", "0.8.8"),
-    ):
-        page = browser.new_page(viewport={"width": 390, "height": 850})
+    for previous in ("", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
+                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown"):
+        query = "?version=" + previous if previous else ""
+        page = browser.new_page(viewport={"width": 390 if previous else 1280, "height": 850})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         if local:
@@ -126,28 +113,18 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         basic = page.locator("#basic-modules")
         clean = page.locator("#clean-install")
         status = page.locator("#pkgver")
-        expect(status).to_have_text("COMPUTE " + version)
-        expect(picker).to_have_value(version)
-        expect(picker.locator("option:not([hidden])")).to_have_text(labels)
+        expect(status).to_have_text("COMPUTE " + default_version)
+        expect(picker).to_have_count(0)
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
         if not query:
             page.locator("#advanced-options summary").first.click()
             expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
             expect(page.locator("#backup")).to_be_visible()
             expect(page.locator("#restore")).to_be_visible()
-        if version in ("0.8.4-dma", "0.8.5-lib6-proxy"):
-            expect(picker.locator("option:checked[hidden][disabled]")).to_have_count(1)
-        expect(basic).to_be_enabled()
+        expect(basic).to_be_disabled()
         expect(basic).not_to_be_checked()
         expect(clean).not_to_be_checked()
         expect(page.locator("#install")).to_be_disabled()
-        basic.check()
-        other = "0.8.3-fix" if version == "0.8.6-lib6" else "0.8.6-lib6"
-        picker.select_option(other)
-        expect(status).to_have_text("COMPUTE " + other)
-        expect(picker.locator("option")).to_have_text(labels)
-        expect(page).to_have_url(page_url + "?version=" + other)
-        expect(basic).not_to_be_checked()
-        expect(clean).not_to_be_checked()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors
         page.close()
@@ -164,7 +141,12 @@ if __name__ == "__main__":
         check(browser, False, version="0.8.3")
         check(browser, False, version="0.8.4-dma")
         check(browser, False, version="0.8.5-lib6-proxy")
-        check(browser, False, version=default_version)
+        if "--installer-only" in sys.argv:
+            from lib6_connection import same_lib6_update
+            for modern in (False, True):
+                same_lib6_update(browser, modern)
+            print("PASS Chromium single release, old links, native profiles and update options")
+            sys.exit(0)
         for wireless in (False, True):
             check(browser, True, wireless, version="0.7.15-ble", reject=True)
             check(browser, True, wireless, version="0.8.0-alpha")

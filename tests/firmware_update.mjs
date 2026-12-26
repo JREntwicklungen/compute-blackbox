@@ -5,7 +5,8 @@ import {readFileSync as read, writeFileSync as write, mkdirSync} from "node:fs";
 import {execFileSync,spawn} from "node:child_process";
 import {once} from "node:events";
 import assert from "node:assert/strict";
-import {loadBuild,defaultVersion} from "../web/catalog.js";
+import {loadBuild} from "../web/catalog.js";
+const defaultVersion="0.8.3-fix"; // Historical LIB5 fixture.
 import {ufwEntries,verifyPackage} from "../web/pxpkg.js";
 import {pack7,unpack7,HS_QUERY} from "../web/pxota.js";
 import {main} from "../tools/flash.mjs";

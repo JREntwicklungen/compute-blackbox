@@ -15,7 +15,7 @@
 
 static int backup_range(uint32_t a)
 {
-#if COMPUTE_SERVICE_LIB6
+#if COMPUTE_SERVICE_LIB6 && !FROM_V20
     // Panel preferences are identical on both sides. MIDI/EQ uses 9AF00.
     // Read and verify in place during conversion, allow same-layout Restore.
     if (a==0x9a000 && meta[25]!=meta[26]) return 0;
@@ -43,8 +43,24 @@ static int backup_check(uint32_t a, uint8_t *p)
 #endif
     if (!expected(a,p)) return 0;
 #if COMPUTE_SERVICE_LIB6
+#if FROM_V20
+    // A clean install has just two identical directories and one bank journal.
+    if (a==0xbf000 || a==0xc0000) {
+        if (ota_rd32(p)!=0x3642494cu || ota_rd32(p+4)!=1 || ota_rd32(p+8)!=~1u ||
+            ota_rd32(p+3044)!=0x01900601 || ota_rd32(p+3060)!=1 ||
+            p[3064] || p[3065]!=7 || !ota_memeq(p+3068,(const uint8_t *)"DEFAULT",7) ||
+            ota_crc16(p+4,3376,0)!=ota_rd32(p+3380) || !erased(p+3384,712)) return 0;
+    } else if (a==0x9a000) {
+        if (!erased(p,3840) || ota_rd32(p+3840)!=0x3144494d ||
+            stock_crc(0,p+3840,20)!=ota_rd32(p+3860) || !erased(p+3864,232)) return 0;
+    } else if (a==0xa1000) {
+        if (ota_rd32(p)!=0x364c4e4au || ota_rd32(p+12)!=1 ||
+            stock_crc(0,p,176)!=ota_rd32(p+176) || !erased(p+180,3916)) return 0;
+    } else if (a>=0x54000 && backup_range(a) && !erased(p,ST_BLOCK)) return 0;
+#else
     if (a!=0x9a000 && backup_range(a) && a>=(meta[25]==6 ? 0x54000u : 0x48000u) &&
         !erased(p+3840,256)) return 0;
+#endif
 #endif
 #if COMPUTE_SERVICE_V3
     if (meta[24] && lib4_vm(a) && (ota_rd32(p)==0x55aaaa55 ||
@@ -70,11 +86,18 @@ static int backup_session(void)
         receive(ST_META+sizeof meta,tag,32) || ota_rd32(meta+16)!=stock_crc(0,tag,32) ||
         ldr_head_ok() || ldr_chip_key(&key) || key!=0x980f) return -1;
     uint32_t vm=ota_rd32(meta+20);
+#if COMPUTE_SERVICE_LIB6 && FROM_V20
+    if (vm!=ST_SAVED || meta[25]!=6 || meta[26] || meta[27]!=(LDR_APP_LO>>12)) return -4;
+#else
     if (vm!=ST_SAVED && vm!=0xa3000 && vm!=0xa4000 && vm!=ST_VM) return -4;
+#endif
 #if COMPUTE_SERVICE_V3
     // Flags bind ownership of the expanded extents to the source and target.
     unsigned target_format=4, source_format=4;
 #if COMPUTE_SERVICE_LIB6
+#if FROM_V20
+    target_format=6;
+#else
     source_format=meta[26];
     target_format=meta[25];
     if (meta[24]!=3 || meta[27]!=(LDR_APP_LO>>12)) return -4;
@@ -82,6 +105,7 @@ static int backup_session(void)
     if (source_format!=6 || (target_format!=5 && target_format!=6)) return -4;
 #else
     if (source_format!=5 || target_format!=6) return -4;
+#endif
 #endif
 #elif COMPUTE_SERVICE_LIB5 && !FROM_V20
     if (meta[25]) target_format=meta[25];

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Run the factory → LIB5 → LIB6 → native stock in COMPUMULATOR with hash-checked factory inputs.
+// Run the factory → LIB6 → native stock in COMPUMULATOR with hash-checked factory inputs.
 import assert from "node:assert/strict";
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {verifyTransition} from "../web/transition.js";
@@ -7,12 +7,12 @@ import {guest} from "./ota_guest.mjs";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive,inspectDevice} from "../web/recovery.js";
 import {sha256hex,productOf,crc16,logicalImage,ufwEntries} from "../web/pxpkg.js";
-import {currentService,revisionPaths,lib5Factory,up6,down6,stock6,readSnapshot,backupPlan,transitionPlan,checkNativeBackup,
+import {currentService,revisionPaths,lib6Factory,down6,stock6,readSnapshot,backupPlan,checkNativeBackup,
   migrationPlan,officialImage,serviceImage,stockPlan} from "../web/stock-plan.js";
 import {factoryBank} from "../web/stock-assets.js";
-import {readDirectory} from "../web/unified.js";
+import {readLibrary} from "../web/lib6.js";
 
-const [emu,stock,assets,profile,phase,target="0.8.6-lib6",part="856014",original=stock]=process.argv.slice(2);
+const [emu,stock,assets,profile,phase,target="0.8.8",part="856014",original=stock]=process.argv.slice(2);
 const jedec=parseInt(part,16);
 assert(["Legacy","Modern"].includes(profile));
 const modern=profile==="Modern", version=modern ? 23 : 20, from=modern ? 0x6000 : 0x4000;
@@ -22,19 +22,17 @@ const read=path=>new Uint8Array(readFileSync(path));
 const data=name=>read(dir+name), save=(name,bytes)=>writeFileSync(dir+name,bytes);
 const archive=async bytes=>deviceArchive({bytes,jedec,sha256:await sha256hex(bytes)});
 globalThis.fetch=async path=>new Response(read("web/"+path));
-const build=await loadBuild("0.8.5-lib6-proxy",modern);
 const six=await loadBuild(target,modern);
-const firmware="web/firmware/"+build.version+"/"+build.file;
 const final="web/firmware/"+six.version+"/"+six.file;
 const stockID="BlackBox_0"+version;
 const {stage,handoff}=guest(emu,original,dir,true,jedec);
 const image=await officialImage(read(stock),version);
 const bank=await factoryBank([new Blob([read(assets)])]);
 const pinned=id=>serviceImage(read("web/"+revisionPaths[id]),id);
-const factoryID=currentService(lib5Factory);
+const factoryID=lib6Factory;
 const factory=await pinned(factoryID);
-const writerID=currentService(up6[+modern]),restoreID=currentService(stock6[+modern]);
-const writer=await pinned(writerID),rollback=await pinned(restoreID);
+const restoreID=currentService(stock6[+modern]);
+const rollback=await pinned(restoreID);
 const originalID=productOf(read(original));
 
 async function enter(app,source,target,product,ufw) {
@@ -49,6 +47,7 @@ function protect(a,b) {
     assert.deepEqual(a.slice(lo,hi),b.slice(lo,hi),"protected range "+lo.toString(16));
 }
 if (phase!=="--stock") {
+  let install;
   if (phase!=="--after-install") {
     if (modern || original!==stock) {
       await stage(originalID,{firmware:original,stock_probe:dir+"factory-boot"});
@@ -58,7 +57,7 @@ if (phase!=="--stock") {
       save("stock",source);
     } else save("stock",read("build/stock-test/out"));
 
-    const install=await enter(original,"stock","factory-stage",originalID,factory);
+    install=await enter(original,"stock","factory-stage",originalID,factory);
     if (phase==="--issue27") {
       // Model the verified residue pattern on top of a real guest handoff.
       // No user backup is required. Extend the valid RF log with a mock record.
@@ -81,27 +80,24 @@ if (phase!=="--stock") {
       view.setUint16(0xbcf00,crc16(raw.subarray(0xbcf02,0xbcf50)),true);
       save("factory-stage",raw);
     }
-    const source=await archive(data("factory-stage"));
-    const clean=await migrationPlan(source,source,factory,build,true);
-    await write(factoryID,install,"clean",clean.transfer);
-    protect(data("factory-stage"),data("clean"));
-    assert.equal(readDirectory(data("clean"),true,true,true).files.size,0);
   }
-  await stage(build.product,{firmware,flash_in:dir+"clean",stock_probe:dir+"boot5"});
-  const source=await archive(data("boot5"));
-  assert.equal((await inspectDevice(source)).layout,"LIB5");
-  assert.equal(await checkNativeBackup(source,loadBuild),build.version);
-  await transitionPlan(source,source,writer,six);
-  const job=await enter(firmware,"boot5","upstage",build.product,writer);
-  const plan=await transitionPlan(source,await archive(data("upstage")),writer,six,undefined,true);
-  const partial=data("upstage");
-  partial.set(plan.transfer.subarray(0x100420,0x100440),0xe3d00);
-  assert((await transitionPlan(source,await archive(partial),writer,six,undefined,true)).resume);
+  const staged=data("factory-stage"), source=await archive(staged);
+  const plan=await migrationPlan(source,source,factory,six,true);
+  const partial=staged.slice();
+  partial.set(plan.transfer.subarray(0x100420,0x100440),0xbcd00);
+  assert((await migrationPlan(source,await archive(partial),factory,six,true)).resume);
   partial[from+0x200]^=1;
-  await assert.rejects(transitionPlan(source,await archive(partial),writer,six,undefined,true),/pin/);
-  await write(writerID,job,"migrated",plan.transfer);
-  protect(data("clean"),data("migrated"));
-  await stage(six.product,{firmware:final,flash_in:dir+"migrated",stock_probe:dir+"boot6"});
+  await assert.rejects(migrationPlan(source,await archive(partial),factory,six,true),/pin/);
+  if (phase!=="--after-install") {
+    await write(factoryID,install,"clean",plan.transfer);
+    protect(staged,data("clean"));
+    assert.deepEqual(data("clean"),plan.target);
+  }
+  await stage(six.product,{firmware:final,flash_in:dir+"clean",stock_probe:dir+"boot6"});
+  const lib=readLibrary(data("boot6"),"LIB6");
+  assert.deepEqual(lib.banks.map(b=>b.name),["DEFAULT"]);
+  assert.equal(lib.active,1);
+  assert.equal(lib.files.size,0);
   verifyTransition(data("boot6"),plan,"LIB6");
   const backup=await archive(data("boot6"));
   assert.equal(await checkNativeBackup(backup,loadBuild),six.version);
@@ -119,7 +115,7 @@ if (phase!=="--stock") {
     prior[from+0x180]^=1;
     await assert.rejects(checkNativeBackup(await archive(prior),loadBuild));
   }
-  console.log("PASS",profile,"native factory → LIB5 → LIB6 with reboot and verification");
+  console.log("PASS",profile,"native factory → LIB6 DEFAULT with reboot and verification");
 }
 const stockJob=await enter(final,"boot6","stock-stage",six.product,rollback);
 const stockTransfer=await stockPlan(await archive(data("stock-stage")),image,bank,rollback,version,true);

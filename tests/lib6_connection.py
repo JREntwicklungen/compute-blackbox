@@ -2,12 +2,16 @@
 """Capture version links, safe options, op 67 and panel events via USB and BLE."""
 
 import json
+import re
 from pathlib import Path
 import shutil
 import struct
 from playwright.sync_api import sync_playwright, expect
 from copilot_browser import EDITOR_CAPS, ORIGIN, PORTS, packed, serve
 from editor_events_browser import EventPedal, connect
+
+
+CURRENT = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
 
 
 def manifest(version):
@@ -74,7 +78,9 @@ def connect_installer(browser, model, target):
     )
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
-    expect(page.locator("#firmware-version")).to_have_value(target)
+    expect(page.locator("#firmware-version")).to_have_count(0)
+    assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
+    target = CURRENT
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -92,20 +98,16 @@ def expect_package(page, target, modern):
     )
     package = manifest(target)["packages"][int(modern)]
     assert package["profile"] == ("Modern" if modern else "Legacy")
-    assert any(url.endswith("/" + package["file"]) for url in loaded)
+    assert [url.split("/")[-1] for url in loaded if url.endswith(".fwsc")] == [package["file"]]
 
 
 def same_lib6_update(browser, modern):
-    previous, experimental, recommended = "0.8.6-lib6", "0.8.7-switching", "0.8.8"
-    for installed, target in ((previous, experimental), (experimental, previous),
-                              (previous, recommended), (experimental, recommended),
-                              (recommended, previous), (recommended, experimental),
-                              (recommended, recommended)):
+    for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8"):
         pedal = Pedal(modern, True, installed)
-        if installed == target:
+        if installed == "0.8.8":
             pedal.info = pedal.info.rsplit(b"|", 1)[0] + b"|e8e465483ed3"
-        page, errors = connect_installer(browser, pedal, target)
-        expect_package(page, target, modern)
+        page, errors = connect_installer(browser, pedal, installed)
+        expect_package(page, CURRENT, modern)
         expect(page.locator("#migration-note")).to_be_hidden()
         expect(page.locator("#clean-install-note")).to_be_hidden()
         expect(page.locator("#install")).to_have_text("Install COMPUTE")
@@ -113,57 +115,23 @@ def same_lib6_update(browser, modern):
         for option in ("clean-install", "basic-modules"):
             expect(page.locator("#" + option)).to_be_enabled()
             expect(page.locator("#" + option)).not_to_be_checked()
-        if installed != target and recommended in (installed, target):
-            warnings = []
-            def cancel(dialog):
-                warnings.append(dialog.message)
-                dialog.dismiss()
-            page.on("dialog", cancel)
-            page.locator("#install").click()
-            assert len(warnings) == 1 and "Micro Preset" in warnings[0]
-            assert ("downgrading" in warnings[0]) == (installed == "0.8.8")
-            expect(page.locator("#install")).to_be_enabled()
+        page.locator("#mode-label summary").click()
+        page.locator("#clean-install").check()
+        expect(page.locator("#install")).to_have_text("Clean Install")
+        page.locator("#clean-install").uncheck()
+        expect(page.locator("#install")).to_have_text("Install COMPUTE")
         assert not errors, errors
         page.close()
 
 
-def installer(browser, modern, six, target):
-    page, errors = connect_installer(browser, Pedal(modern, six), target)
-    note = page.locator("#migration-note")
-    expect(note).to_be_visible()
-    expect(note).to_contain_text("Charge the pedal")
-    expect(note).to_contain_text("verify a backup before writing")
+def installer(browser, modern):
+    page, errors = connect_installer(browser, Pedal(modern, False), "0.8.3-fix")
+    expect_package(page, CURRENT, modern)
+    expect(page.locator("#migration-note")).to_contain_text("backup")
     for key in ("clean-install", "basic-modules"):
         expect(page.locator("#" + key)).to_be_disabled()
         expect(page.locator("#" + key)).not_to_be_checked()
     expect(page.locator("#install")).to_be_enabled()
-    expect_package(page, target, modern)
-    if target not in ("0.8.6-lib6", "0.8.3-fix"):
-        assert not errors, errors
-        page.close()
-        return
-    same_layout="0.8.6-lib6" if six else "0.8.3-fix"
-    picker=page.locator("#firmware-version")
-    basic=page.locator("#basic-modules")
-    clean=page.locator("#clean-install")
-    picker.select_option(same_layout)
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + same_layout)
-    expect(note).to_be_hidden()
-    expect(basic).to_be_enabled()
-    expect(basic).not_to_be_checked()
-    expect(clean).to_be_enabled()
-    expect(clean).not_to_be_checked()
-    page.locator("#mode-label summary").click()
-    basic.check()
-    clean.check()
-    expect(page.locator("#install")).to_have_text("Clean Install")
-    picker.select_option(target)
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target)
-    expect(note).to_be_visible()
-    expect(page.locator("#install")).to_have_text("Install COMPUTE")
-    for option in (clean,basic):
-        expect(option).to_be_disabled()
-        expect(option).not_to_be_checked()
     assert not errors, errors
     page.close()
 
@@ -204,9 +172,7 @@ if __name__ == "__main__":
         chrome = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for modern in (False, True):
             same_lib6_update(chrome, modern)
-            installer(chrome, modern, False, "0.8.6-lib6")
-            for target in ("0.8.5-lib6-proxy", "0.8.4-dma", "0.8.3-fix"):
-                installer(chrome, modern, True, target)
+            installer(chrome, modern)
             editor(chrome, modern)
         print(
             "PASS Legacy and Modern version links, guarded LIB transitions, panel events on USB and BLE"

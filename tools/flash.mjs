@@ -246,7 +246,9 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
     if (IS_OTA(dev.id) && !(args.clean && service)) throw refuse(`the pedal is in update mode (${dev.id.text}), not running firmware. Power-cycle it, then try again; the installer page can also finish an interrupted update.`);
 
     if (!pkg) {
-      pkg=await loadPackage(args.manifest,{model:"BlackBox",protocolId:modernHint(dev.id) ? "BlackBox_975" : "BlackBox_974"});
+      const protocolId=/^BlackBox_97[67]$/.test(dev.id.text) ? dev.id.text :
+        modernHint(dev.id) ? "BlackBox_975" : "BlackBox_974";
+      pkg=await loadPackage(args.manifest,{model:"BlackBox",protocolId});
       say(`package ${describe(pkg)}`);
     }
     const layout=await liveLayout(dev);

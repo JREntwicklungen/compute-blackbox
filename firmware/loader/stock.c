@@ -91,8 +91,10 @@ static int user_directory_present(unsigned generation)
         if (ota_rd32(actual+4)!=~ota_rd32(actual+8)) continue;
         if ((!generation || generation==6) && ota_rd32(actual)==0x3642494cu &&
             ota_rd32(actual+3044)==0x01900601 && ota_crc16(actual+4,3376,0)==ota_rd32(actual+3380)) return 1;
+#if !FROM_V20
         if (generation==5 && ota_rd32(actual)==0x3542494cu &&
             ota_crc16(actual+4,3036,0)==ota_rd32(actual+3040)) return 1;
+#endif
 #else
         if (ldr_fread(a,actual,3044)) return 0;
         uint32_t magic=ota_rd32(actual);
@@ -115,6 +117,11 @@ static int user_directory_present(unsigned generation)
 static int writable(uint32_t a)
 {
 #if COMPUTE_SERVICE_LIB6 && COMPUTE_BACKUP
+#if FROM_V20
+    // Factory sounds also occupy the future COMPUTE OTA window. Clear it
+    // while the restart record and transaction pin are still in BA..BC.
+    if (a>=OTA_AREA && a<OTA_AREA+OTA_AREA_LEN) return 1;
+#endif
     // Physical allowlist independent of host-supplied flags, including retries.
     return !(a&4095u) && ((a>=LDR_APP_LO && a<0xa3000) || a==0xa4000 ||
         (a>=0xa6000 && a<0xba000) || (a>=0xbf000 && a<0xdf000) ||
@@ -163,7 +170,12 @@ static int copy_valid(void)
 
 static int program(uint32_t a, const uint8_t *p)
 {
+#if COMPUTE_SERVICE_LIB6 && FROM_V20
+    // backup_session erased and checked the publication sector before the body.
+    if (a!=LDR_APP_LO && ldr_erase(a)) return -1;
+#else
     if (ldr_erase(a)) return -1;
+#endif
     // The SPL can mount on the first 32 bytes alone. Commit the header
     // checksum only after every other byte has been read back.
 #if COMPUTE_LAYOUT
