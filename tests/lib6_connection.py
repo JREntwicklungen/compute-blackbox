@@ -96,11 +96,15 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
-    recommended, experimental = "0.8.6-lib6", "0.8.7-switching"
-    for installed, target in ((recommended, experimental), (experimental, recommended),
-                              (recommended, "0.8.8"), (experimental, "0.8.8"),
-                              ("0.8.8", recommended), ("0.8.8", experimental)):
-        page, errors = connect_installer(browser, Pedal(modern, True, installed), target)
+    previous, experimental, recommended = "0.8.6-lib6", "0.8.7-switching", "0.8.8"
+    for installed, target in ((previous, experimental), (experimental, previous),
+                              (previous, recommended), (experimental, recommended),
+                              (recommended, previous), (recommended, experimental),
+                              (recommended, recommended)):
+        pedal = Pedal(modern, True, installed)
+        if installed == target:
+            pedal.info = pedal.info.rsplit(b"|", 1)[0] + b"|e8e465483ed3"
+        page, errors = connect_installer(browser, pedal, target)
         expect_package(page, target, modern)
         expect(page.locator("#migration-note")).to_be_hidden()
         expect(page.locator("#clean-install-note")).to_be_hidden()
@@ -109,7 +113,7 @@ def same_lib6_update(browser, modern):
         for option in ("clean-install", "basic-modules"):
             expect(page.locator("#" + option)).to_be_enabled()
             expect(page.locator("#" + option)).not_to_be_checked()
-        if "0.8.8" in (installed, target):
+        if installed != target and recommended in (installed, target):
             warnings = []
             def cancel(dialog):
                 warnings.append(dialog.message)

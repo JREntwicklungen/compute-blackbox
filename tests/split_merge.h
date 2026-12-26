@@ -115,6 +115,13 @@ static int split_model(const char *file)
     assert(chain_cursor==CH_SPLIT && fx_live.pre==1 && fx_live.mid==2 && fx_live.end==3);
     frame(12100,50);
     assert(!strcmp(glass[3][1].text,"DRV"));
+    chain_panel_push();
+    assert(chain_level==CH_GAIN);
+    frame(12200,50);
+    assert(glass[0][0].shape==FX_TITLE && !strcmp(glass[0][0].text,"SPLIT"));
+    assert(!strcmp(glass[2][0].text,"MODE") && !strcmp(glass[3][0].text,"SUM") && !glass[3][0].bar);
+    chain_panel_push();
+    assert(chain_level==CH_BLOCKS && chain_cursor==CH_SPLIT);
     chain_panel_turn(1); assert(chain_cursor==1);
     chain_panel_turn(1); assert(chain_cursor==CH_INSERT+1);
     chain_panel_turn(1); assert(chain_cursor==2);
@@ -126,13 +133,27 @@ static int split_model(const char *file)
     chain_panel_open(); chain_cursor=CH_MERGE;
     chain_panel_push();
     assert(chain_level==CH_MIX);
+    assert(UI_ROUTING!=UI_BYPASS && UI_ROUTING!=llfx_categories[LLFX_CAT_MOD].color &&
+           UI_ROUTING!=llfx_categories[LLFX_CAT_DRV].color);
+    frame(12300,50);
+    assert(glass[0][0].shape==FX_TITLE && glass[0][0].bg==UI_ROUTING);
+    assert(!strcmp(glass[0][0].text,"MERGE") && !strcmp(glass[5][0].text,"PAN B"));
+    assert(glass[2][0].bg==UI_CARD && glass[3][0].shape==PAN_BAR && glass[3][0].bar==56);
     chain_panel_turn(2); chain_panel_push();
     assert(chain_level==CH_GAIN);
     GraphTiming *history=observing;
     unsigned opened=opens;
     for (int i=0;i<23;++i) chain_panel_turn(1);
     assert(fx_live.mix[2]==73 && fx_live.manual && opens==opened && history==observing);
-    chain_panel_push(); chain_panel_turn(2); chain_panel_push();
+    chain_panel_push(); chain_panel_turn(2);
+    assert(chain_level==CH_MIX && chain_choice==0);
+    chain_panel_turn(-1);
+    assert(chain_choice==3);
+    chain_panel_push(); chain_panel_turn(1);
+    frame(12400,50);
+    assert(glass[3][0].fg==UI_ROUTING && glass[3][0].shape==PAN_BAR && !strcmp(glass[3][0].text,"R1"));
+    chain_panel_back();
+    assert(chain_level==CH_BLOCKS && chain_cursor==CH_MERGE);
     llp_edit.midi[0]=(LlpMapping){2,53,2,0};
     slot_set_buttons(&llp_edit.slot[2],4);
     llp_edit.enabled[1]=4;
@@ -141,7 +162,7 @@ static int split_model(const char *file)
         assert(chain_para_gesture(0,PARA_LONG) && chain_level==CH_POINT);
         chain_panel_push(); chain_panel_turn(1);
         assert(chain_level==CH_BOUNDARY && path_source(3)==2 && fx_live.slot[2]==b);
-        frame(12200+100*commit,50);
+        frame(12500+100*commit,50);
         if (!commit) {chain_panel_back(); assert(fx_live.mid==2);}
         else chain_panel_push();
     }
@@ -155,7 +176,7 @@ static int split_model(const char *file)
     copy.mid=17; assert(!llp_valid(&copy));
     copy=llp_edit; copy.vol_b=201; assert(!llp_valid(&copy));
     assert(!chain_route(0) && !fx_live.parallel && fx_live.slot[3]==b);
-    assert(!llp_apply(0) && fx_live.parallel && fx_live.pre==1 && fx_live.end==4 && fx_live.mix[2]==73);
+    assert(!llp_apply(0) && fx_live.parallel && fx_live.pre==1 && fx_live.end==4 && fx_live.mix[2]==73 && fx_live.mix[3]==101);
     assert(!llp_scene(1) && fx_live.enabled==8 && !llp_scene(0));
     uint8_t request[]={ED_STATE,1,0,0,0,12,0}, reply[132];
     unsigned n=0;

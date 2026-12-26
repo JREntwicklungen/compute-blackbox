@@ -4,10 +4,10 @@
 #include "ettore/ui_text.h"
 #include "../core/version.h"
 
-enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
+enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_ROUTING=0xd69a, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, JUNCTION, DOWN_ARROW, FX_TITLE, PAN_BAR };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -29,7 +29,7 @@ static unsigned ui_screen, next_row;
 
 // Four register arguments on pi32v2. Constant cell geometry folds at the
 // call site, instead of spilling four more arguments for every widget.
-_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && FX_TITLE<8,"cell geometry");
+_Static_assert(ROWS<=8 && COLS<=4 && DIGITS<4 && PAN_BAR<8,"cell geometry");
 static __attribute__((noinline,minsize)) void put_cell(unsigned layout,const char *s,uint16_t fg,uint16_t bg)
 {
     UiCell *c=&target[layout&7][(layout>>3)&3];
@@ -140,7 +140,7 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         return;
     }
     unsigned w=c->width, pad=w==60 ? 3 : 6;
-    if (c->bar && old->bar && old->shape==FLAT && w==old->width &&
+    if (c->bar && old->bar && c->shape==FLAT && old->shape==FLAT && w==old->width &&
         c->fg==old->fg && c->bg==old->bg && c->font==old->font &&
         c->bar_color==old->bar_color && !memcmp(c->text,old->text,sizeof c->text)) {
         unsigned lo=c->bar<old->bar ? c->bar : old->bar;
@@ -180,7 +180,15 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
     if (tw) ft_box(x+pad,ty,tw,c->text,f,c->fg,c->bg,0);
     if (c->bar) {
         lcd_rect(x+pad,y+h-5,room,3,UI_TRACK);
-        if (c->bar>1) lcd_rect(x+pad,y+h-5,c->bar-1,3,c->bar_color);
+        unsigned start=0,end=c->bar-1;
+        if (c->shape==PAN_BAR) {
+            // Keep the centre visible even at C, within the normal track.
+            unsigned mid=room/2;
+            start=end<mid ? end : mid;
+            if (end<mid) end=mid;
+            else if (end==mid) { --start; ++end; }
+        }
+        if (end>start) lcd_rect(x+pad+start,y+h-5,end-start,3,c->bar_color);
     }
 }
 
@@ -211,11 +219,16 @@ static unsigned path_source(unsigned position)
     return to<FX_SLOTS ? moved_slot(position,to,chain_cursor) : position;
 }
 
+static uint16_t title_ink(uint16_t color)
+{
+    unsigned luma=2*((color>>11)&31)+3*((color>>5)&63)+(color&31);
+    return luma>108 ? BLK : WHT;
+}
+
 static void path_colors(unsigned slot,uint16_t category,uint16_t *fg,uint16_t *bg)
 {
     if (fx_live.enabled & (1u<<slot)) {
-        unsigned luma=2*((category>>11)&31)+3*((category>>5)&63)+(category&31);
-        *fg=luma>108 ? BLK : WHT;
+        *fg=title_ink(category);
         *bg=category;
     } else {
         *fg=WHT;
@@ -289,14 +302,14 @@ static __attribute__((noinline,minsize)) void signal_path(unsigned focus)
     if ((focus>=pre && focus<end) || focus==CH_SPLIT || focus==CH_MERGE ||
         focus==CH_INSERT+1 || focus==CH_INSERT+2) {
         for (unsigned lane=1;lane<=2;++lane) {
-            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? chain_color():UI_DIM,BLK,JUNCTION);
+            cell(1+lane,0,51,lane==1 ? "A":"B",SMALL,focus==CH_SPLIT ? UI_ROUTING:UI_DIM,BLK,JUNCTION);
             path_window(lane==1 ? pre : mid,lane==1 ? mid : end,focus,lane,CH_INSERT+lane);
-            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? chain_color():UI_DIM,BLK,JUNCTION);
+            cell(1+lane,3,51,"",SMALL,focus==CH_MERGE ? UI_ROUTING:UI_DIM,BLK,JUNCTION);
         }
     } else {
         int before=focus==CH_INSERT || focus<pre;
         path_window(before ? 0 : end,before ? pre : FX_SLOTS,focus,0,CH_INSERT+(before ? 0 : 3));
-        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,chain_color(),BLK,FLAT);
+        cell(2,before ? 3 : 0,60,before ? "SPL":"MRG",SMALL,UI_ROUTING,BLK,FLAT);
     }
 }
 
@@ -454,7 +467,7 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
         const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
         unsigned category=entry ? add_category : at;
         if (category==LLFX_CAT_COUNT) {
-            line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:YEL);
+            line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:UI_ROUTING);
             continue;
         }
         const char *label=entry ? module_title(STORE_NAME(entry)) : llfx_categories[category].name;
@@ -468,6 +481,8 @@ static uint16_t shortcut_color(unsigned key)
     static const uint8_t accents[]={LLFX_CAT_DRV,LLFX_CAT_AMP,LLFX_CAT_MOD,LLFX_CAT_DLY,LLFX_CAT_REV,LLFX_CAT_CAB};
     return llfx_categories[accents[key]].color;
 }
+
+static const char split_modes[][8]={"STEREO","SUM","L/R","STEREO"};
 
 static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
 {
@@ -492,8 +507,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
         const char *part=parts[slot-CH_INSERT];
         for (unsigned i=0;(desc[7+i]=part[i]);++i) {}
     } else if (slot==CH_MERGE || slot==CH_SPLIT) {
-        static const char mode[][8]={"STEREO","SUM","L/R","STEREO"};
-        memcpy(desc,mode[fx_live.mode],8);
+        memcpy(desc,split_modes[fx_live.mode],8);
     }
     if (slot<FX_SLOTS) {
         char *end=desc;
@@ -513,7 +527,8 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (slot==CH_INPUT) memcpy(desc,gate.enabled?"Gate ON":"Gate OFF",gate.enabled?8:9);
     cell(1,0,47,fx_live.parallel && slot<FX_SLOTS ? parts[route_part(slot)] : "IN >",SMALL,
          slot==CH_INPUT ? BLK:UI_DIM,slot==CH_INPUT ? chain_color():BLK,FLAT);
-    cell(1,1,139,desc,MEDIUM,chain_color(),BLK,FLAT);
+    uint16_t accent=slot==CH_SPLIT || slot==CH_MERGE ? UI_ROUTING : chain_color();
+    cell(1,1,139,desc,MEDIUM,accent,BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
         line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
@@ -521,37 +536,9 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
         line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
         return;
     }
-    if (chain_level==CH_GAIN && slot==CH_SPLIT) {
-        line(1,"SPLIT",MEDIUM,UI_DIM,BLK);
-        line(2,"MODE",MEDIUM,chain_color(),UI_CARD);
-        line(3,desc,NAME,WHT,UI_CARD);
-        line(5,"Turn: mode   Push: done",SMALL,UI_DIM,BLK);
-        return;
-    }
-    if (chain_level==CH_MIX || chain_level==CH_GAIN) {
-        static const char *names[]={"VOL A","PAN A","VOL B","PAN B","BACK"};
-        unsigned b=route_balance(&fx_live);
-        const uint8_t *mix=fx_live.mode ? fx_live.mix : (const uint8_t[]){100-b,100,b,100};
-        line(0,"MERGE",NAME,WHT,BLK);
-        for (unsigned j=0;j<5;++j) {
-            char value[8]="";
-            if (j<4) {
-                unsigned v=mix[j];
-                if (!(j&1)) number(value,v);
-                else if (v==100) value[0]='C';
-                else {value[0]=v<100 ? 'L' : 'R'; number(value+1,v<100 ? 100-v : v-100);}
-            }
-            int pick=chain_choice==j;
-            uint16_t color=pick ? chain_color() : WHT;
-            cell(1+j,0,120,names[j],MEDIUM,color,BLK,FLAT);
-            cell(1+j,1,120,value,MEDIUM,pick && chain_level==CH_GAIN ? BLK : color,
-                 pick && chain_level==CH_GAIN ? chain_color() : BLK,FLAT);
-        }
-        return;
-    }
     signal_path(slot);
     const char *label=chain_action_label();
-    uint16_t fg=BLK,bg=chain_color();
+    uint16_t fg=BLK,bg=accent;
     if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
     if (loaded && (chain_level==CH_BLOCKS || moving))
         path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
@@ -652,6 +639,67 @@ static __attribute__((noinline,minsize)) void control_text(char *val,const FxIns
 
 #include "sequence_view.h"
 
+static unsigned bar_length(unsigned width,unsigned v,FxControl range)
+{
+    return 1+(range.max>range.min ? width*(v-range.min)/(range.max-range.min) : 0);
+}
+
+static const char *parameter_name(FxInstance *inst,unsigned k)
+{
+    return inst->image[33]==7 && k==2 ? "Volume" : (const char *)fx_param(inst->image,k);
+}
+
+static __attribute__((noinline,minsize)) void parameter_row(unsigned i,const char *name,const char *value,
+                                                           unsigned bar,uint16_t color,int sel,unsigned shape)
+{
+    uint16_t bg=sel ? UI_CARD : BLK;
+    int editing=sel && page==FX_EDIT;
+    cell(2+i,0,122,name,MEDIUM,sel?color:WHT,bg,shape);
+    target[2+i][0].bar=bar;
+    target[2+i][0].bar_color=editing ? YEL : color;
+    cell(2+i,1,118,value,NAME,editing ? YEL : WHT,bg,FLAT);
+}
+
+static __attribute__((noinline,minsize)) void parameter_edit(const char *name,const char *value,
+                                                            unsigned bar,unsigned shape,int foot)
+{
+    line(2,name,MEDIUM,WHT,UI_CARD);
+    uint16_t color=page==CHAIN_VIEW ? UI_ROUTING : YEL;
+    cell(3,0,240,value,NAME,color,UI_CARD,shape);
+    if (bar) {
+        target[3][0].bar=bar;
+        target[3][0].bar_color=color;
+    }
+    line(4,foot ? "MOD + PARA: LEARN" : "All scenes",MEDIUM,UI_DIM,BLK);
+    line(5,"Turn: value   Push: done",SMALL,UI_DIM,BLK);
+}
+
+static __attribute__((noinline,minsize)) void route_view(void)
+{
+    int split=chain_cursor==CH_SPLIT;
+    cell(0,0,240,split ? "SPLIT" : "MERGE",NAME,BLK,UI_ROUTING,FX_TITLE);
+    line(1,"2xHOME: back",SMALL,UI_DIM,BLK);
+    if (split) {
+        parameter_edit("MODE",split_modes[fx_live.mode],0,FLAT,0);
+        return;
+    }
+    static const char names[][6]={"VOL A","PAN A","VOL B","PAN B"};
+    unsigned b=route_balance(&fx_live);
+    const uint8_t *mix=fx_live.mode ? fx_live.mix : (const uint8_t[]){100-b,100,b,100};
+    for (unsigned j=0;j<4;++j) {
+        if (chain_level==CH_GAIN && j!=chain_choice) continue;
+        char value[8]="";
+        unsigned v=mix[j],shape=(j&1) ? PAN_BAR : FLAT;
+        if (shape==FLAT) number(value,v);
+        else if (v==100) value[0]='C';
+        else {value[0]=v<100 ? 'L' : 'R'; number(value+1,v<100 ? 100-v : v-100);}
+        unsigned width=chain_level==CH_GAIN ? 228 : 110;
+        unsigned bar=1+(width*v+100)/200;
+        if (chain_level==CH_GAIN) parameter_edit(names[j],value,bar,shape,0);
+        else parameter_row(j,names[j],value,bar,UI_ROUTING,j==chain_choice,shape);
+    }
+}
+
 static __attribute__((noinline,minsize)) void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
@@ -683,14 +731,8 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         const char *choice=fx_panel_choice(inst,fx_field,v,val);
         if (llp_learning==LEARN_FOOT && fx_selected==llp_learn_slot && fx_field==llp_learn_control) choice="LEARN";
         if (!choice) control_text(val,inst,fx_field,v,range.unit);
-        line(2,inst->image[33]==7 && fx_field==2 ? "Volume" : (const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
-        line(3,choice?choice:val,NAME,YEL,UI_CARD);
-        if (!choice) {
-            target[3][0].bar=1+(range.max>range.min ? 228*(v-range.min)/(range.max-range.min) : 0);
-            target[3][0].bar_color=YEL;
-        }
-        line(4,inst->foot_cc==fx_field+1 ? "MOD + PARA: LEARN" : "All scenes",MEDIUM,UI_DIM,BLK);
-        line(5,"Turn: value   Push: done",SMALL,UI_DIM,BLK);
+        parameter_edit(parameter_name(inst,fx_field),choice?choice:val,
+                       choice ? 0 : bar_length(228,v,range),FLAT,inst->foot_cc==fx_field+1);
         return;
     }
     for (unsigned i=0;i<FX_ROWS && view.first+i<view.end;++i) {
@@ -712,13 +754,8 @@ static __attribute__((noinline,minsize)) void edit_view(void)
         FxControl range=fx_view_control(inst,k);
         const char *choice=fx_panel_choice(inst,k,v,val);
         if (!choice) control_text(val,inst,k,v,range.unit);
-        int sel=k==fx_field;
-        uint16_t bg=sel ? UI_CARD : BLK;
-        uint16_t accent=sel && page==FX_EDIT ? YEL : color;
-        cell(2+i,0,122,inst->image[33]==7 && k==2 ? "Volume" : (const char *)fx_param(inst->image,k),MEDIUM,sel?color:WHT,bg,FLAT);
-        target[2+i][0].bar=1+(range.max>range.min ? 110*(v-range.min)/(range.max-range.min) : 0);
-        target[2+i][0].bar_color=accent;
-        cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
+        parameter_row(i,parameter_name(inst,k),choice?choice:val,bar_length(110,v,range),
+                      color,k==fx_field,FLAT);
     }
 
 }
@@ -1240,7 +1277,8 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
     if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
     if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
-    unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
+    unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ?
+        (chain_level==CH_MIX || chain_level==CH_GAIN ? 3 : 2) :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW || page==MASTER_EQ_VIEW || page==MIDI_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
@@ -1274,7 +1312,10 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
         }
 #endif
         if (screen==2) chain_view(faults);
-        if (screen==3) edit_view();
+        if (screen==3) {
+            if (page==CHAIN_VIEW) route_view();
+            else edit_view();
+        }
         if (screen==4) presets_view();
         if (screen==5) settings_view();
         if (screen==6) direct_view();

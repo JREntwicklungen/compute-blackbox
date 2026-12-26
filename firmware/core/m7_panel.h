@@ -790,7 +790,7 @@ static __attribute__((noinline,minsize)) void chain_panel_turn(int step)
         break;
     }
     case CH_MIX:
-        chain_choice=wrapped(chain_choice,step,5);
+        chain_choice=wrapped(chain_choice,step,4);
         break;
     case CH_GAIN: {
         FxSetup g=fx_live;
@@ -880,9 +880,8 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
             chain_merge(chain_choice);
         break;
     case CH_MIX:
-        if (chain_choice<4) {chain_level=CH_GAIN; return;}
-        rc=FX_OK;
-        break;
+        chain_level=CH_GAIN;
+        return;
     case CH_GAIN:
         if (chain_cursor==CH_MERGE) {chain_level=CH_MIX; return;}
         rc=FX_OK;
