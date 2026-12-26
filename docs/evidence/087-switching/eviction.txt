@@ -1,0 +1,4 @@
+PASS 64 cold, oldest hit, FIFO wrap, first evicted, full reprobe
+PASS new revision revalidates once, separate live state, new cold profile
+PASS resident identity, two states, damage, remount, upload, BPM and clock
+PASS previous REVERSE DELAY revision rings independently, 20 nonzero samples, new DSP silent

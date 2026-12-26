@@ -15,10 +15,10 @@ def manifest(version):
 
 
 class Pedal(EventPedal):
-    def __init__(self, modern, six):
+    def __init__(self, modern, six, version=None):
         super().__init__()
         self.product = ("BlackBox_" + str(974 + modern + 2 * six)).encode()
-        self.version = "0.8.6-lib6" if six else "0.8.5-lib6-proxy"
+        self.version = version or ("0.8.6-lib6" if six else "0.8.5-lib6-proxy")
         profile = "Modern" if modern else "Legacy"
         build = manifest(self.version)["build"]
         self.info = (
@@ -58,8 +58,7 @@ class Pedal(EventPedal):
         return super().usb(frame)
 
 
-def installer(browser, modern, six, target):
-    model = Pedal(modern, six)
+def connect_installer(browser, model, target):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -80,6 +79,36 @@ def installer(browser, modern, six, target):
     expect(page.locator("#d-fw")).to_have_text(
         "COMPUTE " + model.version, timeout=15000
     )
+    return page, errors
+
+
+def expect_package(page, target, modern):
+    loaded = page.evaluate(
+        "performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname)"
+    )
+    package = manifest(target)["packages"][int(modern)]
+    assert package["profile"] == ("Modern" if modern else "Legacy")
+    assert any(url.endswith("/" + package["file"]) for url in loaded)
+
+
+def same_lib6_update(browser, modern):
+    recommended, experimental = "0.8.6-lib6", "0.8.7-switching"
+    for installed, target in ((recommended, experimental), (experimental, recommended)):
+        page, errors = connect_installer(browser, Pedal(modern, True, installed), target)
+        expect_package(page, target, modern)
+        expect(page.locator("#migration-note")).to_be_hidden()
+        expect(page.locator("#clean-install-note")).to_be_hidden()
+        expect(page.locator("#install")).to_have_text("Install COMPUTE")
+        expect(page.locator("#install")).to_be_enabled()
+        for option in ("clean-install", "basic-modules"):
+            expect(page.locator("#" + option)).to_be_enabled()
+            expect(page.locator("#" + option)).not_to_be_checked()
+        assert not errors, errors
+        page.close()
+
+
+def installer(browser, modern, six, target):
+    page, errors = connect_installer(browser, Pedal(modern, six), target)
     note = page.locator("#migration-note")
     expect(note).to_be_visible()
     expect(note).to_contain_text("Charge the pedal")
@@ -88,12 +117,7 @@ def installer(browser, modern, six, target):
         expect(page.locator("#" + key)).to_be_disabled()
         expect(page.locator("#" + key)).not_to_be_checked()
     expect(page.locator("#install")).to_be_enabled()
-    loaded = page.evaluate(
-        "performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname)"
-    )
-    package = manifest(target)["packages"][int(modern)]
-    assert package["profile"] == ("Modern" if modern else "Legacy")
-    assert any(url.endswith("/" + package["file"]) for url in loaded)
+    expect_package(page, target, modern)
     if target not in ("0.8.6-lib6", "0.8.3-fix"):
         assert not errors, errors
         page.close()
@@ -159,6 +183,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         chrome = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for modern in (False, True):
+            same_lib6_update(chrome, modern)
             installer(chrome, modern, False, "0.8.6-lib6")
             for target in ("0.8.5-lib6-proxy", "0.8.4-dma", "0.8.3-fix"):
                 installer(chrome, modern, True, target)

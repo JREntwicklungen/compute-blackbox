@@ -62,11 +62,14 @@ assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
 const recommended="0.8.6-lib6";
-const publicLabels=["0.8.6-lib6 · Recommended","0.8.3-fix · LIB5 Legacy"];
-assert.deepEqual(installerChoices().map(build=>build.version),[recommended,defaultBuild]);
-for (const modern of [false,true]) {
-  const lib6=await loadBuild(recommended,modern);
+const experimental="0.8.7-switching";
+const publicVersions=[recommended,experimental,defaultBuild];
+const publicLabels=["0.8.6-lib6 · Recommended","0.8.7-switching · Experimental","0.8.3-fix · LIB5 Legacy"];
+assert.deepEqual(installerChoices().map(build=>build.version),publicVersions);
+for (const version of [recommended,experimental]) for (const modern of [false,true]) {
+  const lib6=await loadBuild(version,modern);
   assert.equal(lib6.layout,"LIB6");
+  if (version===experimental) assert.equal(lib6.build,"d3ae06b6b235");
   assert.equal(lib6.profile,modern ? "Modern" : "Legacy");
   assert.equal(lib6.product,modern ? "BlackBox_977" : "BlackBox_976");
 }
@@ -513,6 +516,7 @@ for (const [query, expected] of [
   ...fallbackLinks.map(version=>["?version="+version,recommended]),
   ["?version="+defaultBuild,defaultBuild],
   ["?version="+recommended,recommended],
+  ["?version="+experimental,experimental],
   ["?version=0.8.5-lib6-proxy","0.8.5-lib6-proxy"],
   ["?version=0.8.4-dma","0.8.4-dma"],
 ]) {
@@ -524,12 +528,12 @@ for (const [query, expected] of [
   assert.equal(el("firmware-version").value,expected);
   const options=el("firmware-version").options;
   assert.deepEqual(options.filter(option=>!option.hidden).map(option=>option.text),publicLabels);
-  if ([recommended,defaultBuild].includes(expected)) {
-    assert.equal(options.length,2);
+  if (publicVersions.includes(expected)) {
+    assert.equal(options.length,publicVersions.length);
   } else {
-    assert.equal(options.length,3);
-    assert.equal(options[2].value,expected);
-    assert.equal(options[2].disabled,true);
+    assert.equal(options.length,publicVersions.length+1);
+    assert.equal(options.at(-1).value,expected);
+    assert.equal(options.at(-1).disabled,true);
   }
   assert.equal(el("basic-modules").checked,false);
   assert.equal(el("clean-install").checked,false);

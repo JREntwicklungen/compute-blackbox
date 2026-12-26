@@ -440,6 +440,33 @@ static unsigned llp_module_entry(unsigned id)
     return entry;
 }
 
+#if COMPUTE_LIB6
+// Only borrow immutable code pinned across staging. Do not borrow completed
+// worker loans: fx_stage_image can reap those before allocating the new state.
+// A library replacement gets a new generation even for the same ID/version.
+static const uint8_t *llp_resident(const FxSetup *next,unsigned entry)
+{
+    const StoreEntry *e=library.entries+entry;
+    if (active_mode>=0 || worker_busy() || store_damaged[entry] || !e->generation) return NULL;
+    uint32_t ringing=sync_tails.ringing;
+    for (unsigned j=0;j<=2*FX_SLOTS || ringing;++j) {
+        const FxInstance *inst;
+        if (j<FX_SLOTS) inst=fx_live.slot[j];
+        else if (j<2*FX_SLOTS) inst=next->slot[j-FX_SLOTS];
+        else if (j==2*FX_SLOTS) inst=wet_retained(next);
+        else {
+            inst=fx_instances+__builtin_ctz(ringing);
+            ringing &= ringing-1;
+        }
+        if (!inst || fx_generation[inst-fx_instances]!=e->generation || inst->crc!=e->file_crc) continue;
+        const uint8_t *image=inst->image;
+        if (fx_u32(image+8)==e->size && fx_u32(image+12)==e->id &&
+            fx_u32(image+16)==e->version) return image;
+    }
+    return NULL;
+}
+#endif
+
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,unsigned *request)
 {
     if (!store_ready && store_mount()) return FX_IO;
@@ -448,18 +475,28 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
         unsigned id=p->slot[i].id;
         if (!id || next->slot[i]) continue; // Rollback can already own the exact live image.
         unsigned entry=llp_module_entry(id);
-        unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
+        const uint8_t *image=NULL;
+#if COMPUTE_LIB6
+        if (entry<STORE_SLOTS) image=llp_resident(next,entry);
+#endif
+        unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : image ? FX_OK : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED || rc==FX_ABI) {
             if (entry<STORE_SLOTS) store_damaged[entry]=rc==FX_ABI ? 2 : 1;
             *missing|=1u<<i; continue;
         }
         if (rc) return rc;
-        rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
+        // STORE_FX only. Use the pinned image or the just-validated transfer
+        // buffer. Both go through the same instance and tail ownership checks.
+        if (!image) image=fx_transfer;
+        rc=fx_stage_image(next,(FxCheckedImage){image},i,p->parallel);
         if (rc) {
             if (request) *request=rc==FX_INSTANCES ? 1 :
-                rc==FX_STATE_RAM ? fx_state_bytes(fx_transfer) : library.entries[entry].size;
+                rc==FX_STATE_RAM ? fx_state_bytes(image) : library.entries[entry].size;
             return rc;
         }
+#if COMPUTE_LIB6
+        fx_generation[next->slot[i]-fx_instances]=library.entries[entry].generation;
+#endif
     }
     // A legacy one-slot "parallel" actually ran in series.
     next->parallel=p->parallel && (p->mix_code || (p->slot[0].id && p->slot[1].id));
@@ -744,6 +781,9 @@ static int llp_ram_error(unsigned rc)
 static __attribute__((noinline,minsize)) void llp_note_failure(int slot,unsigned stage,unsigned rc,
     const FxSetup *next,unsigned requested)
 {
+#if DMA_EVIDENCE
+    ++dma_load_failures;
+#endif
     recall_diagnostic=(__typeof__(recall_diagnostic)){
         .from=llp_active,.to=slot,.stage=stage,.status=rc,.requested=llp_ram_error(rc) ? requested : 0,
     };
@@ -809,11 +849,22 @@ static void llp_displace(const FxSetup *retained)
     fm1_irq_on();
 }
 
+// A directory-only edit may advance the allocator watermark without
+// changing the current sound, its UID or its work checkpoint.
+static unsigned llp_sound_epoch(void)
+{
+#if COMPUTE_LIB6
+    return journal.tick;
+#else
+    return llp_generation;
+#endif
+}
+
 static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,unsigned scene,unsigned target_scene)
 {
     unsigned old_slot=llp_selected;
     unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
-    uint32_t generation=llp_generation;
+    uint32_t generation=llp_sound_epoch();
     int mode=park_preset_audio();
     if (mode<0) return FX_MODE;
     LlpWorking checkpoint;
@@ -829,8 +880,8 @@ static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,
     if (llp_exists(old_slot) && (old_slot!=slot || target_scene!=scene) &&
         (llp_write(slot,old_slot==slot ? old_scene : target_scene,NULL) ||
          llp_write(old_slot,old_scene,NULL))) return FX_IO;
-    if (keep_last_state && checkpoint.magic && checkpoint.bank==generation && llp_generation!=generation) {
-        checkpoint.bank=llp_generation;
+    if (keep_last_state && checkpoint.magic && checkpoint.bank==generation && llp_sound_epoch()!=generation) {
+        checkpoint.bank=llp_sound_epoch();
         if (llp_work_write(&checkpoint)) return FX_IO;
     }
     return FX_MODE;
@@ -978,6 +1029,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
         int changed=remember && (old_slot!=(unsigned)slot || target_scene!=cursor_scene);
         SmartGate previous_gate=gate;
+        __typeof__(tap) previous_tap=tap;
         // A successful explicit reload of the same slot invalidates an
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
@@ -1008,6 +1060,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
             llp_note_failure(slot,3,rc,NULL,0);
             llp_settings(&prior);
             gate=previous_gate;
+            tap=previous_tap;
             for (unsigned i=0;i<FX_SLOTS;++i)
                 if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
             fx_controls_written();
@@ -1051,7 +1104,7 @@ recalled:
     return rc;
 }
 
-static unsigned llp_load(unsigned slot,int create_empty)
+static unsigned llp_load_transaction(unsigned slot,int create_empty)
 {
     int old_mode=store_supported ? park_preset_audio() : -2;
     if (old_mode==-2) {
@@ -1070,8 +1123,38 @@ static unsigned llp_load(unsigned slot,int create_empty)
     }
     LlpPreset preset;
     if (create_empty) llp_empty_defaults(&preset);
-    else preset=llp_bank.preset[slot%LLP_PER_GROUP];
+    else preset=LLP_VALUE(slot);
     return llp_recall(slot,&preset,old_mode,1,create_empty);
+}
+
+static __attribute__((noinline,minsize)) unsigned llp_load(unsigned slot,int create_empty)
+{
+#if DMA_EVIDENCE
+    unsigned serial=dma_serial,from=llp_active+1,previous=dma_frames(active_mode);
+    DmaSource source=dma_source();
+    unsigned failures=dma_load_failures;
+#endif
+    unsigned rc=llp_load_transaction(slot,create_empty);
+#if DMA_EVIDENCE
+    int failed=failures!=dma_load_failures;
+    // A cold restore may itself publish a graph. Keep its decision intact
+    // and append a separate transaction result for the rejected target.
+    if (serial==dma_serial || (rc && recall_diagnostic.recovery>=3)) {
+        DmaEvent e={.previous=previous,.actual=dma_frames(active_mode)};
+        dma_log_event(&e,source,NULL);
+    }
+    DmaEntry *r=dma_last();
+    r->from=from;
+    r->to=slot+1;
+    r->status=rc;
+    r->event.actual=dma_frames(active_mode);
+    if (failed) {
+        r->stage=recall_diagnostic.stage | (recall_diagnostic.status<<2);
+        r->rollback=recall_diagnostic.recovery;
+        r->retry=recall_diagnostic.retry_status;
+    }
+#endif
+    return rc;
 }
 
 // Separate infrequent preset operations from the ALNK hot path in the XIP cache.
@@ -1091,7 +1174,7 @@ static unsigned llp_new(void)
 
 static __attribute__((noinline,minsize)) void llp_capture_work(LlpWorking *work)
 {
-    *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_generation,.preset=llp_edit};
+    *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_sound_epoch(),.preset=llp_edit};
     llp_capture(&work->preset);
     unsigned scene=work->preset.scene;
     work->preset.scene=saved_sound.scene;
@@ -1218,7 +1301,7 @@ static unsigned llp_restore_work(const LlpWorking *work,int mode)
     if (work->dirty && slot>=0) {
         unsigned rc=llp_cache(slot);
         if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
-        baseline=llp_bank.preset[slot%LLP_PER_GROUP];
+        baseline=LLP_VALUE(slot);
     } else llp_empty_defaults(&baseline);
     unsigned rc=llp_recall(slot,&work->preset,mode,0,0);
     if (!rc && work->dirty) saved_sound=baseline;
@@ -1233,7 +1316,7 @@ static unsigned llp_recover_work(void)
     LlpWorking work;
     unsigned rc=llp_work_mount(&work);
     if (!rc && !work.magic) {work_restore="No checkpoint"; rc=FX_ORDER;}
-    if (!rc && work.bank!=llp_generation) {work_restore="Checkpoint outdated"; rc=FX_ORDER;}
+    if (!rc && work.bank!=llp_sound_epoch()) {work_restore="Checkpoint outdated"; rc=FX_ORDER;}
     if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
     rc=llp_restore_work(&work,mode);
     if (rc) work_restore="Recall failed";
@@ -1298,7 +1381,12 @@ static int llp_boot(void)
     llp_work_reset();
     if (!store_supported || llp_mount()) return 0;
     if (keep_last_state && !llp_recover_work()) return 1;
-    if (!llp_exists(llp_selected)) return 0;
+    if (!llp_exists(llp_selected)) {
+#if COMPUTE_LIB6
+        llp_active=LLP_TEMP;
+#endif
+        return 0;
+    }
     unsigned rc=llp_apply(llp_selected);
     if (rc) adaptive_notice("Preset load failed");
     return 1;

@@ -20,11 +20,12 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 [**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
 
-## Current development release
+## Firmware and development
 
-The Firmware Installer offers two versions. Both support Legacy and Modern hardware.
+Development continues on `main` from the 0.8.7-switching codebase. The Firmware Installer offers three versions for Legacy and Modern hardware.
 
 - **0.8.6-lib6 · Recommended** is selected by default and adds PRESET BANK. [Firmware Installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [PRESET BANK and LIB6 transition guide](docs/PRESET-BANK.md)
+- **0.8.7-switching · Experimental** speeds up repeat preset changes. Updating from 0.8.6-lib6 or returning to it uses the standard in-place LIB6 update. [Install 0.8.7-switching](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.7-switching) · [Switching measurements](docs/evidence/087-switching/README.md)
 - **0.8.3-fix · LIB5 Legacy** keeps the LIB5 layout. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw)
 
 The earlier trial builds are available through direct links. [0.8.4-dma](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.4-dma) · [0.8.5-lib6-proxy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.5-lib6-proxy) · [Changelog](CHANGELOG.md)

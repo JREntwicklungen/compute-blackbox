@@ -1,5 +1,9 @@
 # COMPUTE · Migration engineering
 
+## Experimental LIB5 ↔ LIB6 path
+
+The [native migration protocol](LIB6.md) uses the original SPL and requires a direct, verified, same-device backup. It separates the 0x54000 and 0x48000 layouts, native services, and two profiles. The [test record](evidence/086-lib6/README.md) tracks software evidence and unresolved recovery cases. The earlier physical tests on this page cover other layouts. The public installer recommends 0.8.6-lib6 and offers 0.8.3-fix for LIB5. The 0.8.7-switching trial uses the same LIB6 layout. [Current installer and transition guide](PRESET-BANK.md)
+
 This page records implementation details and engineering evidence. For ordinary installation, backup and restoration see the [English Restore Guide](RESTORE-STOCK.md). The [previous detailed engineering record](https://github.com/alexknip-volgastimme/compute-blackbox/blob/416597ebcbe04ef9bd2f562bcb7944cdd00214ab/docs/RESTORE-STOCK.md) is preserved at its original revision, including older services, exact reproduction instructions, regional Flash tables and historical observations. Do not follow obsolete setup or migration steps from the historical record for a new operation.
 
 ## Validation status

@@ -547,11 +547,27 @@ static int fx_label(const uint8_t *p, unsigned n)
 
 static uint32_t fx_crc_update(uint32_t crc,const uint8_t *p,unsigned n)
 {
+#if COMPUTE_LIB6
+    // Same reflected CRC32, four bits per step. A 64-byte read-only table
+    // avoids a byte table in SRAM. Also works on unaligned tail fragments.
+    static const uint32_t nibble[16]={
+        0x00000000u,0x1db71064u,0x3b6e20c8u,0x26d930acu,
+        0x76dc4190u,0x6b6b51f4u,0x4db26158u,0x5005713cu,
+        0xedb88320u,0xf00f9344u,0xd6d6a3e8u,0xcb61b38cu,
+        0x9b64c2b0u,0x86d3d2d4u,0xa00ae278u,0xbdbdf21cu,
+    };
+    while (n--) {
+        crc^=*p++;
+        crc=(crc>>4)^nibble[crc&15];
+        crc=(crc>>4)^nibble[crc&15];
+    }
+#else
     for (unsigned i = 0; i < n; ++i) {
         crc ^= p[i];
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
+#endif
     return crc;
 }
 
@@ -1385,22 +1401,19 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 }
 #endif
 #if COMPUTE_ADAPTIVE
-static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal, unsigned frames)
+enum { PROFILE_AUX=1, PROFILE_RAW=2 };
+static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal, unsigned frames, unsigned ports)
 {
+    (void)ports;
 #if COMPUTE_M7
     // Exercise raw-reading modules during admission, with a scratch input
     // independent of the writable profiling signal and the live DMA banks.
     int32_t input[EFFECT_FRAMES*SLOTS];
     int32_t send[2*EFFECT_FRAMES];
     LlfxAuxAudio port={send,input,1,0};
-    if (fx_resources(inst->image)) {
-        memcpy(input,signal,frames*SLOTS*sizeof *input);
-        llfx_aux_set(params,&port);
-    }
-    if (fx_raw_input_requested(inst->image)) {
-        memcpy(input,signal,frames*SLOTS*sizeof *input);
-        fx_raw_input_port(inst->image,params,input);
-    }
+    if (ports) memcpy(input,signal,frames*SLOTS*sizeof *input);
+    if (ports&PROFILE_AUX) llfx_aux_set(params,&port);
+    if (ports&PROFILE_RAW) fx_raw_input_port(inst->image,params,input);
 #endif
     CpuStamp begin = cpu_stamp();
 #if COMPUTE_M7
@@ -1411,13 +1424,24 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();
 #if COMPUTE_M7
-    if (fx_resources(inst->image)) llfx_aux_set(params,NULL);
+    if (ports&PROFILE_AUX) llfx_aux_set(params,NULL);
 #endif
     unsigned span = end.tick - begin.tick, irq = end.interrupts - begin.interrupts;
     return span > irq ? span - irq : 0;
 }
 
-static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
+// The probe sees factory or migrated controls BEFORE LLP restore. Do not key
+// on the destination preset, nor on addresses of transient host ports.
+static uint32_t fx_profile_key(const FxInstance *inst)
+{
+    uint32_t key=fx_budget_key(inst);
+#if COMPUTE_M7
+    key=(key^clock_domain)*16777619u;
+#endif
+    return (key^fx_u32(inst->image+12))*16777619u ^ fx_u32(inst->image+16);
+}
+
+static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,unsigned ports)
 {
     enum { PITCH, HARMONIZER, OCTAVE };
     unsigned id = fx_u32(inst->image + 12);
@@ -1436,13 +1460,10 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
     }
 
     // Profile each installed binary once per boot, outside the audio IRQ.
-    static struct { uint32_t crc, mhz, peak[5]; } cache[3];
+    static struct { uint32_t crc, key, peak[5]; } cache[3];
     unsigned *peak = cache[kind].peak;
-    unsigned mhz=360;
-#if COMPUTE_M7
-    mhz=clock_domain;
-#endif
-    if (!peak[0] || cache[kind].crc != inst->crc || cache[kind].mhz!=mhz) {
+    uint32_t key=fx_profile_key(inst);
+    if (!peak[0] || cache[kind].crc != inst->crc || cache[kind].key!=key) {
         memset(peak, 0, sizeof cache[kind].peak);
         for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
             unsigned recent[8] = {0}, block = 0;
@@ -1472,7 +1493,7 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
                     phase += polyharm ? (at<8192 ? 286 : 56) : 9973;
                     signal[2*i] = signal[2*i+1] = ((int)(phase & 65535) - 32768) * 64;
                 }
-                unsigned ticks = fx_time_call(inst, params, signal, frames);
+                unsigned ticks = fx_time_call(inst, params, signal, frames, ports);
                 unsigned single = frames == 8 ? 0 : 1;
                 if (ticks > peak[single]) peak[single] = ticks;
                 if (frames == 16) {
@@ -1492,7 +1513,7 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
 #endif
             }
         }
-        cache[kind].mhz=mhz;
+        cache[kind].key=key;
         cache[kind].crc = inst->crc;
     }
     inst->ticks8 = peak[0];
@@ -1503,7 +1524,11 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
 
 static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
+    unsigned ports=0;
 #if COMPUTE_M7
+    // The port descriptors are immutable across all 1536 generic calls.
+    if (fx_resources(fresh->image)) ports|=PROFILE_AUX;
+    if (fx_raw_input_requested(fresh->image)) ports|=PROFILE_RAW;
     if (nam_effect(fresh)) {
         // A suffix executes concurrently on CPU1. Run it to advance the
         // model, but charge only the CPU0 prefix at the actual starting
@@ -1515,10 +1540,10 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
             unsigned peak=0;
             for (unsigned block=0;block<4;++block) {
                 p[5]=0;
-                unsigned ticks=fx_time_call(fresh,p,pcm,8);
+                unsigned ticks=fx_time_call(fresh,p,pcm,8,ports);
                 if (ticks>peak) peak=ticks;
                 p[5]=1;
-                fx_time_call(fresh,p,pcm,8);
+                fx_time_call(fresh,p,pcm,8,ports);
                 p[6]=0;
                 p[3]^=1;
             }
@@ -1530,8 +1555,30 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         return;
     }
 #endif
-    if (fx_profile_pitch(fresh)) return;
+    if (fx_profile_pitch(fresh,ports)) return;
     const uint8_t *image = fresh->image;
+#if COMPUTE_M7
+    // Reuse only the cold estimate for identical code, initial controls,
+    // tempo and clock. Never cache DSP state, a live measurement,
+    // a graph qualification or a decision. Normalization happens below.
+    typedef struct { uint32_t crc, key; uint16_t t8, t16; } Hint;
+#if COMPUTE_LIB6
+    enum { HINT_COUNT = 64 }; // 768 bytes, cleared at boot. FIFO, no writes on hits.
+#else
+    enum { HINT_COUNT = 8 };
+#endif
+    static Hint hints[HINT_COUNT];
+    static unsigned cursor;
+    uint32_t key=fx_profile_key(fresh);
+    for (unsigned i=0;active_mode<0 && i<HINT_COUNT;++i) {
+        const Hint *h=hints+i;
+        if (h->crc==fresh->crc && h->key==key && h->crc) {
+            fresh->ticks8=h->t8;
+            fresh->ticks16=h->t16;
+            return;
+        }
+    }
+#endif
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
         // This prepared instance is unpublished until admission succeeds.
         memset(fresh->state, 0, fx_state_bytes(image));
@@ -1540,7 +1587,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         // The host and the safety margin are already in the graph budget.
         // Do not turn a cheap call into a 20 us minimum at DMA8.
         unsigned peak = 0;
-        // Use the saved controls and a continuous, pitched input. Exercise
+        // Use the initial controls and a continuous, pitched input. Exercise
         // delayed analysis windows without charging unrelated parameter extremes.
         for (unsigned at=0;at<8192;at+=frames) {
             int32_t signal[EFFECT_FRAMES * SLOTS];
@@ -1551,26 +1598,35 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 #ifdef FX_PROFILE_FEED
             if (!(at%1024)) FX_PROFILE_FEED();
 #endif
-            unsigned ticks = fx_time_call(fresh, params, signal, frames);
+            unsigned ticks = fx_time_call(fresh, params, signal, frames, ports);
             if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
             if (ticks > peak) peak = ticks;
         }
         if (frames == 8) fresh->ticks8 = peak;
         else fresh->ticks16 = peak;
     }
+#if COMPUTE_M7
+    if (active_mode<0) hints[cursor++ % HINT_COUNT]=(Hint){fresh->crc,key,fresh->ticks8,fresh->ticks16};
+#endif
 }
 #endif
 
-static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
-{
-    if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
-    unsigned status = fx_validate(file, len);
-    if (status) {
-#if COMPUTE_ADAPTIVE
-        if (status == FX_ABI) adaptive_notice("LLFX incompatible");
+#if COMPUTE_LIB6
+// Foreground provenance lives outside .fx_states (executable bank capacity).
+// Zero means unverified, including temporary uploads and recycled instances.
+static uint32_t fx_generation[FX_BANKS];
 #endif
-        return status;
-    }
+
+// Internal hand-off from fx_validate or store_file in the same foreground
+// transaction. Never hold this view across writes to the transfer buffer.
+typedef struct { const uint8_t *bytes; } FxCheckedImage;
+
+static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxCheckedImage checked,
+                                                       unsigned slot, unsigned parallel)
+{
+    if (slot>=FX_SLOTS || parallel>1) return FX_BOUNDS;
+    const uint8_t *file=checked.bytes;
+    unsigned len=fx_u32(file+8);
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_WET
     // A rapid foreground edit can arrive before another audio block. Reap
@@ -1598,7 +1654,8 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
             current=fx_instances+__builtin_ctz(ringing);
             ringing &= ringing-1;
         }
-        if (!current || fx_u32(current->image+8) != len || memcmp(current->image,file,len)) continue;
+        if (!current || (current->image!=file &&
+            (fx_u32(current->image+8)!=len || memcmp(current->image,file,len)))) continue;
         unsigned other = 0;
         while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
         if (other < FX_SLOTS) continue;
@@ -1618,7 +1675,8 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         FxInstance *inst = fx_reserved(next, i);
         if (!inst) continue;
         used |= 1u << (inst - fx_instances);
-        if (!image && fx_u32(inst->image+8) == len && !memcmp(inst->image, file, len))
+        if (!image && (inst->image==file ||
+            (fx_u32(inst->image+8)==len && !memcmp(inst->image,file,len))))
             image = inst->image;
     }
     for (unsigned i = 0; i < FX_BANKS; ++i)
@@ -1683,6 +1741,9 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         FX_CODE_SYNC();
         image = free_bank;
     }
+#if COMPUTE_LIB6
+    fx_generation[fresh-fx_instances]=0;
+#endif
     memset(fresh, 0, sizeof *fresh);
 #if COMPUTE_ADAPTIVE
     fresh->state = state;
@@ -1835,6 +1896,20 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     next->parallel = parallel;
     if (!parallel) next->pre=next->mid=next->end=next->mix_code=0;
     return FX_OK;
+}
+
+// Untrusted upload, boot chain and editor inputs always validate here.
+static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+{
+    if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
+    unsigned status = fx_validate(file, len);
+    if (status) {
+#if COMPUTE_ADAPTIVE
+        if (status == FX_ABI) adaptive_notice("LLFX incompatible");
+#endif
+        return status;
+    }
+    return fx_stage_image(next,(FxCheckedImage){file},slot,parallel);
 }
 
 #if COMPUTE_M7

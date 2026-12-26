@@ -1,5 +1,11 @@
 # COMPUTE changelog
 
+## 0.8.7-switching · Experimental
+
+- Preset recall keeps 64 volatile profiling estimates, can reuse validated LIB6 images already in SRAM and validates newly read images once. DSP profiling windows and DMA admission are preserved. [Switching measurements and CI results](docs/evidence/087-switching/README.md)
+- The installer offers the verified Legacy and Modern packages from build `d3ae06b6b235`. Updates in both directions between 0.8.6-lib6 and 0.8.7-switching keep the existing LIB6 layout. [Install 0.8.7-switching](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.7-switching)
+- Experimental publication accepts 800 B more SRAM, 488 B more Flash and the documented IRQ differences. Physical pedal qualification remains open. The installer continues to recommend 0.8.6-lib6.
+
 ## Firmware Installer · LIB6 recommended
 
 - The installer defaults to [0.8.6-lib6 · Recommended](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.6-lib6). It also offers [0.8.3-fix · LIB5 Legacy](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix). Both versions include Legacy and Modern hardware packages.
