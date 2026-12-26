@@ -454,7 +454,9 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
             *missing|=1u<<i; continue;
         }
         if (rc) return rc;
-        rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
+        // STORE_FX only. store_file just verified the complete image and
+        // directory identity. Nothing may reuse fx_transfer between calls.
+        rc=fx_stage_image(next,(FxCheckedImage){fx_transfer},i,p->parallel);
         if (rc) {
             if (request) *request=rc==FX_INSTANCES ? 1 :
                 rc==FX_STATE_RAM ? fx_state_bytes(fx_transfer) : library.entries[entry].size;

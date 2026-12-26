@@ -1611,16 +1611,16 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 }
 #endif
 
-static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+// Internal hand-off from fx_validate or store_file in the same foreground
+// transaction. Never hold this view across writes to the transfer buffer.
+typedef struct { const uint8_t *bytes; } FxCheckedImage;
+
+static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxCheckedImage checked,
+                                                       unsigned slot, unsigned parallel)
 {
-    if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
-    unsigned status = fx_validate(file, len);
-    if (status) {
-#if COMPUTE_ADAPTIVE
-        if (status == FX_ABI) adaptive_notice("LLFX incompatible");
-#endif
-        return status;
-    }
+    if (slot>=FX_SLOTS || parallel>1) return FX_BOUNDS;
+    const uint8_t *file=checked.bytes;
+    unsigned len=fx_u32(file+8);
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_WET
     // A rapid foreground edit can arrive before another audio block. Reap
@@ -1885,6 +1885,20 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     next->parallel = parallel;
     if (!parallel) next->pre=next->mid=next->end=next->mix_code=0;
     return FX_OK;
+}
+
+// Untrusted upload, boot chain and editor inputs always validate here.
+static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+{
+    if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
+    unsigned status = fx_validate(file, len);
+    if (status) {
+#if COMPUTE_ADAPTIVE
+        if (status == FX_ABI) adaptive_notice("LLFX incompatible");
+#endif
+        return status;
+    }
+    return fx_stage_image(next,(FxCheckedImage){file},slot,parallel);
 }
 
 #if COMPUTE_M7
