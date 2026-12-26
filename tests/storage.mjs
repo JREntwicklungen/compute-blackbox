@@ -15,9 +15,11 @@ const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
 globalThis.fetch=async path=>new Response(await bytes(path));
 const kit=await basicFiles();
+const previous=await basicFiles("0.8.7-switching");
+assert(previous.every(e=>e.bytes[6]<5) && kit.some(e=>e.bytes[6]===5));
 const rollback=await basicFiles("0.5.2-dma3");
 assert.deepEqual(rollback.map(e=>e.id),kit.map(e=>e.id));
-assert.equal(rollback.filter((e,i)=>e.version<kit[i].version).length,9);
+assert.equal(rollback.filter((e,i)=>e.version<previous[i].version).length,9);
 assert.equal(kit.length,48);
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
 for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","JVM DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",

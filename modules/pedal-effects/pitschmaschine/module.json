@@ -5,9 +5,9 @@
   "category": "PIT",
   "foot_midi": true,
   "snapshot_bytes": 32,
-  "version": 14,
+  "version": 15,
   "sequence_profile": 6,
-  "abi_minor": 4,
+  "abi_minor": 5,
   "state_bytes": 18568,
   "latency_frames": 0,
   "factory_patterns": [

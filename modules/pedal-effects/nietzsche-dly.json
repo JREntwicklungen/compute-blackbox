@@ -1,10 +1,11 @@
 {
   "id": "0x4e445931",
-  "version": 3,
+  "version": 4,
   "shared_tables": true,
   "name": "NIETZSCHE DLY",
   "category": "DLY",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "sync_target": "TIME",
   "raw_input": true,
   "audio_headroom": true,
   "state_bytes": 40504,

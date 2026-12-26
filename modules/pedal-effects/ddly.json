@@ -1,10 +1,10 @@
 {
   "audio_headroom": true,
   "id": "0x44444c32",
-  "version": 9,
+  "version": 10,
   "name": "DIGITAL DELAY",
   "category": "DLY",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "no_jump_tables": true,
   "host_controls": true,
   "state_bytes": 83120,

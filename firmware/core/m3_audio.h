@@ -115,7 +115,7 @@ static unsigned m3_load(void)
 {
     unsigned load = 0;
 #if COMPUTE_M4
-    if (guitar_route.count) load = LOAD_EFFECTS;
+    if (guitar_route.count || guitar_route.scratch) load = LOAD_EFFECTS;
 #endif
     return load | (gate.enabled ? LOAD_GATE : 0) | (tuning ? LOAD_TUNER : 0) |
            (usb_audio.capture.enabled ? LOAD_IN : 0) |
@@ -293,7 +293,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
     if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
     if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
-    if (guitar_route.count) processed_load |= LOAD_EFFECTS;
+    if (guitar_route.count || guitar_route.scratch) processed_load |= LOAD_EFFECTS;
 #else
     processed_load = m3_available() ? m3_load() : 0;
 #endif

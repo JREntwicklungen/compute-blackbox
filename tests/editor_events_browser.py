@@ -520,11 +520,15 @@ class SyncPedal(EventPedal):
     def __init__(self):
         super().__init__()
         self.value = 0
-        image = (WEB/"modules/pedal-effects-v1/glitschmaschine.llfx").read_bytes()
+        # Firmware returns fixed-width labels even for compact LLFX. Use the
+        # decoded public index and check labels against the independent source.
+        controls = json.loads((WEB / "modules/controls.json").read_bytes())
+        params = next(entry["params"] for _, entry in controls.values() if entry["name"] == "GLITSCHMASCHINE")
         self.tables = [b"OFF".ljust(12,b"\0")+b"1/4".ljust(12,b"\0")]
         for k, count in [(3,24), (4,30)]:
-            start = 68 + 24*image[32] + struct.unpack_from("<H",image,68+24*k+22)[0]-1
-            self.tables.append(image[start:start+12*count])
+            choices = params[k]["choices"]
+            assert len(choices) == count
+            self.tables.append(b"".join(label.encode().ljust(12,b"\0") for label in choices))
 
     def request(self, body):
         if body[0] == 39:

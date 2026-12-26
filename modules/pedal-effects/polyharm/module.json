@@ -1,10 +1,10 @@
 {
   "audio_headroom": true,
   "id": "0x4841524d",
-  "version": 6,
+  "version": 7,
   "name": "POLYHARM",
   "category": "PIT",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "state_bytes": 18136,
   "latency_frames": 0,
   "parameters": [

@@ -280,7 +280,7 @@ static void test_home_with_effects(void)
     panel_lights(14500); assert(leds_byte&4);
     panel_push(); assert(direct_choice==LLFX_CAT_AMP);
     panel_push(); panel_push();
-    assert(fx_selected==5 && fx_live.slot[5] && !fx_live.slot[0]);
+    assert(fx_selected==2 && fx_live.slot[2] && !fx_live.slot[0]);
     shortcut_tap(5); assert(direct_level==DIRECT_EMPTY && direct_slot==6);
     keys_at(ROM_KEYS,15000);
     assert(!panel_buttons(ROM_KEYS,16999u*1000u*FM1_TICKS_PER_US));

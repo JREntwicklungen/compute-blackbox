@@ -27,14 +27,14 @@ typedef struct {
     const EffectInstance *active;
     int32_t *scratch;
 #if COMPUTE_M7
-    // Up to 16 active slots. Keep the route descriptor at 40 bytes on pi32.
+    // Up to 16 active slots. Coefficients are A-L, A-R, B-L, B-R in Q14.
     uint8_t count, split, pre, post;
     uint16_t gain[2], attack_listeners;
-    uint8_t raw_input:1, delay_b:1;
+    uint8_t raw_input:1, delay_b:1, mode:2;
     uint8_t align_suspended;
     void *aux[2];
     int32_t *align8; // Previous eight stereo frames of the faster branch
-    int position, target; // B gain, Q16
+    struct EffectGains { uint16_t q[4]; } position, target;
 #else
     size_t count, split;
     unsigned gain[2];
@@ -58,6 +58,8 @@ void effect_route_process(EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames);
 
 #if COMPUTE_M7
+enum { ROUTE_SUM=1, ROUTE_LR, ROUTE_STEREO };
+struct EffectGains effect_gains(const uint8_t mix[4]);
 void effect_chain_process(EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames);
 #endif

@@ -1,9 +1,10 @@
 {
   "id": "0x4652414D",
-  "version": 1,
+  "version": 2,
   "name": "FRAMERATE",
   "category": "SFX",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "sync_target": "RATE",
   "sample_rate": 48000,
   "state_bytes": 38488,
   "latency_frames": 0,

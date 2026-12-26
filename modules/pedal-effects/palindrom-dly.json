@@ -1,10 +1,11 @@
 {
   "id": "0x504c4431",
-  "version": 2,
+  "version": 3,
   "name": "PALINDROM DLY",
   "lcd_name": "PALINDROM DLY",
   "category": "DLY",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "sync_target": "TIME",
   "raw_input": true,
   "audio_headroom": true,
   "state_bytes": 63044,

@@ -22,9 +22,10 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-Development continues on `main` from the 0.8.7-switching codebase. The Firmware Installer offers three versions for Legacy and Modern hardware.
+The Firmware Installer offers four versions for Legacy and Modern hardware.
 
 - **0.8.6-lib6 · Recommended** is selected by default and adds PRESET BANK. [Firmware Installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [PRESET BANK and LIB6 transition guide](docs/PRESET-BANK.md)
+- **0.8.8 · Experimental** adds LLFX 1.5, automatic placement, polyphonic MIDI and per-branch volume and pan. [Install 0.8.8](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.8) over either LIB6 release without a clean install or a library refresh. Back up before switching versions. Older firmware cannot use ABI 1.5 effects, new parallel presets or expanded Micro Preset banks. The old MIDIMASCHINE requires earlier firmware.
 - **0.8.7-switching · Experimental** speeds up repeat preset changes. Updating from 0.8.6-lib6 or returning to it uses the standard in-place LIB6 update. [Install 0.8.7-switching](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.7-switching) · [Switching measurements](docs/evidence/087-switching/README.md)
 - **0.8.3-fix · LIB5 Legacy** keeps the LIB5 layout. In LIVE, a short press of RIGHT changes the scene or preset on release. Holding RIGHT for 300 ms sends one press to its local LLFX assignment. Release ends the local hold. [Install 0.8.3-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.8.3-fix) · [Footswitch and MIDI guide](docs/MIDI-CONTROL.md#live-fsw)
 
@@ -84,7 +85,7 @@ These results establish boot and factory-bank verification on one physical Black
 
 ## Play it on the pedal
 
-- Use up to 16 effect slots in series or create a parallel branch within the chain. Hold PARA on an effect and choose **Insert before → SPLIT**; tap **MERGE** to adjust the branch balance. DSP and memory determine actual capacity.
+- Use up to 16 effect slots in series or create a parallel branch within the chain. Hold PARA on an effect and choose **Insert before → SPLIT**; on 0.8.8 choose SUM, L/R or STEREO and tap **MERGE** to set volume and pan for each branch. Earlier versions use a single balance control. DSP and memory determine actual capacity.
 - Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
 - Recall and edit sounds without a computer. The pedal opens on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. Short taps on the six effect keys cycle through their categories. Hold the open effect's key for 0.7 s to toggle bypass and keep holding to 1.4 s to open **Replace FX**. MOD waits for release so it can also work as Shift. On CHAIN, the longer hold opens replacement directly.
 - Choose scene or preset navigation for LIVE footswitches. Assign external MIDI commands globally, map an expression pedal to one or more parameters, and control effect-specific hold, latch and ramp functions. [MIDI guide](docs/MIDI-CONTROL.md)

@@ -1,10 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x5343485a",
-  "version": 10,
+  "version": 11,
   "name": "SCHWARZLOCH",
   "category": "REV",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "sync_target": "MOD RATE",
   "sample_rate": 48000,
   "state_bytes": 64820,
   "latency_frames": 0,

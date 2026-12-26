@@ -31,12 +31,13 @@ return_ceiling = math.ceil(7460000 * return_gain) + 2
 
 def packaged_entry(work):
     b = package.read_bytes()
-    assert b[6] == 4 and b[32] == len(spec["parameters"]) + 1 and b[35] == 0
+    assert b[6] == 5 and b[32] == len(spec["parameters"]) + 2 and b[35] == 0
     assert b[60:62] == bytes(2) and int.from_bytes(b[62:64], "little") == 600
     option = 68 + 24*tails["index"]
     assert b[option:option+6] == b"TAILS\0" and b[option+19:option+22] == bytes((4,72,1))
     assert b[option+16] == int(tails["default"])
     assert b[option+43:option+46] == bytes((6,73,5))
+    assert b[option+67:option+70] == bytes((12,78,1))
     assert int.from_bytes(b[-4:], "little") == zlib.crc32(b[:-4])
     assert int.from_bytes(b[26:28], "little") + (int.from_bytes(b[38:40], "little") << 16) == ct.sizeof(State)
     payload = (68 + 24*b[32] + int.from_bytes(b[64:68], "little") + 15) & ~15

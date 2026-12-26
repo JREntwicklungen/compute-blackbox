@@ -5,13 +5,13 @@ static struct {
     volatile uint32_t ringing;
 } sync_tails;
 // Longest quiet window is 65535 ms * 48 frames, below 2^24.
-static struct { unsigned frames:24, level:8; } sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
+static struct { unsigned frames; TailLevel level; } sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
 
 static __attribute__((noinline,minsize)) int fx_tails_on(const FxInstance *inst)
 {
     unsigned n=inst->image[32];
 #if COMPUTE_M7
-    if (inst->foot_cc) n-=2;
+    if (inst->foot_cc) n=inst->foot_cc-2;
 #endif
     while (n && fx_control(inst->image,n-1).unit>=LLFX_UNIT_SYNC) --n;
     return !n || fx_control(inst->image,n-1).unit!=LLFX_UNIT_TAILS || fx_get(inst,n-1);
@@ -135,9 +135,9 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
             inst->process(inst->state,inst->value,echo,n);
 #endif
             unsigned loud=0;
-            float gain=sync_quiet[i].level*.01f;
+            TailLevel gain=sync_quiet[i].level;
             for (unsigned j=0;j<2*n;++j) {
-                int sample=sync_quiet[i].level==100 ? echo[j] : (int)(echo[j]*gain);
+                int sample=gain.q[j&1]==16384 ? echo[j] : (int)(((int64_t)echo[j]*gain.q[j&1])>>14);
                 loud |= echo[j]>1 || echo[j]< -1;
                 if (guitar) tx[j]=wet_add(dry[j],sample);
             }

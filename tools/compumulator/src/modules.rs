@@ -38,7 +38,7 @@ impl Modules {
                 continue;
             };
             let code = half(28);
-            let mut payload = if header[6] == 4 {
+            let mut payload = if header[6] >= 4 {
                 (68u64 + 24 * header[32] as u64 + word(64) as u64 + 15) & !15
             } else {
                 64 + 16 * header[32] as u64

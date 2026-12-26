@@ -1,11 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x4D505245",
-  "version": 2,
+  "version": 3,
   "name": "MIC PRE",
   "category": "FX",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "placement": "INPUT",
   "state_bytes": 136,
   "latency_frames": 0,
   "parameters": [

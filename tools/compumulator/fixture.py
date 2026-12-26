@@ -34,9 +34,12 @@ def prepare(
         raise ValueError("legacy presets default to long tap mute")
     route = parallel if isinstance(parallel, list) else None
     if route is not None:
-        if len(route) != 4 or any(type(x) != int for x in route):
-            raise ValueError("expected [pre, mid, end, balance]")
-        pre, mid, end, balance = route
+        if len(route) not in (4,8) or any(type(x) != int for x in route):
+            raise ValueError("expected [pre, mid, end, balance] or [pre, mid, end, mode, volA, panA, volB, panB]")
+        pre, mid, end = route[:3]
+        balance = route[3] if len(route)==4 else 50
+        if len(route)==8 and (route[3] not in (1,2,3) or any(not 0<=v<=200 for v in route[4:])):
+            raise ValueError("invalid Split/Merge controls")
         if not (0 <= pre <= mid <= end <= 16 and pre < end and 0 <= balance <= 100):
             raise ValueError("invalid routing")
     if len(paths) > 16 or (route is None and parallel and len(paths) > 2):
@@ -101,7 +104,7 @@ def prepare(
         raise ValueError("LLP2 supports eight MIDI mappings")
     cc_seen = {16}
     ranges = bytearray(36)
-    extended = False
+    extended = route is not None and len(route)==8
     for i, mapping in enumerate(mappings):
         cc, slot, control, *flags = mapping
         kind = 2 if flags[:1] == ["stable"] else 1
@@ -118,7 +121,7 @@ def prepare(
             ranges[32] |= 1 << i
         extended |= bool(flags) or cc in cc_seen
         if (not 0 <= cc <= 127
-                or not 0 <= slot < len(paths) or not 0 <= control <= (255 if slot_files[slot][4]&64 else 191 if kind==2 else 128)):
+                or not 0 <= slot < len(paths) or not 0 <= control <= (255 if slot_files[slot][4]&64 else 191 if kind==2 else 192 if slot_files[slot][33] in (4, 6) else 128)):
             raise ValueError("invalid CC mapping")
         cc_seen.add(cc)
         struct.pack_into("4B", preset, 4 * i, kind, cc, slot, control)
@@ -145,7 +148,13 @@ def prepare(
         0xC31F,
     )
     if route is not None:
-        preset[425] |= (balance + 1) << 1
+        if len(route)==8:
+            mode, vol, pan, other, right = route[3:]
+            preset[424] |= mode<<2 | 16 | (vol>>7)<<5
+            preset[425] |= (vol&127)<<1
+            ranges[33:] = bytes([pan,other,right])
+        else:
+            preset[425] |= (balance + 1) << 1
         preset[426] |= pre << 3
         preset[430] |= mid << 3
         preset[431] |= end << 3
@@ -222,7 +231,7 @@ def set_parameters(preset, files, params):
         data = files[slot]
         offset = 32 + 24 * slot
         count = data[32]
-        packed = data[6] == 4
+        packed = data[6] >= 4
         wide = bool(data[4] & 64)
         sequence = data[33] in (4, 6)
         snapshot = 32 if wide else 24 if sequence else 16
@@ -243,6 +252,8 @@ def set_parameters(preset, files, params):
             if packed:
                 d = data[68 + 24 * i : 92 + 24 * i]
                 name = d[:12].split(b"\0")[0].decode()
+                if data[6]==5 and d[19]==6 and data[68+24*(count-1)+19]==12:
+                    name = "DIVISION"
                 low, high, initial, step = struct.unpack_from("<3HB", d, 12)
             else:
                 d = data[64 + 16 * i : 80 + 16 * i]
@@ -397,7 +408,7 @@ def lib6_fixture(data):
         page=bytearray(3840)
         struct.pack_into("<4sIBBQBBB",page,0,b'BNK6',1,g,len(records),g+2,entries[0][0],entries[0][0],1)
         for i,(slot,preset) in enumerate(records):
-            struct.pack_into("<BHIB",page,24+i*8,slot,736,crc32(preset),preset[424]|((preset[434]>>3)&7)<<2)
+            struct.pack_into("<BHIB",page,24+i*8,slot,736,crc32(preset),(preset[424]&3)|((preset[434]>>3)&7)<<2)
             page[64+i*16:80+i*16]=preset[53:416:24]
             page[160+i*736:896+i*736]=preset
         struct.pack_into("<I",page,152,crc32(page[160:256]))

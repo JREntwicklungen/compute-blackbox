@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x46455443",
-  "version": 5,
+  "version": 6,
   "name": "FET COMP",
   "category": "CMP",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "state_bytes": 56,
   "latency_frames": 0,
   "parameters": [

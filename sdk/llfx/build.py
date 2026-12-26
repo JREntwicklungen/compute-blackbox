@@ -22,11 +22,52 @@ def label(value, width):
     return raw.ljust(width, b"\0")
 
 
+PLACEMENTS = "AUTO INPUT DYNAMICS PITCH DRIVE AMP CAB EQ MOD SFX DELAY REVERB OUTPUT".split()
+
+
+def compact_labels(choices):
+    """Split only at format changes. Text exceptions retain their exact bytes."""
+    from itertools import groupby
+
+    def number(text):
+        m = re.fullmatch(r"([+-]?)(0|[1-9]\d*)(?:\.(\d{1,4}))?([^0-9.].*|)", text)
+        if m:
+            sign, whole, fraction, suffix = m.groups()
+            digits = len(fraction or "")
+            value = int(sign + whole + (fraction or ""))
+            if (-32768 <= value <= 32767 and len(suffix) <= 5 - bool(digits)
+                    and (not sign or value)):
+                return (digits, suffix), value
+        return None, text
+
+    out = bytearray()
+    first = 0
+    for fmt, group in groupby(map(number, choices), key=lambda row: row[0]):
+        values = [v for _, v in group]
+        n = len(values)
+        rows = choices[first:first+n]
+        first += n
+        if fmt:
+            precision, suffix = fmt
+            plus = any(c.startswith("+") for c in rows)
+            if all((plus and v > 0) == c.startswith("+") for c, v in zip(rows, values)):
+                delta = values[1] - values[0] if n > 1 else 0
+                linear = (n > 1 and -32768 <= delta <= 32767 and
+                          all(v == values[0]+i*delta for i, v in enumerate(values)))
+                data = [values[0], delta] if linear else values
+                out.extend((n, 1 + precision + 8*plus + 16*linear + 32*len(suffix)))
+                out += suffix.encode("ascii") + struct.pack("<" + "h"*len(data), *data)
+                continue
+        out.extend((n, 0))
+        out += b"".join(label(c, 12) for c in rows)
+    return bytes(out)
+
+
 def snapshot_size(spec):
     minor = spec.get("abi_minor", 1)
     legacy = 24 if spec.get("factory_patterns") else 8 if minor == 1 else 16
     size = spec.get("snapshot_bytes", legacy)
-    if type(size) is not int or (size != legacy and (size != 32 or minor != 4 or spec.get("nam_layer_split"))):
+    if type(size) is not int or (size != legacy and (size != 32 or minor < 4 or spec.get("nam_layer_split"))):
         raise ValueError("unsupported snapshot size for this LLFX port")
     return size
 
@@ -85,7 +126,9 @@ def presentation(spec, ui, names, meta):
     if set(setup) - {"sync", "fields"}:
         raise ValueError("unknown setup option")
     settings = [p["name"] for p in spec["parameters"] if p.get("unit") == "tails"]
-    native = [p["name"] for p in spec["parameters"] if p.get("unit") == "sync"]
+    native = [p["name"] for p in spec["parameters"] if p.get("unit") == "sync" and not spec.get("sync_target")]
+    if spec.get("sync_target"):
+        setup["sync"] = "SYNC"
     if native and "sync" in setup:
         raise ValueError("native sync is already bound")
     settings += native or ([setup["sync"]] if "sync" in setup else [])
@@ -253,38 +296,41 @@ def module_metadata(spec, ui=None):
     dma = spec.get("min_dma_frames", 8)
     has_dma = "min_dma_frames" in spec
     fft = spec.get("real_fft2048", False)
-    if type(fft) is not bool or (fft and (spec.get("abi_minor") != 4 or
+    if type(fft) is not bool or (fft and (spec.get("abi_minor") not in (4, 5) or
             not spec.get("async_wet") or spec["state_bytes"] < 4*2050)):
         raise ValueError("real_fft2048 requires ABI 1.4 async wet and a 2050-word state prefix")
     split_fft = spec.get("split_fft256", False)
     split = spec.get("split", {})
     if type(split_fft) is not bool or (split_fft and (
-            spec.get("abi_minor") != 4 or split.get("resource") != "LIR1" or
+            spec.get("abi_minor") not in (4, 5) or split.get("resource") != "LIR1" or
             split.get("block_frames") != 128 or "mode_control" in split)):
         raise ValueError("split_fft256 requires ABI 1.4 SPL1 with 128-frame blocks")
     fft = fft or split_fft
     retain = spec.get("retain_bypass_state", False)
-    if type(retain) is not bool or (retain and (spec.get("abi_minor") != 4 or
+    if type(retain) is not bool or (retain and (spec.get("abi_minor") not in (4, 5) or
             spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split") or
             spec["state_bytes"] < 16)):
         raise ValueError("retain_bypass_state requires synchronous ABI 1.4 with at least 16 state bytes")
     raw_input = spec.get("raw_input", False)
     if type(raw_input) is not bool:
         raise ValueError("raw_input must be boolean")
-    if raw_input and (spec.get("abi_minor") != 4 or spec.get("sample_rate", 48000) != 48000 or
+    if raw_input and (spec.get("abi_minor") not in (4, 5) or spec.get("sample_rate", 48000) != 48000 or
                       spec.get("async_wet") or spec.get("nam_layer_split")):
         raise ValueError("raw_input requires a CPU0 or SPL1 head at 48 kHz and ABI 1.4")
     midi_in, midi_out = spec.get("midi_in"), spec.get("midi_out", False)
     midi_tail = spec.get("midi_split_tail", False)
     midi = midi_in is not None or midi_out
     if type(midi_out) is not bool or (midi_in is not None and not isinstance(midi_in, dict)) or (
-        midi and (spec.get("abi_minor") != 4 or spec.get("nam_layer_split"))):
+        midi and (spec.get("abi_minor") not in (4, 5) or spec.get("nam_layer_split"))):
         raise ValueError("MIDI I/O requires packed ABI 1.4 and a supported port")
     if type(midi_tail) is not bool or (midi_tail and (not midi or not spec.get("split") or "mode_control" in spec["split"])):
         raise ValueError("MIDI split tail requires SPL1 and MIDI I/O")
-    voice = spec.get("midi_voice", False)
-    if type(voice) is not bool or (voice and (not midi_out or spec.get("split") or spec.get("async_wet"))):
-        raise ValueError("managed MIDI voice requires synchronous MIDI output")
+    if "midi_voice" in spec:
+        raise ValueError("mono midi_voice retired, use ABI 1.5 midi_voices")
+    voices = spec.get("midi_voices", 0)
+    if type(voices) is not int or not 0 <= voices <= 12 or (voices and (
+            spec.get("abi_minor") != 5 or not midi_out)):
+        raise ValueError("midi_voices requires ABI 1.5 MIDI output and at most 12 voices")
     midi_fields = b""
     if midi:
         rx = midi_in or {}
@@ -292,7 +338,7 @@ def module_metadata(spec, ui=None):
         types = ("note", "poly_pressure", "cc", "pc", "channel_pressure", "bend", "common", "realtime", "sysex")
         def mask(values, names):
             return sum(1 << names.index(value) for value in set(values))
-        flags = int(midi_in is not None) | (int(midi_out) << 1) | (int(midi_tail) << 2) | (int(voice) << 3)
+        flags = int(midi_in is not None) | (int(midi_out) << 1) | (int(midi_tail) << 2) | (voices << 4)
         channels, bus = rx.get("channels", 65535), rx.get("bus", 0)
         if not 0 <= channels <= 65535 or not 0 <= bus <= 15:
             raise ValueError("invalid MIDI channel mask or bus")
@@ -304,7 +350,7 @@ def module_metadata(spec, ui=None):
         raise ValueError("max_instances must be 1..255")
     if not isinstance(ports, dict) or set(ports) - {"send","return"}:
         raise ValueError("invalid auxiliary audio ports")
-    if ports and (spec.get("abi_minor") != 4 or spec.get("sample_rate",48000) != 48000 or
+    if ports and (spec.get("abi_minor") not in (4, 5) or spec.get("sample_rate",48000) != 48000 or
                   (spec.get("split") and "mode_control" not in spec["split"]) or
                   any(spec.get(k) for k in ("async_wet","nam_layer_split","sync_tail_ms"))):
         raise ValueError("AUX requires synchronous stereo PCM24 at 48 kHz")
@@ -332,7 +378,7 @@ def module_metadata(spec, ui=None):
     names = [p["name"] for p in params]
     meta, ui = presentation(spec, ui, names, meta)
     order = meta.get("order", names)
-    if spec["abi_minor"] != 4 or len(set(names)) != len(names) or sorted(names) != sorted(order):
+    if spec["abi_minor"] not in (4, 5) or len(set(names)) != len(names) or sorted(names) != sorted(order):
         raise ValueError("metadata requires packed controls and a unique display order")
 
     def condition(rule):
@@ -425,7 +471,7 @@ def module_metadata(spec, ui=None):
     for old in layouts:
         tag = old.get("tag", "P")
         count = old["count"]
-        if tag not in ("P", "N", "W", "X") or not 1 <= count <= (255 if tag=="X" else 128):
+        if tag not in ("P", "N", "W", "X") or not 1 <= count <= (255 if tag=="X" else 192 if tag=="W" else 128):
             raise ValueError("invalid source layout")
         result += struct.pack("<cBI", tag.encode(), count, int(old["schema"], 0))
         for name in names:
@@ -532,7 +578,7 @@ def micro_bank(spec):
                     or (value-param["min"]) % param["step"]):
                 raise ValueError(f"invalid micro preset value for {param['name']}")
             packed |= value << bit
-            bit += (param.get("bits", max(1, param["max"].bit_length())) if minor == 4
+            bit += (param.get("bits", max(1, param["max"].bit_length())) if minor >= 4
                     else 8 if minor == 1 else 16)
         bank.extend(name + packed.to_bytes(size, "little"))
     return bank + struct.pack("<H", len(bank)+2)
@@ -540,7 +586,7 @@ def micro_bank(spec):
 
 def foot_controls(spec):
     """Append the standard pair without renumbering the module's controls."""
-    if spec["foot_midi"] is not True or spec.get("abi_minor") != 4:
+    if spec["foot_midi"] is not True or spec.get("abi_minor") not in (4, 5):
         raise ValueError("foot_midi requires packed ABI 1.4")
     controls = [dict(name="FOOT SOURCE", min=0, max=3, default=0, step=1,
                      choices=["LOCAL", "MIDI", "BOTH", "OFF"]),
@@ -564,6 +610,35 @@ def foot_controls(spec):
     return controls
 
 
+def clock_pair(spec):
+    """Keep the original division and foot coordinates. Append one enable bit."""
+    target = spec["sync_target"]
+    params = spec["parameters"]
+    if spec.get("abi_minor") != 5 or spec.get("factory_patterns") or target not in [p["name"] for p in params]:
+        raise ValueError("sync_target requires an ABI 1.5 free control")
+    i, = [i for i, p in enumerate(params) if p.get("unit") == "sync"]
+    clock = params[i]
+    enabled = int(bool(clock["default"]))
+    clock.update(name="DIVISION", lcd_name=target, min=1, default=clock["default"] or 4)
+    params.append(dict(name="SYNC", unit="sync_enable", min=0, max=1, step=1, default=enabled))
+    for row in spec.get("micro_presets", []):
+        values = row["values"]
+        values.append(int(bool(values[i])))
+        values[i] = values[i] or 4
+    meta = spec.setdefault("metadata", {})
+    visible = meta.setdefault("visible", {})
+    visible[target] = [["SYNC", 0]]
+    visible["DIVISION"] = [["SYNC", 1]]
+    stable = meta.get("stable")
+    if stable:
+        stable["DIVISION"] = stable.pop("SYNC")
+        wide = snapshot_size(spec) == 32
+        stable["SYNC"] = [max(start+width for start, width in stable.values()), 1 if wide else 2]
+        if wide:
+            meta["stable_schema"] = meta.get("stable_schema", 1)+1
+            meta.setdefault("stable_since", {})["SYNC"] = meta["stable_schema"]
+
+
 def build(module, source, output, defines, version):
     spec = json.loads(module.read_text())
     # The host owns spillover. Keep its saved bit and all later offsets
@@ -575,13 +650,15 @@ def build(module, source, output, defines, version):
         spec["parameters"].insert(option["index"], dict(name="TAILS", unit="tails",
             min=0, max=1, step=1, default=int(option["default"]), bits=option.get("bits", 1)))
     foot = foot_controls(spec) if "foot_midi" in spec else []
+    if "sync_target" in spec:
+        clock_pair(spec)
     category = category_tag(spec["category"]) if "category" in spec else None
     rate = spec.get("sample_rate", 48000)
     if rate not in (48000, 96000):
         raise ValueError("unsupported LLFX build rate")
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain"))
     shared_tables = spec.get("shared_tables", False)
-    if type(shared_tables) is not bool or (shared_tables and spec.get("abi_minor") != 4):
+    if type(shared_tables) is not bool or (shared_tables and spec.get("abi_minor") not in (4, 5)):
         raise ValueError("shared_tables requires packed ABI 1.4")
     optimize = spec.get("optimize", "size")
     if optimize not in ("size", "speed"):
@@ -605,7 +682,7 @@ def build(module, source, output, defines, version):
     if len(set(p["unit"] for p in native)) != len(native):
         raise ValueError("duplicate native control")
     for p in native:
-        if (spec.get("abi_minor", 1) < 2 or p["min"] != int(bool(spec.get("factory_patterns")) and p["unit"]=="sync") or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
+        if (spec.get("abi_minor", 1) < 2 or p["min"] != int(bool(spec.get("factory_patterns") or spec.get("sync_target")) and p["unit"]=="sync") or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
                 or p["step"] != 1 or "choices" in p):
             raise ValueError("invalid native control descriptor")
     if native:
@@ -617,22 +694,22 @@ def build(module, source, output, defines, version):
     sequence_profile = spec.get("sequence_profile", 4)
     if sequence_profile not in (4, 6) or ("sequence_profile" in spec and patterns is None):
         raise ValueError("invalid sequence port profile")
-    if patterns is not None and (not native or spec.get("abi_minor") != 4 or
+    if patterns is not None and (not native or spec.get("abi_minor") not in (4, 5) or
             spec.get("async_wet") or spec.get("split") or spec.get("sync_tail_ms") or
             len(patterns) != 4 or any(len(row) != 16 or any(not -24 <= x <= 24 for x in row) for row in patterns)):
         raise ValueError("invalid synchronous pitch sequence profile")
     wet = spec.get("async_wet")
     if wet is not None:
-        if (spec.get("abi_minor") not in (2, 4) or wet["block_frames"] not in (32, 64, 128) or
+        if (spec.get("abi_minor") not in (2, 4, 5) or wet["block_frames"] not in (32, 64, 128) or
                 wet["return_blocks"] != 2 or not 1 <= wet["tail_quiet_ms"] <= 65535):
             raise ValueError("unsupported wet block, return latency or silence window")
         defines = [*defines, f"LLFX_WET_FRAMES={wet['block_frames']}"]
     minor = spec.get("abi_minor", 1)
     split = spec.get("split")
-    if spec.get("nam_layer_split") and (minor!=4 or rate!=48000 or host or wet or split or
+    if spec.get("nam_layer_split") and (minor<4 or rate!=48000 or host or wet or split or
             patterns or spec.get("sync_tail_ms") or spec["latency_frames"]!=8):
         raise ValueError("NAM Layer Split requires packed controls and an 8-frame return")
-    if minor not in (1, 2, 3, 4) or (minor == 3 and split is None) or (split is not None and minor < 3):
+    if minor not in (1, 2, 3, 4, 5) or (minor == 3 and split is None) or (split is not None and minor < 3):
         raise ValueError("ABI 1.3 requires the split execution descriptor")
     if split is not None and not isinstance(split, dict):
         raise ValueError("split must be a descriptor object")
@@ -641,7 +718,7 @@ def build(module, source, output, defines, version):
 
     dynamic = spec.get("dynamic_latency", False)
     if type(dynamic) is not bool or (dynamic and (
-            minor != 4 or wet is not None or split is not None or spec.get("nam_layer_split")
+            minor < 4 or wet is not None or split is not None or spec.get("nam_layer_split")
             or rate != 48000)):
         raise ValueError("dynamic_latency requires synchronous CPU0 ABI 1.4 at 48 kHz")
     if any(d.split("=")[0] == "LLFX_DYNAMIC_LATENCY" for d in defines):
@@ -678,7 +755,7 @@ def build(module, source, output, defines, version):
             enable = split["mode_control"]
             send, result = split.get("send_bytes", 0), split.get("result_bytes")
             pcm = split.get("capture_audio", True)
-            if (minor != 4 or type(enable) is not int or not 0 <= enable < len(params_spec)
+            if (minor < 4 or type(enable) is not int or not 0 <= enable < len(params_spec)
                     or type(pcm) is not bool or type(send) is not int or type(result) is not int
                     or not 0 <= send <= 2032 or not 16 <= result <= 4080 or (send | result) & 15
                     or set(split) - {"mode_control", "send_bytes", "result_bytes", "capture_audio",
@@ -712,30 +789,37 @@ def build(module, source, output, defines, version):
     tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
     if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
         raise ValueError("invalid synchronous tail window")
-    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native and p not in foot and p.get("unit")!="duck"][-1:] or
+    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native and p not in foot and p.get("unit") not in ("duck", "sync_enable")][-1:] or
                   [tails[0][k] for k in ("min", "max", "step")] != [0, 1, 1]):
         raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
     labels = bytearray()
     table_offsets = {}
+    placement = spec.get("placement", "AUTO")
+    if placement not in PLACEMENTS or (minor < 5 and placement != "AUTO"):
+        raise ValueError("invalid placement or ABI older than 1.5")
+    if minor == 5:
+        shared_tables = True
 
     def table_offset(table, stride):
         key = (stride, table)
         if shared_tables and key in table_offsets:
             return table_offsets[key]
         offset = len(labels) + 1
+        if minor == 5 and offset >= 32768:
+            raise ValueError("label offset exceeds ABI 1.5 range")
         table_offsets[key] = offset
         labels.extend(table)
         return offset
 
     bit = 0
-    descriptor_size = 24 if minor == 4 else 16
+    descriptor_size = 24 if minor >= 4 else 16
     levels = [p for p in spec["parameters"] if p.get("unit") in ("dry_db", "wet_db")]
     if levels and (minor < 2 or sorted(p["unit"] for p in levels) != ["dry_db", "wet_db"] or
                    any((p["min"], p["max"], p["step"]) != (0, 67, 1) for p in levels)):
         raise ValueError("Dry and Wet require a pair of 0..67 gain controls")
     duck = [p for p in spec["parameters"] if p.get("unit") == "duck"]
-    if duck and (len(duck) != 1 or minor != 4 or not wet or not levels or "choices" in duck[0] or
+    if duck and (len(duck) != 1 or minor < 4 or not wet or not levels or "choices" in duck[0] or
                  [duck[0][k] for k in ("min", "max", "default", "step")] != [0, 100, 0, 1]):
         raise ValueError("Duck requires ABI 1.4 async wet, Dry/Wet and a 0..100 control")
     for param in spec["parameters"]:
@@ -746,14 +830,14 @@ def build(module, source, output, defines, version):
         if param.get("unit") == "pitch_st" and (minor < 2 or (lo, hi, step) != (0, 100, 1)):
             raise ValueError("Continuous pitch requires 0..100 in steps of one")
         synced = param.get("sync_choices")
-        if synced is not None and (minor != 4 or param.get("unit") or not param.get("choices")
+        if synced is not None and (minor < 4 or param.get("unit") or not param.get("choices")
                                    or not any(p["unit"] == "sync" for p in native)):
             raise ValueError("sync_choices requires packed choices and native Sync")
         display = param.get("display")
-        if display and (minor != 4 or not host or param.get("choices") or param.get("unit") or
+        if display and (minor < 4 or not host or param.get("choices") or param.get("unit") or
                         (display.get("sync_at_min") and not native)):
             raise ValueError("physical display requires packed host controls and a native Sync detent")
-        if minor == 4:
+        if minor >= 4:
             width = param.get("bits", max(1, hi.bit_length()))
             if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 8 * snapshot:
                 raise ValueError("control does not fit ABI 1.4 parameter snapshot")
@@ -776,8 +860,11 @@ def build(module, source, output, defines, version):
                     choices = [(ms[1:] if ms.startswith("0.") else ms)
                                + ("ms " if note.startswith("GRID/") else " ") + note
                                for ms, note in zip(choices, synced)]
-                offset = table_offset(b"".join(label(choice, 12) for choice in choices), 12)
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8, "duck": 11}[param.get("unit", "")]
+                text = b"".join(label(choice, 12) for choice in choices)
+                compact = compact_labels(choices) if minor == 5 else text
+                offset = (0x8000 | table_offset(compact, 0) if len(compact) < len(text)
+                          else table_offset(text, 12))
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8, "duck": 11, "sync_enable": 12}[param.get("unit", "")]
             if display and native:
                 unit, table = display_table(display, lo, hi, step)
                 offset = table_offset(bytes(table), 2)
@@ -796,9 +883,9 @@ def build(module, source, output, defines, version):
         ui.setdefault("setup", {}).setdefault("fields", []).extend(p["name"] for p in foot)
     metadata = module_metadata(spec, ui)
     labels += metadata
-    control_header = struct.pack("<I", len(labels)) if minor == 4 else b""
+    control_header = struct.pack("<I", len(labels)) if minor >= 4 else b""
     controls = control_header + params + labels
-    if minor == 4:
+    if minor >= 4:
         controls += bytes(-len(controls) % 16)  # retain the native object alignment
     if patterns is not None:
         constants = b"".join(struct.pack("16b", *row) for row in patterns)
@@ -806,7 +893,7 @@ def build(module, source, output, defines, version):
     total = len(bank) + 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
-    if (total > 65534 or len(spec["parameters"]) > (255 if snapshot==32 else 128 if minor==4 else 8) or not ident or not version or
+    if (total > 65534 or len(spec["parameters"]) > (min(8*snapshot, 255) if minor>=4 else 8) or not ident or not version or
             not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec.get("lcd_name", spec["name"]), 20)
@@ -815,7 +902,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(category, 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0) | (64 if snapshot==32 else 0), 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, (7 if spec.get("nam_post_eq") else 5) if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, (129 if headroom else 1), 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, (7 if spec.get("nam_post_eq") else 5) if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, (129 if headroom else 1) | (PLACEMENTS.index(placement) << 1), 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1

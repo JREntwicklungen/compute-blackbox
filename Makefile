@@ -222,6 +222,7 @@ m8-test: build/modules/pedal-effects/usbmaschine.llfx nam m7-test build/modules/
 	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
 	build/host/wet --quadramaschine archive/llfx/quadramaschine/v14/quadramaschine.llfx
 	build/host/wet --midi-router $(filter-out %split.llfx,$(MIDI_FIXTURES))
+	build/host/wet --midi-poly build/host/fixtures/midi-poly.llfx
 
 build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -235,7 +236,10 @@ $(SNAPSHOT32_FIXTURE): tests/fixtures/snapshot32/manifest.py tests/fixtures/snap
 	python3 sdk/llfx/build.py $(@:.llfx=.json) $(word 2,$^) $@
 
 MIDI_FIXTURES = $(addprefix build/host/fixtures/midi-,$(addsuffix .llfx,source sink wet split))
-m8-test: $(MIDI_FIXTURES)
+m8-test: $(MIDI_FIXTURES) build/host/fixtures/midi-poly.llfx
+build/host/fixtures/midi-poly.llfx: tests/fixtures/midi/poly.json tests/fixtures/midi/poly.c sdk/llfx/build.py sdk/llfx/midi.h sdk/llfx/llfx.h
+	mkdir -p $(@D)
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 .PHONY: midi-emu-test
 midi-emu-test: m8 $(MIDI_FIXTURES)
@@ -607,7 +611,6 @@ stimmaschine-degrade-test: build/modules/pedal-effects/stimmaschine.llfx
 	build/host/stimmaschine-degrade
 
 MIDIMASCHINE_SRC := $(PEDAL_FX)/midimaschine
-pedal-effects: build/modules/pedal-effects/midimaschine.llfx
 build/modules/pedal-effects/midimaschine.llfx: $(MIDIMASCHINE_SRC)/module.json $(MIDIMASCHINE_SRC)/midimaschine.c $(MIDIMASCHINE_SRC)/pitch.h $(MIDIMASCHINE_SRC)/note.h sdk/llfx/llfx.h sdk/llfx/midi.h modules/ettorebox/math.h sdk/llfx/build.py $(MIDIMASCHINE_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(MIDIMASCHINE_SRC)/midimaschine.c $@
 
@@ -683,6 +686,7 @@ spl2-test: m7-test
 	$(CC) $(M6_MODEL) -DCOMPUTE_SPL2_TEST=1 -DFX_SPL2=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c tests/fixtures/spl2/head.c tests/fixtures/spl2/worker.c build/host/dma-probe.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/spl2
 	python3 tools/llfx_inventory.py build/host/spl2 --spl2 build/host/spl2.llfx
 	python3 tools/llfx_inventory.py build/host/spl2 --effect-menu
+	node tests/abi15.mjs build/host/spl2
 	build/host/spl2 --effect-menu archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx
 	python3 sdk/llfx/build.py tests/fixtures/ui-refs/module.json tests/fixtures/minimum-dma/pass.c build/host/ui-refs.llfx
 	build/host/spl2 --effect-menu build/host/ui-refs.llfx

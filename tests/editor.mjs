@@ -180,11 +180,11 @@ for (const row of rows) {
   }
   if (row===nebel) {
     // The granular engine keeps its original controls without a Tails switch.
-    assert.equal(bytes[32],26);
+    assert.equal(bytes[32],27);
     assert.doesNotThrow(()=>checkModule(bytes,true,true,true,true,true,false));
   } else if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);
-    const packed=bytes[6]===4, units=new Map();
+    const packed=bytes[6]>=4, units=new Map();
     for (let k=0;k<bytes[32];++k) {
       const at=(packed ? 68 : 64)+k*(packed ? 24 : 16), values=at+(packed ? 12 : 8);
       const role=bytes[values+7];
@@ -387,7 +387,9 @@ const store={
   send(frame) {
     const d=unpack7(frame.slice(1,-1)), op=d[6], offset=d[11]+256*d[12];
     let data=[], code=0;
-    if (op===9 && offset===2) data=[1,15];
+    if (op===9 && offset===0) data=[0,0,0,0,0,0,128];
+    else if (op===9 && offset===1) data=encode.encode("COMPUTE|0.8.8|Legacy|LIB6|1.5|abcdef123456");
+    else if (op===9 && offset===2) data=[1,15];
     else if (op===5) {
       data=new Uint8Array(33*Math.min(4,directory.length-offset));
       const view=new DataView(data.buffer);

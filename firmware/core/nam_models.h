@@ -10,7 +10,7 @@ static void nam_model_update(unsigned entry,const uint8_t *p,unsigned n)
     const StoreEntry *e=&library.entries[entry];
     if (!p || n<140 || e->kind!=STORE_FX || memcmp(p,"LLFX",4) ||
         fx_u32(p+8)!=e->size || fx_u32(p+12)!=e->id || !fx_nam(p) ||
-        p[6]!=4 || p[32]!=(p[33]==7 ? 6 : 3)) return;
+        p[6]<4 || p[32]!=(p[33]==7 ? 6 : 3)) return;
     unsigned count=fx_u16(p+82)+1, label=68+24*p[32];
     unsigned code=fx_u16(p+28);
     if (count>7 || fx_u16(p+90)!=1 || fx_u32(p+64)<NAM_MODEL_NAME*count ||

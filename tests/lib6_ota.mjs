@@ -12,8 +12,14 @@ globalThis.fetch=async path=>new Response(file("web/"+path));
 for(const modern of [0,1]) {
   const name=modern?"modern":"v4",path="build/lib6-test/",base=path+"ota-"+name;
   const target=await loadBuild("0.8.6-lib6",modern);
-  const bytes=load(path+"up"+name+"-3");
-  const archive=await deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
+  const migrated=load(path+"up"+name+"-3"), start=modern ? 0x6000 : 0x4000;
+  function withApplication(pkg) {
+    const bytes=migrated.slice(), flash=ufwEntries(pkg.image).find(o=>o.type===0);
+    bytes.set(pkg.image.subarray(flash.off+start,flash.off+flash.len),start);
+    return bytes;
+  }
+  const bytes=withApplication(target);
+  const archive=await deviceArchive({bytes:migrated,jedec:0x856014,sha256:await sha256hex(migrated)});
   const snapshot=await readSnapshot(archive,"",[]);
   assert.equal(snapshot.product,target.product);
   const service=await serviceImage(load("web/down6-"+name+".bin"),down6[modern]);
@@ -24,6 +30,16 @@ for(const modern of [0,1]) {
   run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+modern,
     "-DCOMPUTE_LIB6=1","-DCOMPUTE_DUAL=1","-DMODEL_PROFILE="+modern,"tests/stock.c","-o",base],{stdio:"inherit"});
   const exec=(...args)=>run(base,args,{stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}});
+  const next=await loadBuild("0.8.8",modern);
+  for(const old of [target,await loadBuild("0.8.7-switching",modern)]) {
+    for(const [from,to] of [[old,next],[next,old]]) {
+      save(base+".nor",withApplication(from));
+      save(base+".image",to.image);
+      exec(base+".nor",base+".image","bridge",base+".result");
+      assert.deepEqual(load(base+".result"),withApplication(to));
+      console.log("PASS occupied LIB6",name,from.version,"→",to.version);
+    }
+  }
   save(base+".nor",bytes);
   for(const incompatible of [await loadBuild("0.8.6-lib6",!modern),await loadBuild("0.8.5-lib6-proxy",modern)]) {
     save(base+".wrong",incompatible.image);

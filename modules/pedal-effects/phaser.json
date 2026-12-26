@@ -1,10 +1,10 @@
 {
   "audio_headroom": true,
   "id": "0x50485352",
-  "version": 8,
+  "version": 9,
   "name": "PHASER",
   "category": "MOD",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "host_controls": true,
   "state_bytes": 300,
   "latency_frames": 0,

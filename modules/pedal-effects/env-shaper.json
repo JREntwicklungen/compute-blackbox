@@ -1,10 +1,11 @@
 {
   "id": "0x454E5653",
-  "version": 1,
+  "version": 2,
   "name": "ENV SHAPER",
   "category": "SFX",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
+  "placement": "DYNAMICS",
   "host_controls": true,
   "raw_input": true,
   "audio_headroom": true,

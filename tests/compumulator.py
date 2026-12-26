@@ -228,10 +228,9 @@ def main():
                 list(pool.map(duplex, [(8,360),(8,396),(16,360),(16,396)]))
 
         heavy = dest / "six-duplex.json"
-        # On the paired build a six-module preset is still loading at the
-        # first SET_INTERFACE. Exercise immediate and post-load negotiation
-        # independently. Neither refused endpoint may remain half-open.
-        def immediate(spec, rate):
+        # Keep the pre-1.5 heavy load as a separate refusal fixture. The
+        # smaller LLFX can now finish loading before one or both SET_INTERFACEs.
+        def refused(spec, rate):
             heavy.write_text(json.dumps(spec))
             early = cab_run(dest / f"boot-{rate}", "--scenario", heavy, "--mode", "strict",
                             "--usb-playback", "--usb-capture", "--usb-rate", rate, status=1)
@@ -246,7 +245,14 @@ def main():
             assert early["usb"]["packets"] == early["usb"]["out_packets"] == 0
 
         pitch = dsp_scenario("full-pitch", "minimal")
-        immediate(pitch, 44100)
+        heavy.write_text(json.dumps(pitch))
+        early = cab_run(dest / "pitch-44100", "--scenario", heavy, "--mode", "strict",
+                        "--usb-playback", "--usb-capture", "--usb-rate", 44100)
+        assert not early["diagnostics"] and early["after"]["fx_live.enabled"] == 63
+        assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
+        assert early["after"]["adaptive_services"] == 12 and not early["after"]["adaptive_warning"]
+        assert early["usb"]["packets"] == early["usb"]["out_packets"] == 250
+        assert early["after"]["usb_audio.capture.rate"] == early["after"]["usb_audio.playback.rate"] == 44100
         pitch["usb_attach_ms"] = 1100
         heavy.write_text(json.dumps(pitch))
         r = cab_run(dest / "minimal-duplex", "--scenario", heavy, "--mode", "strict",
@@ -257,7 +263,20 @@ def main():
         assert r["after"]["usb_audio.capture.rate"] == r["after"]["usb_audio.playback.rate"] == 44100
         # POLYHARM formerly pushed this preset past the executable arena.
         six = dsp_scenario("full-harm", 8)
-        immediate(six, 48000)
+        legacy = six["modules"][:-2] + [
+            str(ROOT / "web/compat/abi14" / Path(name).name) for name in six["modules"][-2:]
+        ]
+        refused(dict(six, modules=legacy), 48000)
+        heavy.write_text(json.dumps(six))
+        early = cab_run(dest / "harm-48000", "--scenario", heavy, "--mode", "strict",
+                        "--usb-playback", "--usb-capture", "--usb-rate", 48000, status=1)
+        assert [d["reason"] for d in early["diagnostics"]] == [
+            "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
+        assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
+        assert early["after"]["fx_live.enabled"] == 63 and early["after"]["adaptive_services"] == 8
+        assert not early["after"]["usb_audio.capture.enabled"] and early["after"]["usb_audio.playback.enabled"]
+        assert early["usb"]["packets"] == early["usb"]["out_lost"] == 0
+        assert early["usb"]["out_packets"] == 250 and early["after"]["usb_audio.playback.rate"] == 48000
         r = cold_cab(CAB_FW, dest)
         after = r["after"]
         images = {m["image_address"]: m for m in r["module_ranges"]}

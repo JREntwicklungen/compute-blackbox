@@ -2,7 +2,7 @@
   "version": 2,
   "primary": [
     "GRAIN SIZE",
-    "DENSITY",
+    "DENSITY", "DIVISION",
     "FEEDBACK",
     {
       "title": "GRAINS",

@@ -177,6 +177,16 @@ static void llp_capture(LlpPreset *p)
     p->pre=fx_live.pre;
     p->mid=p->mix_code ? route_mid(&fx_live) : 0;
     p->end=p->mix_code ? route_end(&fx_live) : 0;
+    p->route_mode=fx_live.parallel ? fx_live.mode : 0;
+    p->manual=p->vol_hi=p->pan_a=p->vol_b=p->pan_b=0;
+    if (p->route_mode) {
+        p->manual=fx_live.manual;
+        p->mix_code=fx_live.mix[0]&127;
+        p->vol_hi=fx_live.mix[0]>>7;
+        p->pan_a=fx_live.mix[1];
+        p->vol_b=fx_live.mix[2];
+        p->pan_b=fx_live.mix[3];
+    }
     p->latency=latency_index();
     p->limit=dsp_limit;
     p->gate_on=gate.enabled;
@@ -248,7 +258,7 @@ static void llp_capture(LlpPreset *p)
             else fx_stable_pack(inst,bytes,0);
             memcpy(s->parameter,bytes,FX_CONTROL_BYTES);
             memcpy(p->extra[i],bytes+FX_CONTROL_BYTES,sizeof p->extra[i]);
-        } else if (inst->image[6]==4) {
+        } else if (inst->image[6]>=4) {
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
             const uint8_t *values=inst->value+fx_parameter_offset(inst->image);
             unsigned width=fx_snapshot_bytes(inst->image);
@@ -403,7 +413,7 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
     if ((slot->reserved[0]=='X') != fx_wide(image) ||
         (!fx_wide(image) && (slot->reserved[0]=='W') != fx_sequence(image))) return FX_ABI;
     if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
-    if (llp_packed(slot) && image[6]!=4 &&
+    if (llp_packed(slot) && image[6]<4 &&
         !(id==FX_RITMIK_ID && image[6]==1 && fx_u32(image+16)==1 &&
           image[32]==8 && slot->count==9)) return FX_ABI;
     return FX_OK;
@@ -500,7 +510,16 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
     }
     // A legacy one-slot "parallel" actually ran in series.
     next->parallel=p->parallel && (p->mix_code || (p->slot[0].id && p->slot[1].id));
-    next->mix_code=p->mix_code;
+    next->mode=p->route_mode;
+    next->manual=p->manual;
+    next->mix_code=p->route_mode ? 51 : p->mix_code;
+    if (p->route_mode) {
+        next->parallel=1;
+        next->mix[0]=p->mix_code|(p->vol_hi<<7);
+        next->mix[1]=p->pan_a;
+        next->mix[2]=p->vol_b;
+        next->mix[3]=p->pan_b;
+    }
     next->pre=p->pre;
     next->mid=p->mid;
     next->end=p->end;
@@ -693,18 +712,21 @@ static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *i
             if (k<PS_COUNT) v=llfx_bits(packed,d[20]-(k>PS_RATE),d[21]-(k==PS_RATE));
             if (k==PS_FALL) v=0; // original GLISS TIME for both ramps
         } else if (llp_packed(saved)) {
-            if (inst->image[6]==4 && k<saved->count)
+            if (inst->image[6]>=4 && k<saved->count)
                 v=old_clock ?
                     llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
             else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
                 const uint8_t *bytes=(const uint8_t *)saved->parameter;
                 v=k ? bytes[k] : 2*bytes[0]+bytes[8];
             }
-        } else if (saved->id==FX_RITMIK_ID && inst->image[6]==4 && saved->count==8 && (k==0 || k==8))
+        } else if (saved->id==FX_RITMIK_ID && inst->image[6]>=4 && saved->count==8 && (k==0 || k==8))
             v=k==0 ? saved->parameter[0]>>1 : saved->parameter[0]&1;
-        else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
+        else if (!k && saved->id==0x4841524d && inst->image[6]>=4 && saved->count==2)
             v=saved->parameter[0]*10u/101u;
         else if (k<saved->count) v=saved->parameter[k];
+        if (!stable && !layout && readable && c.unit==LLFX_UNIT_SYNC_ENABLE &&
+            k>=saved->count && inst->sync_field && inst->sync_field<=saved->count)
+            v=!!fx_packed_get(inst->image,packed,inst->sync_field-1);
         if (!stable && !layout && readable && old_clock && k<saved->count)
             v=fx_migrate_clock(saved->id,k,v);
         fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
@@ -753,6 +775,7 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
                 llp_restore_controls(fresh,&llp_edit,i);
         }
     }
+    if (affected && !midi_room(&next)) return FX_MODE;
     if (FX_SPL2 && affected && fixed_mode>=0 &&
         dma_minimum(&next,adaptive_services).frames>modes[fixed_mode].frames) {
         adaptive_notice("LLFX minimum DMA");
@@ -800,6 +823,7 @@ static __attribute__((noinline,minsize)) void llp_note_failure(int slot,unsigned
 
 static unsigned llp_recall_limits(const LlpPreset *p,const FxSetup *next)
 {
+    if (!midi_room(next)) return FX_MODE;
     int mode=effective_fixed(latency_modes[p->latency]);
     unsigned wet_max=latency_override!=LATENCY_PRESET && mode>=0 ? wet_dma_max(next,wet_requested(next)) : 0;
     if (FX_SPL2 && mode>=0 && dma_minimum(next,0).frames>modes[mode].frames)
@@ -813,7 +837,7 @@ static unsigned llp_recall_limits(const LlpPreset *p,const FxSetup *next)
 // distinct code image once and each slot's aligned state separately.
 static unsigned llp_preflight(const LlpPreset *p)
 {
-    unsigned code=0,state=0;
+    unsigned code=0,state=0,voices=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         unsigned id=p->slot[i].id;
         if (!id) continue;
@@ -826,7 +850,10 @@ static unsigned llp_preflight(const LlpPreset *p)
         while (j<i && p->slot[j].id!=id) ++j;
         if (i==j) code+=(library.entries[entry].size+15u)&~15u;
         state+=(fx_state_bytes(fx_transfer)+15u)&~15u;
+        const uint8_t *midi=fx_midi_meta(fx_transfer);
+        if (midi && (p->enabled[p->scene]&(1u<<i))) voices+=midi[0]>>4;
     }
+    if (voices>LLFX_MIDI_VOICES) return FX_MODE;
     if (code>FX_POOL_BYTES) return FX_CODE_RAM;
     return state>sizeof fx_state_pool ? FX_STATE_RAM : FX_OK;
 }

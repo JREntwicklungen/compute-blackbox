@@ -9,7 +9,7 @@
       "title": "DIFFUSION",
       "fields": [
         "PRE-DELAY",
-        "MOD RATE",
+        "MOD RATE", "DIVISION",
         "MOD DEPTH"
       ]
     },

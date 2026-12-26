@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x4f52474f",
-  "version": 6,
+  "version": 7,
   "optimize": "speed",
   "name": "ORGANOID",
   "category": "SYN",
   "origin": "COMPUTE",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "state_bytes": 8428,
   "latency_frames": 0,
   "parameters": [

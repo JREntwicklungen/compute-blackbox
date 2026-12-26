@@ -42,7 +42,8 @@ static struct {
     uint32_t first_frame, first_phase;
 #endif
     unsigned peak_ticks;
-    uint8_t active, tail_gain, reset, cut;
+    uint8_t active, reset, cut;
+    TailLevel tail_gain;
     uint8_t discard;
 #if COMPUTE_M7
     uint8_t return_edge;
@@ -428,8 +429,9 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
         memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);
         if (wet.playable && !wet.active) {
             unsigned loud = 0;
-            float branch_gain = wet.tail_gain*.01f;
+            TailLevel gains=wet.tail_gain;
             for (unsigned i = 0; i < 2*n; ++i) {
+                float branch_gain=gains.q[i&1]*(1.f/16384.f);
                 int echo = wet_banks[wet.play].pcm[at+i];
                 if (wet.wet_field) {
                     if (!(i & 1)) llfx_levels_tick(&wet.levels);
@@ -439,7 +441,7 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
                     continue;
                 }
                 loud |= echo > 1 || echo < -1;
-                if (guitar) tx[i] = wet_add(dry[i], wet.tail_gain==100 ? echo : (int)(echo*branch_gain));
+                if (guitar) tx[i] = wet_add(dry[i], gains.q[i&1]==16384 ? echo : (int)(echo*branch_gain));
             }
             if (guitar) dry = tx;
             wet.quiet = loud ? 0 : wet.quiet+n;

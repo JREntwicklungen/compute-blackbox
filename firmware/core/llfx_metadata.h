@@ -2,7 +2,7 @@
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
 enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32, META_MIN_DMA=64, META_REAL_FFT2048=128 };
-// Metadata is available only in packed ABI 1.4 containers.
+// Metadata is available only in packed ABI 1.4+ containers.
 static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
 {
     return p+68+24*p[32]+fx_u32(p+64);
@@ -157,7 +157,8 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
         if (fx_nam(p) || ((d[0]&4) && p[35]!=2)) return FX_ABI;
-        if (!(d[0]&3) || d[0]>15 || ((d[0]&8) && (!(d[0]&2) || p[35])) || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
+        if ((d[0]&8) || (d[0]>=16 && (p[6]<5 || !(d[0]&2) || d[0]>>4>12))) return FX_ABI;
+        if (!(d[0]&3) || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
     }
     uint8_t used[256]={0}, order[256]={0};
     unsigned limit=8*fx_snapshot_bytes(p);
@@ -178,7 +179,7 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     for (unsigned i=0;i<m[8];++i) {
         const uint8_t *d=m+base+i*row;
         if ((d[0]!='P' && d[0]!='N' && d[0]!='W' && d[0]!='X') || !d[1] ||
-            (d[0]!='X' && d[1]>FX_CONTROL_BITS) || !fx_u32(d+2)) return FX_FORMAT;
+            (d[0]!='X' && d[1]>(d[0]=='W' ? 192 : FX_CONTROL_BITS)) || !fx_u32(d+2)) return FX_FORMAT;
         unsigned old_limit=d[0]=='X' ? 256 : d[0]=='W' ? 192 : 128;
         for (unsigned k=0;k<p[32];++k) {
             const uint8_t *bits=d+META_LAYOUT+2*k;
@@ -313,6 +314,12 @@ static unsigned fx_snapshot_value(const FxInstance *inst,const uint8_t *bytes,un
     const uint8_t *d=stable ? fx_metadata_control(inst->image,field) : layout ? layout+2*field : NULL;
     if (!d || !d[1]) return c.initial;
     unsigned v=llfx_bits(bytes,d[0],d[1]);
+    if (stable && c.unit==LLFX_UNIT_SYNC_ENABLE && inst->sync_field &&
+        (schema ? schema<fx_stable_since(inst->image,field) : !v)) {
+        const uint8_t *clock=fx_metadata_control(inst->image,inst->sync_field-1);
+        return llfx_bits(bytes,clock[0],clock[1])>(unsigned)!schema;
+    }
+    if (c.unit==LLFX_UNIT_SYNC && v==(unsigned)(stable && !schema)) return c.initial;
     if (schema) return schema<fx_stable_since(inst->image,field) ? c.initial : fx_saved_value(c,v);
     return stable && !v ? c.initial : fx_saved_value(c,v-stable);
 }

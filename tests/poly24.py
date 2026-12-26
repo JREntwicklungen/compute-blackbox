@@ -424,7 +424,7 @@ if __name__=="__main__":
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
-            assert blob[6]==4 and blob[33]==2 and blob[4]&64
+            assert blob[6] in (4, 5) and blob[33]==2 and blob[4]&64
             size,code,entry=struct.unpack_from("<HHH",blob,26)
             size|=int.from_bytes(blob[38:40],"little")<<16
             assert size==CAP

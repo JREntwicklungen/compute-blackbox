@@ -1,6 +1,6 @@
-# LLFX 1.4 controls
+# LLFX 1.5 controls
 
-Set `abi_minor` to 4 in the module manifest. An optional `lcd_name` supplies the short display name in the package header. The manifest’s `name` identifies the effect in the catalog. A packed parameter can also set `lcd_name` for its descriptor label. Its unique manifest `name` still identifies metadata rules, allowing mutually exclusive fields to share a visible label. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The default fits up to 128 bits, allowing up to 128 switches or eight full-width u16 controls. Sequence profiles already use 24 bytes. Use the existing widths unless the module needs more space.
+Set `abi_minor` to 5 for COMPUTE 0.8.8 or to 4 for older firmware. An optional `lcd_name` supplies the short display name in the package header. The manifest’s `name` identifies the effect in the catalog. A packed parameter can also set `lcd_name` for its descriptor label. Its unique manifest `name` still identifies metadata rules, allowing mutually exclusive fields to share a visible label. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The default fits up to 128 bits, allowing up to 128 switches or eight full-width u16 controls. Sequence profiles already use 24 bytes. Use the existing widths unless the module needs more space.
 
 ```json
 [
@@ -10,6 +10,14 @@ Set `abi_minor` to 4 in the module manifest. An optional `lcd_name` supplies the
 ```
 
 For this example use `llfx_bits(parameters, 0, 2)` and `llfx_bits(parameters, 2, 1)`. Bit zero is the low bit of byte zero. The packaged RITMIK AMP declares eight bits per field and reads each value directly by byte index. Keep each field’s index, meaning, offset and width stable for preset recall with the same module ID. Append new controls or allocate a new module ID for an incompatible layout.
+
+## ABI 1.5 additions
+
+`placement` optionally selects AUTO, INPUT, DYNAMICS, PITCH, DRIVE, AMP, CAB, EQ, MOD, SFX, DELAY, REVERB or OUTPUT (0–12). AUTO uses the category. Header byte 34 holds the code in bits 1–4. Bit 0 and the headroom flag in bit 7 retain their meanings. Bits 5–6 and placement codes 13–15 are reserved.
+
+Continue supplying ordinary labels. The SDK deduplicates tables and chooses literal, arithmetic or indexed numeric runs automatically. Bit 15 of a choice offset marks a compact table. Its low 15 bits are the one-based offset. Runs start with an 8-bit count and format. Format zero carries 12-byte literals. Otherwise bits 0–2 store decimal places plus one, bit 3 requests a positive sign, bit 4 selects start and step, and bits 5–7 give the following ASCII suffix length. Little-endian signed 16-bit integers follow. Schema hashing uses the same canonical labels as ABI 1.4.
+
+The snapshot bit budget is 128 (standard), 192 (sequence) or 256 (wide). Up to 255 descriptors fit in the count field. Choose wide snapshots only when needed. The shared user bank fits 68 standard or 59 wide records, subject to a combined 3840-byte page.
 
 ## Package
 
@@ -32,6 +40,10 @@ The M8 firmware advertises ABI 1.4 in bit 2 of the operation 9 capability flags.
 Profile 3 adds units 6 (Sync), 7 (Retrig) and 8 (right Pedal Hold), with host-supplied labels. Native controls may follow Tails. A packed free time/rate field can declare a physical `display` curve. Units 9 and 10 point into the descriptor label area at one little-endian u16 per knob position (hundredths of Hz or whole ms). The editor receives the formatted readouts through the existing paged choice operation. These tables occupy two bytes per position and are read only for display. See the [clock API and foot gestures](README.md#native-clock-and-hold-port-profile-3).
 
 ## Tempo sync for new COMPUTE modules
+
+For native clocks in ABI 1.5, set `"sync_target": "RATE"` (or the free control name). Keep the original `sync` descriptor. Put `DIVISION` beside the target in the primary UI. The SDK retains the division coordinate, sets its range to 1–18, appends an enable control (unit 12) and supplies SETUP and visibility rules. Read the host clock as before. Sequence grids and retrigger modes have their own semantics.
+
+For explicit host-controlled implementations follow the steps below.
 
 Put a binary `SYNC` (`OFF`, `ON`) in SETUP via `setup.sync`. Keep the
 free TIME, RATE or SPEED descriptor on its existing scale and give the

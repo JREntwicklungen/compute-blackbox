@@ -1,9 +1,9 @@
 {
   "id": "0x504C5446",
-  "version": 1,
+  "version": 2,
   "name": "PLATFORM",
   "category": "AMP",
-  "abi_minor": 4,
+  "abi_minor": 5,
   "audio_headroom": true,
   "sample_rate": 48000,
   "state_bytes": 208,

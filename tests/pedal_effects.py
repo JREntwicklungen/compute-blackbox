@@ -21,7 +21,7 @@ from llfx_inventory import active_inventory, flat_pedal_effect, inventory
 
 def controls(spec, field):
     raw = bytearray(128)  # includes the optional AUX pointer on host and target
-    if spec["abi_minor"] == 4:
+    if spec["abi_minor"] in (4, 5):
         packed = shift = 0
         for param in spec["parameters"]:
             packed |= param[field] << shift
@@ -321,7 +321,7 @@ def check(path, work, source, package):
         parity(reference, package, work, None)
         print(path.stem, "OK", flush=True)
         return
-    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
+    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6] in (4, 5) else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
     if services or path.stem in ("blues-driver", "fluerescent-micro"):

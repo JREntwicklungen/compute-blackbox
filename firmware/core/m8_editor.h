@@ -93,6 +93,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     if (op==ED_MIDI_BPM && n==1) return llp_set_midi_bpm(a);
     if (op==ED_BPM && n==1) return llp_set_bpm(a);
     if (op==ED_ROUTE && n==2 && a==2) return chain_merge(v[1]);
+    if (op==ED_ROUTE && n==9) return chain_mix(a,v[1],v[2],v[3],v+4,v[8]);
     if (op==ED_ROUTE && n==5) return chain_split(a,v[1],v[2],v[3],v[4]);
     if (op==ED_ROUTE && n==1) return chain_route(a);
     if (op==ED_LATENCY && n==2 && a<6) return set_latency(latency_modes[a],v[1]);
@@ -258,7 +259,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
 #endif
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8)) {
+    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12)) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
             return FX_OK;
         memcpy(out,&rev,4);
@@ -292,12 +293,22 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         if (index>=5) out[118]|=(midi_clock_source<<1) | (midi_thru<<3);
 #endif
         if (index>=5) out[118]|=128 | (latency_override<<4);
-        if (index==8) {
+        if (index==8 || index==12) {
             out[18]|=128;
             out[19]|=fx_live.pre<<3;
             out[23]|=route_mid(&fx_live)<<3;
             out[24]|=route_end(&fx_live)<<3;
             out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
+            if (index==12) {
+                unsigned b=out[52];
+                out[18]|=64 | ((fx_live.mode ? fx_live.mode : ROUTE_STEREO)<<1) |
+                    ((fx_live.mode ? fx_live.manual : b!=50)<<3);
+                // Free bytes are a whole number of 3840-byte LIB6 pages.
+                out[12]=free_bytes/STORE_PAYLOAD;
+                const uint8_t *mix=fx_live.mode ? fx_live.mix : (const uint8_t[]){100-b,100,b,100};
+                memcpy(out+13,mix,3);
+                out[52]=mix[3];
+            }
         }
         if (index>=4) out[(*size)++]=(midi_global.value[1]&127) | ((llp_active>=0 && sound_changed())<<7);
         return FX_OK;
@@ -433,7 +444,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         return FX_OK;
     }
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
-    int fader=index==ED_ROUTE && n==16 && same_fork(p[11],p[12],p[13],p[14]);
+    int fader=index==ED_ROUTE && (n==16 || n==20) && same_fork(n==20 ? 1 : p[11],p[12],p[13],p[14]);
     unsigned rc=editor_action(index,p+11,n-11);
     if (!rc && !fader && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
         index==ED_REPLACE || index==ED_REMOVE)) chain_panel_open();

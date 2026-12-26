@@ -1,7 +1,7 @@
 {
   "version": 2,
   "primary": [
-    "TIME",
+    "TIME", "DIVISION",
     "HEADS",
     "FEEDBACK",
     "WET",
