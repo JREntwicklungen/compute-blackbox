@@ -36,6 +36,42 @@ static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t bg
 }
 #include "../firmware/hardware/lcd_value.h"
 
+enum { BLK=0, WHT=0xffff, YEL=0xffe0 };
+static void number(char *out, unsigned value) { sprintf(out,"%u",value); }
+#include "../firmware/hardware/ota_display.h"
+
+static void update_screen(void)
+{
+    ota_show(1,0);
+    memcpy(reference,screen,sizeof screen);
+    for (unsigned step=2; step<=5; ++step) {
+        windows=0;
+        ota_show(step,0);
+        assert(!windows && !memcmp(screen,reference,sizeof screen));
+    }
+    assert(screen[0][0]==BLK);
+    unsigned white=0, yellow=0, gray=0;
+    for (unsigned y=0;y<240;++y)
+        for (unsigned x=0;x<240;++x) {
+            uint16_t color=screen[y][x];
+            white+=y>=60 && y<100 && color==WHT;
+            yellow+=y>=102 && y<142 && color==COMPUTE_YELLOW;
+            gray+=y>=161 && y<181 && color==0xbdf7;
+        }
+    assert(white && yellow && gray);
+    ota_show(9,-14);
+    memcpy(reference,screen,sizeof screen);
+    lcd_rect(0,0,240,240,BLK);
+    lcd_text(8,32,"Update failed",YEL,BLK,1);
+    lcd_text(8,80,"Error -14",WHT,BLK,1);
+    assert(!memcmp(screen,reference,sizeof screen));
+    ota_show(9,1);
+    memcpy(reference,screen,sizeof screen);
+    lcd_rect(0,0,240,240,BLK);
+    lcd_text(8,32,"Dry run complete",YEL,BLK,1);
+    assert(!memcmp(screen,reference,sizeof screen));
+}
+
 static void sweep(void)
 {
     char cache[8]="", label[8];
@@ -99,7 +135,7 @@ int main(void)
     fits("Faults 4294967295", 8, 175, 1, 232);
     fits("DDDDDDDD/DDDDDDDD", 8, 196, 1, 240);
     fits("HOME 2s: recovery", 8, 218, 1, 240);
-    fits("Keep power connected", 8, 80, 1, 240);
+    update_screen();
     fits("PARA open  Feet tuner", 8, 218, 1, 240);
     fits("Push: edit  HOME: back", 8, 218, 1, 240);
     fits("Push: set  HOME: back", 8, 218, 1, 240);

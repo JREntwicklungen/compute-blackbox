@@ -18,7 +18,7 @@ static unsigned startup_step(unsigned elapsed,unsigned previous)
     if (phase>7) phase=7;
     if (phase==previous) return phase;
     // Each Pono glyph spans three bitmap columns followed by one separator.
-    if (previous<7) wordmark_strip(previous*4*LOGO_SCALE,3*LOGO_SCALE,YEL);
+    if (previous<7) wordmark_strip(previous*4*LOGO_SCALE,3*LOGO_SCALE,COMPUTE_YELLOW);
     if (phase<7) wordmark_strip(phase*4*LOGO_SCALE,3*LOGO_SCALE,WHT);
     leds_write((uint8_t)~(phase<7 ? 1u<<phase : 127u));
     return phase;
