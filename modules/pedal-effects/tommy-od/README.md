@@ -1,6 +1,8 @@
 # Tommy OD
 
-This CPU0 effect models a modified LM833N Timmy overdrive. Gain and Bass drive the local clipping network. Feedback closes a second loop around Treble and the second stage. The stereo Dry Mix path adds the input independently of Volume and matches the seven-frame wet latency. The circuit runs at 96 kHz inside the 48 kHz module.
+TOMMY OD is our take on a very distant cousin of the Tube Screamer. We started with a modified Timmy and added a custom germanium clipping mode and a stereo dry blend.
+
+The CPU0 model follows the modified pedal’s LM833N circuit. Gain and Bass drive the local clipping network. Feedback closes a second loop around Treble and the second stage. The stereo Dry Mix path adds the input independently of Volume and matches the seven-frame wet latency. The circuit runs at 96 kHz inside the 48 kHz module.
 
 ## Changelog
 
