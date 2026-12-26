@@ -41,6 +41,12 @@ for attempt in 1 2 3; do
         test ! -e "$tmp/main/web/$retired"
         git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- "$retired"
     done
+    # Remove the retired NAM converter from the current site and the frozen editor preview.
+    preview=previews/0.6.2-ui-0fd745ea97ca
+    if [ -f "$tmp/pages/$preview/nam-backup.js" ]; then
+        git -C "$tmp/pages" apply --index --unidiff-zero "$tmp/main/tools/retire-preview-nam-backup.patch"
+    fi
+    git -C "$tmp/pages" rm --quiet --ignore-unmatch -- nam-backup.js "$preview/nam-backup.js"
     git archive "$source:web" > "$tmp/web.tar"
     tar -xf "$tmp/web.tar" -C "$tmp/pages"
     git -C "$tmp/pages" add -f -A

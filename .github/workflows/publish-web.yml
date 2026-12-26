@@ -6,6 +6,7 @@ on:
       - 'web/**'
       - 'firmware/core/version.h'
       - 'tools/publish-web.sh'
+      - 'tools/retire-preview-nam-backup.patch'
       - 'tools/llfx-distribution.mjs'
       - 'tools/basic-pack.json'
       - 'tests/agent_llfx.mjs'

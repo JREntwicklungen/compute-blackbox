@@ -86,16 +86,14 @@ Use the v3 source snapshot at commit `b7ed47a` for the commands in this section.
 Use the repository toolchain, Node 22+, Python and Rust. Keep old images outside the active library.
 
 ```sh
-mkdir -p build/nam-proof/v1 build/nam-proof/v2
+mkdir -p build/nam-proof/v2
 file=web/modules/pedal-effects-v1/NAM-DUAL.llfx
-git show "bcee25c:$file" > build/nam-proof/v1/NAM-DUAL.llfx
 git show "776b71a:$file" > build/nam-proof/v2/NAM-DUAL.llfx
 make -B nam
 sha256sum "$file"
 sh tools/build.sh m12-unified
 python3 tests/nam.py build/m12-unified/*fwsc
 python3 tests/nam_ab.py build/m12-unified/*fwsc build/nam-proof/v2/NAM-DUAL.llfx "$file"
-node tests/nam_upgrade.mjs build/nam-proof/v1/NAM-DUAL.llfx build/nam-proof/v2/NAM-DUAL.llfx
 python3 tests/wireless_library_browser.py
 cp tests/nam_vector.rs build/nam-proof/
 cp "$(find build/compumulator -path '*/crates/fm1-soc/src/hwdsp.rs' | head -1)" build/nam-proof/

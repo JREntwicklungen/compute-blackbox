@@ -6,15 +6,9 @@ Use **Add FX → Local LLFX / NAM**, **Library → Import LLFX / NAM** or **Brow
 
 **Input Gain** rises linearly from silence at 0 to unity at 50, then linearly to 8× (+18.06 dB) at 100. Changes ramp over 64 frames. Above unity, peak limiting before the fixed-point model protects its internal sums. At settled boosts the model input ceiling is ±0.875, so at 100 the full 8× applies up to an input peak of about −19.2 dBFS. **Saved values above 50 drive the model harder after upgrading.** Start at 50 and readjust by ear. **Volume** retains the original linear range from silence through unity at 50 to 2× at 100. **Bass**, **Mid** and **Treble** shape the model output ahead of Volume and final PCM limiting. Bass is a 120 Hz low shelf, Mid is an 800 Hz bell with Q 0.7, and Treble is a 4 kHz high shelf. Each ranges from −12 to +12 dB in 1 dB steps and defaults to 0 dB. The DSP bypasses settled neutral bands and crossfades changes over 128 frames. Add a short CAB after NAM for captures that need a cabinet.
 
-## Upgrade existing banks
+## Replacing NAM
 
-Every imported bank contains its own engine. **Update All** can replace the factory module only. A plain LLFX replacement changes the file CRC that Micro Presets use to identify a capture. To preserve those links, do the following **before** updating or reimporting NAM.
-
-1. Save your changes and make a full COMPUTE backup in the installer. Keep this original for rollback.
-2. In the installer choose **Advanced → Upgrade NAM in backup…**. Select the original `.compute-backup`. The conversion runs locally, downloads a separate copy and leaves the pedal alone. It needs access to the verified factory template.
-3. Review the number of banks. **Restore in the installer replaces all pedal data.** Restore the new copy to the same pedal before making any more edits. Check a saved preset, each model and its Micro Presets. To roll back, restore the original backup.
-
-The converter recognizes the released v1–v4 factory images and their imported bank layouts. It validates checksums, DSP bytes, geometry, controls and ordered bank ID. It copies packed weights directly, retains names and indices and relinks only matching Micro Preset resources. Ordinary presets remain byte-identical. An invalid or unfamiliar candidate stops conversion. A link already broken before the backup cannot be reconstructed this way. Use a pre-update copy. [Archived single-core NAM](../../archive/nam-legacy/) is a separate effect and is left alone.
+Every imported bank contains its own engine. **Update All** can replace the factory module only. Replacing a NAM engine can make its Micro Presets incompatible because they identify the capture by the module's file CRC. Keep a backup of your current setup before replacing it. The [archived single-core NAM](../../archive/nam-legacy/) is a separate effect.
 
 ## Execution
 
@@ -38,7 +32,7 @@ python3 tests/nam_gain.py "$fw" build/nam-trim
 for rev in bcee25c da1e427 b7ed47a 2646ac0; do
     git show "$rev":web/modules/pedal-effects-v1/NAM-DUAL.llfx > "build/$rev.llfx"
 done
-node tests/nam_upgrade.mjs build/bcee25c.llfx build/da1e427.llfx build/b7ed47a.llfx build/2646ac0.llfx
+node tests/nam_bank_compat.mjs build/bcee25c.llfx build/da1e427.llfx build/b7ed47a.llfx build/2646ac0.llfx
 python3 tests/nam.py "$fw"
 python3 tests/nam_ab.py "$fw" build/2646ac0.llfx
 python3 tests/nam_models.py "$fw"

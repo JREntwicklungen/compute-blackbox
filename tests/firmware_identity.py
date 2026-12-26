@@ -84,7 +84,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         expect(picker).to_have_value(default_version)
         expect(picker.locator("option")).to_have_text(["0.8.6-lib6 · Recommended", default_version + " · LIB5 Legacy"])
         expect(page.locator("#version-control")).to_be_visible()
-        expect(page.locator("#advanced-options #nam-backup")).to_have_count(1)
+        expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
         expect(page.locator("#basic-modules")).not_to_be_checked()
         if layout == "LIB5":
             expect(page.locator("#clean-install")).not_to_be_checked()
@@ -127,6 +127,11 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         expect(status).to_have_text("COMPUTE " + version)
         expect(picker).to_have_value(version)
         expect(picker.locator("option:not([hidden])")).to_have_text(labels)
+        if not query:
+            page.locator("#advanced-options summary").first.click()
+            expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
+            expect(page.locator("#backup")).to_be_visible()
+            expect(page.locator("#restore")).to_be_visible()
         if version in ("0.8.4-dma", "0.8.5-lib6-proxy"):
             expect(picker.locator("option:checked[hidden][disabled]")).to_have_count(1)
         expect(basic).to_be_enabled()
