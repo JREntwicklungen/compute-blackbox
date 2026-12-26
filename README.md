@@ -155,7 +155,7 @@ We use circuit diagrams and measurements of real hardware to build compact, adju
 
 **[CHORUS BBD](modules/pedal-effects/chorus-bbd.c)** — Based on measurements of a hand-built bucket-brigade chorus. The model follows its uneven delay sweep and the loss of high frequencies at longer delay times. Optional stereo expansion extends the original mono circuit.
 
-**[TOMMY OD](modules/pedal-effects/tommy-od/)** is our take on a very distant cousin of the Tube Screamer. It pairs measured MOSFET and silicon clipping modes with a custom germanium mode and a stereo dry blend.
+**[TOMMY OD](modules/pedal-effects/tommy-od/)** is our take on a very distant cousin of the Tube Screamer. It offers three asymmetrical clipping modes — 2N7000 MOSFET, 3+1 germanium (1N34A) and 1+2 silicon (1N914) — plus a stereo dry blend.
 
 **RED LLAMA** — A native circuit model of the CMOS-based Red Llama overdrive, fitted and tested against published measurements of a physical Musikding DIY clone. Version 2 uses 2× oversampling for both nonlinear stages.
 
