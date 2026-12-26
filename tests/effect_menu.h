@@ -166,7 +166,13 @@ static int test_effect_menu(int count,char **files)
                 ota_wr32(cmd+7,editor_revision());
                 if (cmd[0]==ED_SLOT && cmd[12]==3)
                     assert(!editor_slot_values(0,cmd[11],NULL,reply,&size));
-                else {
+                else if (cmd[0]==ED_SLOT && cmd[12]==5) {
+                    // This is the shared USB and BLE request handler.
+                    size=store_catalog_result(cmd,length,reply);
+                    assert(size>=8 && !memcmp(cmd,reply,7) && !reply[7]);
+                    size-=8;
+                    memmove(reply,reply+8,size);
+                } else {
                     assert(cmd[0]==ED_SLOT || cmd[0]==ED_CHOICES || cmd[0]==ED_EDIT);
                     assert(!editor_exchange(cmd,length,reply,&size));
                 }

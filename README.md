@@ -22,7 +22,7 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-[Install COMPUTE 0.8.8](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
+[Install COMPUTE 0.8.9](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
 For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
 

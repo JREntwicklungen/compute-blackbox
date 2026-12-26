@@ -214,6 +214,7 @@ m8-test: build/modules/pedal-effects/usbmaschine.llfx nam m7-test build/modules/
 	node tests/editor.mjs
 	node tests/storage.mjs
 	build/host/wet --metadata build/modules/pedal-effects/stimmaschine.llfx
+	python3 tests/widget_hints.py build/host/widget-probes --host build/host/wet
 	build/host/wet --aux-audio build/modules/pedal-effects/usbmaschine.llfx
 	$(CC) -std=c11 -O2 -Wall -Werror -Isdk/llfx tests/usbmaschine.c -o build/host/usbmaschine
 	build/host/usbmaschine

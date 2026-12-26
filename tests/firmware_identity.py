@@ -100,7 +100,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 
 def installer_choices(browser, origin=ORIGIN, local=True):
     page_url = origin + ("/index.html" if local else "/")
-    for previous in ("", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
+    for previous in ("", "0.8.8", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
                      "0.8.4-dma", "0.8.5-lib6-proxy", "unknown"):
         query = "?version=" + previous if previous else ""
         page = browser.new_page(viewport={"width": 390 if previous else 1280, "height": 850})
