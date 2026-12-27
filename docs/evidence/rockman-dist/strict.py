@@ -20,7 +20,7 @@ def capture(case):
     paths = [] if name == "empty" else [library/"rockman-dist.llfx"]
     if name == "chain":
         paths.append(library/"three-band-eq.llfx")
-    params = {"MODE": mode, "GAIN": gain, "CAB": cab}
+    params = {"MODE": mode, "GAIN": gain, "CAB": cab, "VOLUME": 50}
     script = dict(dma=8, modules=list(map(str, paths)), parameters={"0": params} if paths else {},
                   require_execution=[p.name for p in paths],
                   pcm=[dict(start=1000, end=11000, window=1000, min_rms=40)])
@@ -62,7 +62,7 @@ def capture(case):
 
 cases = [("empty", 0, "", "")]
 cases += [(n, m, g, c) for m,n in enumerate(modes) for g in (0,50,100) for c in (0,1)]
-cases += [("chain", 3, 100, 1), ("edits", 0, 50, 1)]
+cases += [("chain", modes.index("DIST"), 100, 1), ("edits", 0, 50, 1)]
 print("mode,gain,cab,cpu0_irq_percent,cpu0_fw_percent,cpu1_scheduled_percent,"
       "irq_peak_us,min_slack_us,first_hit_frames,irq_stack_bytes,host_max_error")
 with ThreadPoolExecutor(max_workers=4) as pool:

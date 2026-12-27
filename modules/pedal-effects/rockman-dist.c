@@ -3,7 +3,7 @@
 // See docs/evidence/rockman-dist for the reduced model and calibration assumptions.
 #include "drive-common.h"
 
-enum { CLN1, CLN2, EDGE, DIST };
+enum { CLN, EDGE, DIST };
 typedef struct { float u, v; } Section;
 typedef struct {
     float coupling, emphasis, treble, gate, rail;
@@ -82,7 +82,7 @@ void llfx_process(void *state,const uint8_t *parameters,int32_t *pcm,unsigned fr
     Rockman *s = state;
     Path *z = &s->z;
     const uint8_t *p = llfx_parameter_data(parameters);
-    unsigned route = p[0] | ((p[0] != CLN2 && p[3]) << 2);
+    unsigned route = p[0] | (p[3] << 2);
     unsigned key = 1 + p[1] + (p[2]<<8);
     if (key != s->key) {
         s->gain_target = eq_exp2((p[1]-50)*(.16f/6.0206f));
@@ -138,13 +138,8 @@ void llfx_process(void *state,const uint8_t *parameters,int32_t *pcm,unsigned fr
             // Match the second half sample of the LED path.
             float a = .5f*(x+z->led);
             z->led = x;
-            if (mode == CLN2) {
-                // IC104B: R131 in series with (R132 || C117).
-                x = -.123f*(a + 5.6f*low(a,&z->clean,.00370645f));
-            } else {
-                // R111 || C107 feeding the 27k effective load (model).
-                x = .43f*(a - .4f*low(a,&z->clean,.08798f));
-            }
+            // R111 || C107 feeding the 27k effective load (model).
+            x = .43f*(a - .4f*low(a,&z->clean,.08798f));
         }
         x += s->shelf*(x-low(x,&z->tone,s->pole));
         if (s->route&4) x = .5f*cabinet(z,x);

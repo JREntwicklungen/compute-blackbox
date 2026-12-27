@@ -61,11 +61,11 @@ for(const name of names) {
   const factory=await microList(demo.link(),0,demo.rev);
   assert.deepEqual(factory[0],["Factory Default",0]);
   await microRequest(demo.link(),0,demo.rev,2,0);
-  assert.deepEqual(demo.working.slots[0].values,[3,50,50,1,30]);
+  assert.deepEqual(demo.working.slots[0].values,[2,50,50,1,30]);
   assert.deepEqual(demo.presets[0].slots[0].values,[0,50,50,1,50]);
   demo.seed([current]);
-  assert.deepEqual(demo.working.slots[0].values,[3,50,50,1,30]);
-  assert.equal(current.params[0].choices[3],"DIST");
+  assert.deepEqual(demo.working.slots[0].values,[2,50,50,1,30]);
+  assert.deepEqual(current.params[0].choices,["CLN","EDGE","DIST"]);
 }
 const [a,b]=modules;
 const extended=()=>editorState(pedal.link(),true,true,true,true,null,true,false,true);
