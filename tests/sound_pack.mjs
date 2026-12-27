@@ -78,8 +78,12 @@ assert.equal(target.library,unchanged);
 const forged=fx.slice(),v=new DataView(forged.buffer);
 v.setUint32(16,comp.version+1,true);v.setUint32(forged.length-4,crc32(forged.subarray(0,-4)),true);
 let conflicts=0;
-await execute(to,"import",[file(forged,"conflict.llfx")],{...settings,cache:{},conflicts:async(items,list)=>{
-  conflicts++;assert.equal(list.length,1);return items;
+await execute(to,"import",[file(forged,"conflict.llfx")],{...settings,cache:{},ask:()=>assert.fail("Second install prompt"),conflicts:async(items,wireless,review)=>{
+  conflicts++;
+  assert.equal(review([]).list.length,1);
+  assert.equal(review(items).list.length,0);
+  assert.equal(review(items).order.length,0);
+  return items;
 }});
 assert.equal(conflicts,1);assert.equal(target.library,unchanged);
 const free=target.free;
