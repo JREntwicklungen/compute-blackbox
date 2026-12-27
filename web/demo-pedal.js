@@ -273,7 +273,7 @@ export class DemoPedal {
       ["FOOT SOURCE","FOOT CC"].includes(m.params[k]?.name) ? s.values[k] : value);
     else if(op===3) {
       const next=Array.from({length:68},(_,i)=>128+i).find(i=>!users.some(x=>x.id===i));
-      const bytes=["X","Y"].includes(m.snapshotTag)?64:56, size=(this.microStorage?.size??12)+bytes;
+      const bytes=m.snapshotTag==="Z"?96:["X","Y"].includes(m.snapshotTag)?64:56, size=(this.microStorage?.size??12)+bytes;
       if(next===undefined||size>3840)throw Error("Virtual micro preset bank is full.");
       const record={id:1,kind:2,version:1,name:"Micro Presets",size};
       if (!this.allocate(record,this.microStorage)) throw Error("Virtual library is full.");

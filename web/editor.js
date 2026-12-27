@@ -2,6 +2,7 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {auto,mixBytes,sections as routeSections,insert,before,destination,insertion,room,splitAt,mergePosition,section as routeSection} from "./split-merge.js?v=editor-081";
+import {editorGrid,editorControl} from "./editor-layout.js";
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
@@ -1073,6 +1074,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
+      if(layout?.editor && style>=4) return editorControl(h,p,style,k,bindSlider);
       // Explicit two-state action descriptors queue one complete pulse per click.
       if (p.min===0 && p.max===1 && p.choices?.[0]==="RELEASE" && p.choices[1]==="PRESS") {
         const push=h("button",{type:"button",textContent:p.name,disabled:!!p.readOnly});
@@ -1309,6 +1311,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       setup.classList.add("instance-setup");
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
+    const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
+    if(layout?.editor) ordered.push(editorGrid(h,layout.editor,widgets,bankColors.palette));
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
       const widget=widgets[k];
       if (!widget) continue;
@@ -1317,6 +1321,25 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         widget.append(learnButton(3,i,k));
       if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
       const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
+      if(placed.has(k)) {
+        if(!p.readOnly) {
+          const reset=()=>{
+            if(state!==s || working || locked || p.initial===undefined) return;
+            const n=Math.max(p.min,Math.min(p.max,p.initial));
+            widget.confirmValue?.(n);
+            send(edit.param,[i,k,n&255,n>>8],s.rev);
+          };
+          widget.ondblclick=e=>{if(!e.target.closest("button")) reset();};
+          widget.onkeydown=e=>{if(e.key==="Delete") {e.preventDefault();reset();}};
+          const label=widget.querySelector("span");
+          if(label) {
+            label.title="Reset to default";
+            label.onclick=e=>{e.preventDefault();reset();};
+          }
+          if(midi) widget.append(learnButton(1,i,k));
+        }
+        continue;
+      }
       if (step>=0) {
         widget.firstChild.textContent=String(step+1).padStart(2,"0");
         widget.className="pitch-step"; steps[step]=widget;
@@ -1374,6 +1397,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const group of [primary,...sections,stepGroup]) {
         if (group) group.hidden=!group.querySelector("[data-control-index]:not([hidden])");
       }
+      if(layout?.editor) for(const box of ordered[0].children)
+        box.hidden=!box.querySelector("[data-control-index]:not([hidden])");
       for (const el of ordered) if (el.classList.contains("voice-columns"))
         el.hidden=![...el.children].some(child=>!child.hidden);
     }

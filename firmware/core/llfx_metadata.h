@@ -200,7 +200,7 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     return FX_OK;
 }
 
-static __attribute__((noinline,minsize)) int fx_meta_visible(const FxInstance *inst,unsigned field,int editor)
+static __attribute__((noinline,minsize)) int fx_meta_match(const FxInstance *inst,unsigned field,int editor)
 {
     const uint8_t *d=fx_metadata_control(inst->image,field);
     return !d || ((!d[8] || (editor && d[8]==2)) && fx_meta_condition(inst,d[3],d[9],fx_u16(d+4)) &&
@@ -228,15 +228,17 @@ static unsigned fx_field_order(const FxInstance *inst,unsigned rank)
     return fx_pitsch(inst) ? ps_order(inst,rank) : rank;
 }
 
+static int fx_meta_visible(const FxInstance *inst,unsigned field) {return fx_meta_match(inst,field,0);}
+
 static int fx_field_visible(const FxInstance *inst,unsigned field)
 {
-    if (fx_metadata(inst->image)) return fx_meta_visible(inst,field,0);
+    if (fx_metadata(inst->image)) return fx_meta_visible(inst,field);
     return !fx_pitsch(inst) || ps_visible(inst,field);
 }
 
 static int fx_editor_visible(const FxInstance *inst,unsigned field)
 {
-    return fx_metadata(inst->image) ? fx_meta_visible(inst,field,1) : fx_field_visible(inst,field);
+    return fx_metadata(inst->image) ? fx_meta_match(inst,field,1) : fx_field_visible(inst,field);
 }
 
 static __attribute__((noinline,minsize)) unsigned fx_meta_promoted(const FxInstance *inst,unsigned field)

@@ -391,12 +391,22 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         }
         return FX_OK;
     }
+    int short_definition=0;
     // Validated, immutable definitions only. No code, state or factory data.
     if (p[0]==ED_SLOT && n==14 && p[12]==6 && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         if (!inst) return FX_ORDER;
         const uint8_t *image=inst->image;
-        if (image[6]<4) return FX_OK; // legacy ED_SLOT
+        // The metadata may exceed the original four-control page format
+        // when there are no labels to share. Return its first page directly.
+        if (image[6]<4 || (!fx_ui(image) && (fx_metadata(image)==image+68+24*image[32] ||
+            !fx_u32(image+64)))) {
+            if (p[11] || p[13]) return FX_BOUNDS;
+            out[0]=out[1]=0;
+            out+=2;
+            short_definition=1;
+            n=13;
+        } else {
         unsigned len=fx_labels_end(image)-image, offset=p[11]+256u*p[13];
         if (offset>=len || len>65535) return FX_BOUNDS;
         unsigned bytes=len-offset>128 ? 128 : len-offset;
@@ -406,6 +416,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         memcpy(out+4,image+offset,bytes);
         *size=4+bytes;
         return FX_OK;
+        }
     }
     if (p[0]==ED_SLOT && n==13 && p[12]==5 && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
@@ -422,7 +433,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         *size=4+bytes;
         return FX_OK;
     }
-    if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2 || p[12]==4))) && index<FX_SLOTS) {
+    if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2 || p[12]==4 || short_definition))) && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned first=p[11];
         if (!inst || (first%4 || (first && first>=inst->image[32]))) return FX_BOUNDS;
@@ -439,7 +450,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             memset(d,0,22);
             memcpy(d,param,(inst->image[6]==2 || inst->image[6]==3) ? 8 : 12);
             if (inst->image[33]==7 && i==2) memcpy(d,"Volume\0\0\0\0\0",12);
-            FxControl c=n==13 && p[12]==4 ? fx_control(inst->image,i) : fx_view_control(inst,i);
+            FxControl c=n==13 && (p[12]==4 || short_definition) ? fx_control(inst->image,i) : fx_view_control(inst,i);
             unsigned value=fx_display_value(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;
@@ -458,6 +469,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
                 *size+=2;
             }
         }
+        if (short_definition) *size+=2;
         return FX_OK;
     }
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;

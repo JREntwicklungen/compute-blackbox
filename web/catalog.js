@@ -39,7 +39,7 @@ export async function loadBuild(version, modern=false, previous=0) {
   // Stock MIDI has no trustworthy physical profile. Defer the only FWSC
   // request until the staged backup reveals the native JLFS boundary.
   if (modern===null) {
-    if (version!==defaultVersion || !build.paired || packages.length!==2 ||
+    if ((version!==defaultVersion && version!=="0.9.0") || !build.paired || packages.length!==2 ||
         !packages.every(entry=>entry.layout==="LIB6")) throw Error("Invalid factory release");
     return {version,label,layout:"LIB6",llfxAbi:meta.llfxAbi,packageFor:modern=>load(modern)};
   }

@@ -7,10 +7,12 @@ import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion} from "./catalog.js?v=dist-f4720bc609f0";
+import {loadBuild,defaultVersion as stableVersion} from "./catalog.js?v=dist-f4720bc609f0";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
 import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-f4720bc609f0";
+const experimental=new URLSearchParams(location.search).get("experiment")==="0.9.0";
+const defaultVersion=experimental ? "0.9.0" : stableVersion;
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -72,8 +74,9 @@ function render() {
   $("migration-note").hidden=!(crossing || clean);
   $("keep-data").hidden=!canReset;
   $("compat-note").hidden=installed?.abi!=="1.4" || build?.llfxAbi!=="1.5" || cleanRequested;
-  if (legacyLink || crossing) $("basic-modules").checked=false;
-  $("basic-modules").disabled=legacyLink || crossing || writing || probing || !build || !id;
+  const relocating=canReset && !cleanRequested && build.llfxAbi==="1.6" && installed.abi!=="1.6";
+  if (legacyLink || crossing || relocating) $("basic-modules").checked=false;
+  $("basic-modules").disabled=legacyLink || crossing || relocating || writing || probing || !build || !id;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || unconfirmed || !["BlackBox_972","BlackBox_973","BlackBox_974","BlackBox_975","BlackBox_976","BlackBox_977"].includes(id?.text);
   for (const action of ["backup","restore","factory","legacy","rom"])
@@ -85,7 +88,7 @@ function render() {
   $("clean-install").checked=cleanRequested;
   $("install").textContent=cleanRequested ? "Clean Install" : "Install COMPUTE";
   $("clean-install-note").hidden=!(cleanRequested || (loader && migration(device,build)));
-  $("install").disabled = legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(device,build) || m6SourceOK(id, build?.product));
+  $("install").disabled = (installed?.abi==="1.6" && build?.llfxAbi!=="1.6") || legacyLink || writing || probing || unconfirmed || !build || !id || !(migration(device,build) || m6SourceOK(id, build?.product));
   $("resume").hidden = !loader || layoutServices.includes(id?.text);
   $("resume").disabled = writing || probing || !build || !loader || !(migration(device,build) || matchingLoader(id, build?.product));
   $("resume-with-backup").hidden=clean || crossing || !migrationServices.includes(id?.text) || !build;
@@ -101,7 +104,7 @@ async function loadManifest() {
   $("pkgver").textContent="Checking package…";
   try {
     build=await loadBuild(version,modern);
-    $("pkgver").textContent=legacyLink ? "Resume interrupted update" : build.label;
+    $("pkgver").textContent=legacyLink ? "Resume interrupted update" : build.label+(experimental ? " · Experimental" : "");
     if (build.sha256) log(build.label+" · SHA-256 "+build.sha256);
   } catch (error) {
     $("pkgver").textContent="Package verification failed";
@@ -494,7 +497,7 @@ $("clean-install").onchange=()=>{
 bindTelemetryPreference($("installation-statistics"));
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+defaultVersion;
+$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+defaultVersion+(experimental ? " · Experimental" : "");
 export const ready=Promise.resolve();
 
 {

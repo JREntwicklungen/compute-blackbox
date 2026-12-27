@@ -790,7 +790,7 @@ export async function editorDefinition(link,slot,rev) {
   let bytes,ir,longIR;
   for(let off=0;!bytes || off<bytes.length;off+=128) {
     const b=await exchange(link,transaction()(36,slot),[...le32(rev),off&255,6,off>>8]);
-    if(!off && !b.length) return editorSlot(link,slot,rev,true,true,true);
+    if(!off && b.length>=24 && !b[0] && !b[1]) return editorSlot(link,slot,rev,true,true,true,b.slice(2));
     const len=b[0]+256*b[1];
     if(len<68 || b.length!==4+Math.min(128,len-off) || (bytes && len!==bytes.length))
       throw Error("Invalid definition page");
@@ -807,11 +807,11 @@ export async function editorDefinition(link,slot,rev) {
     }))};
 }
 
-export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
+export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false,firstPage=null) {
   const params = [];
   let name, category, count, features;
   for (let first=0; first===0 || first<count; first+=4) {
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
+    const b=(!first && firstPage) || await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
     if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
     const stride=metadata ? 24 : 22;
