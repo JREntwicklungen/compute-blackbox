@@ -8,7 +8,7 @@ import struct
 import subprocess
 import wave
 
-from dma_admission_compumulator import MODULES, ROOT, RATE, command, status
+from dma_admission_compumulator import MODULES, ROOT, RATE, command, fixture, status
 from midi_compumulator import service_frame
 
 
@@ -17,7 +17,7 @@ def editor(frame, op, index, payload=b""):
     return dict(frame=frame, midi=service_frame(0x48, list(body)).hex())
 
 
-def simulate(fw, out, spec, frames, mhz):
+def simulate(fw, out, spec, frames, mhz, *, overload=False):
     out.parent.mkdir(parents=True, exist_ok=True)
     source, scenario = out.with_suffix(".wav"), out.with_suffix(".json")
     with wave.open(str(source), "wb") as stream:
@@ -25,10 +25,14 @@ def simulate(fw, out, spec, frames, mhz):
         period = [round(4500 * math.sin(2 * math.pi * i / 240)) for i in range(240)]
         stream.writeframes(struct.pack("<240h", *period) * (frames // 240))
     scenario.write_text(json.dumps(spec))
-    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--mhz", str(mhz),
-                    "--firmware", fw.resolve(), "--input", source.resolve(),
-                    "--scenario", scenario.resolve(), "--out", out.resolve()], check=True)
+    test = subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--mhz", str(mhz),
+                           "--firmware", fw.resolve(), "--input", source.resolve(),
+                           "--scenario", scenario.resolve(), "--out", out.resolve()])
     r = json.loads((out/"report.json").read_bytes())
+    if overload:
+        assert test.returncode == 1 and not r["failure"] and r["diagnostics"] and r["late_blocks"]
+        return r
+    test.check_returncode()
     assert not r["failure"] and not r["diagnostics"]
     assert not r["late_blocks"] and not r["overwritten_blocks"] and not r["after"]["wet.misses"]
     return r
@@ -76,9 +80,9 @@ def history(fw, work, effect, mhz, baseline=False, prefix=()):
           12000 + after["dma_admission.blocks"] * 8)
 
 
-def new_and_add(fw, work, effect, mhz, cycles):
+def new_and_add(fw, work, effect, mhz, cycles, empty=False):
     # Read a real ED_STATE revision, then replay on the same initial NOR.
-    spec = dict(dma="minimal", modules=[str(MODULES/"computressor.llfx")],
+    spec = dict(dma="minimal", modules=[] if empty else [str(MODULES/"computressor.llfx")],
                 library_modules=[str(effect)], events=[editor(1200, 35, 0)])
     probe = simulate(fw, work/"revision", spec, 4800, mhz)
     msg, = probe["usb"]["midi_received"]
@@ -98,6 +102,38 @@ def new_and_add(fw, work, effect, mhz, cycles):
     print("PASS NEW and", cycles, "ADD/REMOVE cycles")
 
 
+def retry_overload(fw, work):
+    work.mkdir(parents=True, exist_ok=True)
+    bad = fixture(work.resolve(), "OVERLOAD", 1, "0x444d4102")
+    gate = MODULES/"HARD-GATE.llfx"
+    def unchanged(frame, attempts):
+        return dict(frame=frame, expect={"fx_live.enabled": 3, "dma_admission.attempts": attempts})
+    spec = dict(dma="minimal", modules=[str(MODULES/f) for f in ("computressor.llfx", "poly-octave.llfx")],
+                library_modules=[str(bad), str(gate)], allow_dma_gap_frames=500,
+                events=[command(5000, 7, 1, bad), unchanged(80000, 1),
+                        command(85000, 7, 1, bad), unchanged(114000, 1),
+                        command(136000, 7, 1, bad), unchanged(219000, 2),
+                        command(222000, 7, 2, gate)],
+                transitions=[dict(start=t, end=t+n, allow=["masked", "amp"]) for t,n in
+                             [(5000,74000), (85000,5000), (136000,81000), (222000,6500)]])
+    out = work/"retry"
+    r = simulate(fw, out, spec, 232800, 360, overload=True)
+    assert list(map(status, r["usb"]["midi_received"])) == [6, 6, 6, 0]
+    assert r["after"]["fx_live.enabled"] == 7 and r["last_dma_frames"] == 8
+    assert r["after"]["dma_admission.attempts"] == 2 and r["after"]["dma_admission.faults"]
+    for field in ("slot0.crc", "slot0.state", "slot1.crc", "slot1.state"):
+        assert r["before"][field] == r["after"][field]
+    windows = [(5000,79000), (136000,217000)]
+    for d in r["diagnostics"]:
+        assert any(lo <= d["frame"] < hi for lo,hi in windows), d["reason"]
+    blocks = list(map(json.loads, (out/"blocks.jsonl").read_text().splitlines()))
+    assert blocks[-1]["amp"] and all(b["amp"] for b in blocks if 80000 <= b["end"] < 136000)
+    for prev, b in zip(blocks, blocks[1:]):
+        if any(b[k] != prev[k] for k in ("late", "overwritten")):
+            assert not b["amp"] and any(lo <= b["end"] < hi for lo,hi in windows)
+    print("PASS muted overload, cooldown, remeasurement, rollback and subsequent ADD")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
@@ -105,9 +141,15 @@ if __name__ == "__main__":
     parser.add_argument("--module", type=Path, default=MODULES/"HARD-GATE.llfx")
     parser.add_argument("--mhz", type=int, choices=[360,396], default=360)
     parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--empty", action="store_true", help="also exercise NEW from a cold empty chain")
+    parser.add_argument("--stress", action="store_true", help="also force two real deadline failures at 360 MHz")
     parser.add_argument("--cycles", type=int, default=1)
     args = parser.parse_args()
     history(args.firmware, args.output, args.module.resolve(), args.mhz, args.baseline)
+    if args.empty:
+        new_and_add(args.firmware, args.output/"empty", args.module.resolve(), args.mhz, 1, empty=True)
     if not args.baseline:
         new_and_add(args.firmware, args.output, args.module.resolve(), args.mhz, args.cycles)
         history(args.firmware, args.output, args.module.resolve(), args.mhz, prefix=[MODULES/"computressor.llfx"])
+        if args.stress:
+            retry_overload(args.firmware, args.output)
