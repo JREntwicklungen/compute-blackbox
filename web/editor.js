@@ -317,7 +317,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   let packageControls=[], refreshing=false, libraryRevision=null, libraryView;
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
-  let refreshUsage=false;
+  let refreshUsage=false,usageChecked=0;
   const memory=startMemory({
     refresh:()=>{refreshUsage=true;poll();},
     category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
@@ -1734,8 +1734,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   const syncBanks=bankControls($,transact,()=>installed,()=>online);
   async function sync(link,device,fast=false) {
-    let snapshot=await readState(link,refreshUsage ? null : state);
+    // Idle cache writes do not advance the editor revision. Piggyback on
+    // the slow poll while Memory is visible, keeping event reads compact.
+    const checkUsage=refreshUsage || (!fast && !$("memory-view").hidden && performance.now()-usageChecked>=5000);
     refreshUsage=false;
+    let snapshot=await readState(link,checkUsage ? null : state);
+    if(checkUsage)usageChecked=performance.now();
     for (let retry=0;;++retry) {
       try {
         await applySnapshot(link,device,snapshot,fast);

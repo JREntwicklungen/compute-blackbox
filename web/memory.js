@@ -493,7 +493,9 @@ export function startMemory({refresh,canAdd,add,library,category,transact,save,s
     }
   }
   return {update,open:()=>{
-    if(!attempt || !usage)return invalidate();
+    if(!attempt)return invalidate();
+    // Keep an in-flight read or its Retry prompt across quick tab changes.
+    if(!usage)return;
     if(width!==map.clientWidth)layout();
     // A background cache write changes ED_STATE without changing the library.
     refresh();
