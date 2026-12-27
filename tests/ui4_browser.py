@@ -19,7 +19,7 @@ def run():
             path = urlparse(r.request.url)
             if path.path == "/demo-page.js":
                 src = (WEB / "demo-page.js").read_text()
-                start = src.index("  const names=")
+                start = src.index("    const names=")
                 end = src.index("} catch", start)
                 src = src[:start] + "  pedal.seed([pedal.install(Uint8Array.from(" + str(list(image)) + "))]);\n" + src[end:]
                 src += """
@@ -27,7 +27,7 @@ window.finishLearn=()=>{
   const [,slot,field]=window.learn;
   pedal.working.maps[0]=[slot,field,71,0,0,0,0,0];
   window.learn=[0,0,0];
-  pedal.change();
+  pedal.change();document.dispatchEvent(new Event("visibilitychange"));
 };
 """
                 return r.fulfill(body=src, content_type="text/javascript")

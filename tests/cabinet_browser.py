@@ -14,7 +14,7 @@ def check(browser, width):
     hook = """
 const image = new Uint8Array(await (await fetch("./modules/pedal-effects-v1/CABINET.llfx")).arrayBuffer());
 const seed = DemoPedal.prototype.seed;
-DemoPedal.prototype.seed = function() {
+DemoPedal.prototype.examples = function() {
   seed.call(this,[this.install(image)]);
   window.testPedal = this;
 };
