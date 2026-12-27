@@ -22,9 +22,9 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-[Install COMPUTE 0.9.3](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
+[Install COMPUTE 0.9.4](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
-Updating from 0.9.1 preserves user data and settings. Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
+Updating from 0.9.3 or 0.9.1 preserves user data and settings. Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. If the buffer jumps, keep the pedal powered and open **Settings → Diagnostics → Copy Diagnostics** in [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) over USB.
 
