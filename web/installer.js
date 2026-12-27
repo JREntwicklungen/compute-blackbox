@@ -3,16 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-363177762504";
+import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-b5931706be85";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion as stableVersion} from "./catalog.js?v=dist-3f23766a8d62";
+import {loadBuild,defaultVersion} from "./catalog.js?v=dist-8c64a55be62e";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-3f23766a8d62";
-const experimental=new URLSearchParams(window.location.search).get("experiment")==="0.9.0";
-const defaultVersion=experimental ? "0.9.0" : stableVersion;
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-8c64a55be62e";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -104,7 +102,7 @@ async function loadManifest() {
   $("pkgver").textContent="Checking package…";
   try {
     build=await loadBuild(version,modern);
-    $("pkgver").textContent=legacyLink ? "Resume interrupted update" : build.label+(experimental ? " · Experimental" : "");
+    $("pkgver").textContent=legacyLink ? "Resume interrupted update" : build.label;
     if (build.sha256) log(build.label+" · SHA-256 "+build.sha256);
   } catch (error) {
     $("pkgver").textContent="Package verification failed";
@@ -498,7 +496,7 @@ $("clean-install").onchange=()=>{
 bindTelemetryPreference($("installation-statistics"));
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
-$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+defaultVersion+(experimental ? " · Experimental" : "");
+$("pkgver").textContent=legacyLink ? "Resume interrupted update" : "COMPUTE "+defaultVersion;
 export const ready=Promise.resolve();
 
 {

@@ -42,8 +42,8 @@
     "./recovery.js?v=editor-081": "./recovery.js?v=lib6-public-1",
     "./split-merge.js?v=editor-081": "./split-merge.js?v=abi15-088",
     "./stock-midi.js?v=editor-081": "./stock-midi.js?v=lib6-public-1",
-    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=abi16-090",
-    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=abi16-090",
+    "./stock-plan.js?v=backup-089-pono": "./stock-plan.js?v=release-091",
+    "./stock-plan.js?v=editor-081": "./stock-plan.js?v=release-091",
     "./transition.js": "./transition.js?v=lib6-1",
     "./transition.js?v=lib6-verify2": "./transition.js?v=lib6-public-1",
     "./unified.js": "./unified.js?v=lib6-public-1",
@@ -125,9 +125,9 @@
   <fieldset class="card" id="panel-global" disabled>
     <legend>Global Settings</legend>
     <div class="row">
-      <label>Default Page <select id="default-page"><option value="0">Chain</option><option value="1">Live</option></select></label>
       <label>Live FSW <select id="live-fsw"><option value="0">Scenes</option><option value="1">Presets</option><option value="2">Presets if Ext</option><option value="3">Scenes if Ext</option></select></label>
       <label id="recall-setting">Recall Scene <select id="recall-scene"><option value="0">Always A</option><option value="1">Last Used</option></select></label>
+      <label>Default Page <select id="default-page"><option value="0">Chain</option><option value="1">Live</option></select></label>
     </div>
     <small id="ext-hint">Ext means a connected BLE MIDI controller. An editor connection alone does not count.</small>
   </fieldset>
@@ -141,11 +141,11 @@
   </fieldset>
   <fieldset class="card" id="preset-settings" disabled>
     <legend>Preset Settings</legend>
-    <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
-    <small>Save and reload this preset to apply the clock setting.</small>
     <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
     <label><input id="long-tap-mute" type="checkbox" aria-describedby="auto-tap-help"> Mute input during Auto Tap</label>
     <small id="auto-tap-help">Hold LEFT for 1.2 seconds to detect tempo from your playing. With mute on, you hear only the effect tails.</small>
+    <label>Overclock on recall <select id="live-overclock"><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
+    <small>Save and reload this preset to apply the clock setting.</small>
   </fieldset>
   <fieldset class="card" id="midi-preset" disabled>
     <legend>Preset Settings · MIDI Assignments</legend>

@@ -6,7 +6,7 @@ const archivedModern = "m12-modern-01";
 // tools/stage_firmware.py inserts immutable release entries from the firmware header.
 const release = (version, digest) => ({version, digest, title:"COMPUTE "+version, series:"M12", paired:true});
 const builds = [
-  release("0.8.9", "6030baca9fc38a4f245b73e260e4883b0bbabe4aa29ab5b4876383ade6c7a8ba"),
+  release("0.9.1", "0376f0cbfe9d38737bb01846d01ef4a69adaa864e8270f412d3fe973082190ef"),
 ];
 export const defaultVersion = builds[0].version;
 const previous089 = [
@@ -39,7 +39,7 @@ export async function loadBuild(version, modern=false, previous=0) {
   // Stock MIDI has no trustworthy physical profile. Defer the only FWSC
   // request until the staged backup reveals the native JLFS boundary.
   if (modern===null) {
-    if ((version!==defaultVersion && version!=="0.9.0") || !build.paired || packages.length!==2 ||
+    if (version!==defaultVersion || !build.paired || packages.length!==2 ||
         !packages.every(entry=>entry.layout==="LIB6")) throw Error("Invalid factory release");
     return {version,label,layout:"LIB6",llfxAbi:meta.llfxAbi,packageFor:modern=>load(modern)};
   }
