@@ -245,7 +245,8 @@ assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
 // Direct stock install with USB loss after the transaction is bound.
-for (const current of [await loadBuild(defaultBuild),await loadBuild(rollback)]) {
+// Leave the default installer loaded for the ordinary update checks below.
+for (const current of [await loadBuild(rollback),await loadBuild(defaultBuild)]) {
   window.location.search="?version="+current.version;
   await (await import(new URL(entry+"&factory="+current.version,root))).ready;
   identified.id={text:"BlackBox_020",model:"BlackBox",version:20};
