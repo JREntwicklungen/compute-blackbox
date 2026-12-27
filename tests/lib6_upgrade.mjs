@@ -118,7 +118,13 @@ for (const modern of [false,true]) {
     const source=await loadBuild(version,modern,previous);
     const raw=application(encodeLibrary(initial,logical,"LIB6").target,source);
     const bytes=await archive(raw);
-    assert.equal(await checkNativeBackup(bytes,loadBuild),version);
+    const unavailable=()=>assert.fail("Recovery requested the source firmware");
+    assert.equal(await checkNativeBackup(bytes,unavailable),version);
+    if (version==="0.8.9" && !previous) {
+      const changed=raw.slice();
+      changed[0x53fff]^=1; // Preserve the published identity and reseal the archive.
+      await assert.rejects(checkNativeBackup(await archive(changed),unavailable),/verified recovery package/);
+    }
     const plan=await transitionPlan(bytes,bytes,ufw,target);
     assert.equal(plan.source.build,source.build);
     assert.deepEqual([...plan.transfer.slice(0x100018,0x10001c)],[3,6,6,modern?6:4]);
@@ -337,5 +343,12 @@ async function install({source,raw,ufw,plan,target,service,interrupted,bytes}) {
 }
 if (pedal) {
   await failures(pedal);
+  const fetchFile=globalThis.fetch,requests=[];
+  globalThis.fetch=async path=>{
+    if (!path.includes("/firmware/0.8.9/")) return fetchFile(path);
+    requests.push(path);
+    return new Response(null,{status:503});
+  };
   await install(pedal);
+  assert.deepEqual(requests,[],"Install and Resume must not fetch the old release");
 }
