@@ -49,6 +49,7 @@ build("sequence", effects/"pitschmaschine/module.json", effects/"pitschmaschine/
 
 # Optional native FWSC verifies the compact input and output ports in series.
 if len(sys.argv) > 1:
+    import tempfile
     import wave
     messages = "903c64 904060 803c00 804000 b03634 a03e28 d022 e00040 f27f02 f07d0102f7".split()
     with wave.open(str(out/"input.wav"), "wb") as w:
@@ -59,11 +60,12 @@ if len(sys.argv) > 1:
         "events": [dict(frame=1000+i*500, midi=m) for i, m in enumerate(messages)],
         "require_execution": ["midi-sink.llfx", "midi-source.llfx"],
     }))
-    subprocess.run(["tools/compumulator.sh", "run", "--mode", "strict", "--firmware", sys.argv[1],
-                    "--module", out/"midi-sink.llfx", "--module", out/"midi-source.llfx",
-                    "--scenario", scenario, "--input", out/"input.wav", "--out", out/"serial",
-                    "--dma", "8"], check=True)
-    report = json.loads((out/"serial/report.json").read_bytes())
+    with tempfile.TemporaryDirectory(dir=out) as directory:
+        subprocess.run(["tools/compumulator.sh", "run", "--mode", "strict", "--firmware", sys.argv[1],
+                        "--module", out/"midi-sink.llfx", "--module", out/"midi-source.llfx",
+                        "--scenario", scenario, "--input", out/"input.wav", "--out", directory,
+                        "--dma", "8"], check=True)
+        report = json.loads((Path(directory)/"report.json").read_bytes())
     assert [bytes(m).hex() for m in report["usb"]["midi_received"]] == messages
     assert report["last_dma_frames"] == 8 and not report["diagnostics"]
     print("PASS ABI 1.6 USB MIDI through two compact LLFX ports, including SysEx")
