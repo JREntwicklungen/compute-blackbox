@@ -5,6 +5,21 @@ import json
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sdk.llfx.build import editor_metadata
+
+
+def check_accents():
+    block = dict(title="Control", rows=[["A"]])
+    for accent in ("#abc", "#12345678", "123456", "#12345g", "#123456\n", "red", "5", True, -1, 8):
+        try:
+            editor_metadata(dict(columns=1, blocks=[dict(block, accent=accent)]), ["A"], [], [])
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid accent {accent!r}")
+
+
+check_accents()
 out = Path("build/host/fixtures")
 out.mkdir(parents=True, exist_ok=True)
 
@@ -35,7 +50,7 @@ def fixture(name, widths, layout, size=64):
         controls = {names[i]: dict(widget=w) for i, w in enumerate(
             ["knob", "bipolar", "toggle", "segmented", "select", "slider"])}
         controls.update({field: dict(widget="bipolar") for field in names[32:44]})
-        blocks = [dict(title="Controls", span=2, accent=2, rows=[names[:3],names[3:6]]),
+        blocks = [dict(title="Controls", span=2, accent="#36c9D6", rows=[names[:3],names[3:6]]),
                   dict(title="Matrix", accent=5, table=[names[i:i+3] for i in range(32,44,3)]),
                   dict(title="Boundary", accent=3, rows=[names[30:32],names[62:]]),
                   dict(title="Fields", fold=True, span=2, rows=[names[i:i+2] for i in (*range(6,30,2),*range(44,62,2))])]

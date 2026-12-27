@@ -33,6 +33,9 @@ def run():
         expect(grid.locator("td")).to_have_count(12)
         expect(grid.locator(".ui4-dial")).to_have_count(14)
         knob = grid.locator(".ui4-dial").first
+        expect(grid.locator("h4").first).to_have_css("color", "rgb(54, 201, 214)")
+        expect(knob).to_have_css("--accent", "#36c9D6")
+        expect(grid.locator("table").first).to_have_css("--accent", "rgb(165,32,255)")
         value = knob.locator("input")
         knob.scroll_into_view_if_needed()
         box = knob.bounding_box()

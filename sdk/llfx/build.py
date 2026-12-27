@@ -102,7 +102,13 @@ def editor_metadata(editor, names, hidden, only):
             raise ValueError("expected rows or table")
         out = dict(title=title, span=integer(block.get("span", 1), 1, cols))
         if "accent" in block:
-            out["accent"] = integer(block["accent"], 0, 7)
+            accent = block["accent"]
+            if isinstance(accent, str):
+                if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+                    raise ValueError("expected editor accent #RRGGBB or palette index 0..7")
+            else:
+                integer(accent, 0, 7)
+            out["accent"] = accent
         if "fold" in block:
             if type(block["fold"]) is not bool:
                 raise ValueError("invalid fold state")
