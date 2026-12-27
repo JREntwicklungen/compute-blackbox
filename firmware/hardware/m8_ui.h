@@ -989,13 +989,15 @@ static __attribute__((noinline,minsize)) void settings_view(void)
     if (page==MIDI_VIEW) {midi_view(); return;}
     if (page==MASTER_EQ_VIEW) {master_eq_view(); return;}
     int hub=page==SETTINGS_HUB, group=page==SETTINGS_GROUP, buttons=service==BUTTON_SERVICE;
-    line(0,hub?"SETTINGS":setup_group==PRESET_GROUP?"PRESET SETTINGS":"GLOBAL SETTINGS",NAME,WHT,BLK);
-    if (hub || page==SETTING_PICK) {
+    line(0,hub?"SETTINGS":group_names[setup_group],NAME,WHT,BLK);
+    if (page==SETTING_PICK) {
         for (unsigned r=1;r<5;++r) line(r,"",SMALL,UI_DIM,BLK);
     }
     if (hub) {
 #if defined(BUILD_ID) && !COMPUTE_BLE
         line(1,COMPUTE_VERSION "  " BUILD_ID,SMALL,UI_DIM,BLK);
+#elif !COMPUTE_BLE
+        line(1,"",SMALL,UI_DIM,BLK);
 #endif
 #if COMPUTE_BLE
         unsigned first=1;

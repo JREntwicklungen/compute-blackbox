@@ -651,11 +651,18 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==CONFIRM_VIEW) confirm_push();
     else if (page==LIVE_BANK) llp_panel_push();
 #if COMPUTE_BLE
-    else if (page==SETTINGS_HUB && setup_group==BT_ENTRY) bt_open_menu();
     else if (page==BT_VIEW) bt_menu_apply();
 #endif
-    else if (page==SETTINGS_HUB && setup_group==MASTER_EQ_ENTRY) master_eq_open();
-    else if (page==SETTINGS_HUB) {setup_cursor=0; page=setup_group==ABOUT_ENTRY ? ABOUT_VIEW : SETTINGS_GROUP;}
+    else if (page==SETTINGS_HUB) {
+        switch (setup_group) {
+#if COMPUTE_BLE
+        case BT_ENTRY: bt_open_menu(); break;
+#endif
+        case MASTER_EQ_ENTRY: master_eq_open(); break;
+        case ABOUT_ENTRY: page=ABOUT_VIEW; break;
+        default: setup_cursor=0; page=SETTINGS_GROUP; break;
+        }
+    }
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==MIDI_VIEW) midi_panel(0,0);

@@ -402,7 +402,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     if (aux_slice.send) usb_send_pcm(aux_pcm[0],packet,frames,0);
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
-    if (!admission_frame && (master_eq_request != master_eq_applied || eq_active(&master_eq)))
+    if ((master_eq_request != master_eq_applied || eq_active(&master_eq)) && !admission_frame)
         rx=master_eq_process(rx,tx,frames,rx==raw);
     // Tap before monitoring and analog volume. Reuse packet only after
     // capture has copied it, so duplex never loops the monitor into SEND.

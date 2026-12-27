@@ -33,10 +33,11 @@ SECTIONS {
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
             .text.m3_slice .text.raw_transfer .text.graph_transfer .text.scale)
         _audio_xip_end = .;
+        /* Keep panel indicators with the shift register, away from ALNK cache lines. */
         *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
-            .text.panel_shift .text.foreground_due)
+            .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
         *m12-modern/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
-            .text.panel_shift .text.foreground_due)
+            .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
         *m12-unified/*.o(.text.fx_process .text.effect_chain_process
             .text.worker_busy .text.worker_online .text.worker_submit
             .text.fx_u16 .text.fx_get .text.fx_budget_key .text.llfx_bus_sample)
