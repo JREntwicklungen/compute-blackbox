@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x4b4c4f4e",
-  "version": 7,
+  "version": 8,
   "name": "KENTAUR",
   "sample_rate": 48000,
   "state_bytes": 176,
@@ -27,7 +27,7 @@
       "name": "LEVEL",
       "min": 0,
       "max": 100,
-      "default": 50,
+      "default": 34,
       "step": 1,
       "bits": 8
     },

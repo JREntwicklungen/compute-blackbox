@@ -1,6 +1,6 @@
 {
   "id": "0x4D535431",
-  "version": 4,
+  "version": 5,
   "name": "JVM DISTORTION",
   "category": "DRV",
   "abi_minor": 4,
@@ -22,7 +22,7 @@
       "bits": 8,
       "min": 0,
       "max": 100,
-      "default": 75,
+      "default": 66,
       "step": 1
     },
     {

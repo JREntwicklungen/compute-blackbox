@@ -14,6 +14,10 @@ from gain_staging import stimulus
 FX = Path("modules/pedal-effects")
 AMPS = ["jvm-od1", "pv52", "xtc", "crunch88", "blackmesa"]
 PEDALS = [s + "-distortion" for s in ("mass", "pv52", "xtc", "x88", "recto")]
+# Factory VOLUME and expected SDK chord RMS in dBFS.
+FACTORY = {"mass-distortion": (66, -21.81), "pv52-distortion": (67, -21.55),
+           "xtc-distortion": (65, -22.07), "x88-distortion": (66, -21.81),
+           "recto-distortion": (65, -22.06)}
 FS = 1 << 23
 NOMINAL = np.asarray(stimulus())[::2] / FS
 
@@ -83,7 +87,7 @@ void impulse(float *y,int n,const uint8_t *p) {
 
     def response(self, rate, b, m, t):
         out = np.zeros(rate, np.float32)
-        self.lib.impulse(ct.c_void_p(out.ctypes.data), rate, self.knobs(BASS=b, MIDDLE=m, TREBLE=t))
+        self.lib.impulse(ct.c_void_p(out.ctypes.data), rate, self.knobs(BASS=b, MIDDLE=m, TREBLE=t, VOLUME=75))
         return db(abs(np.fft.rfft(out.astype(float))[40:12001]))
 
 
@@ -119,7 +123,7 @@ def equalizer(old, new):
     burst[:2048] = 0
     burst[8192:12288] = 0
     burst[12288:] *= .05
-    y, z = [h.render(burst, GAIN=85, BOOST=75, BASS=90, MIDDLE=25, TREBLE=80) for h in (old, new)]
+    y, z = [h.render(burst, VOLUME=75, GAIN=85, BOOST=75, BASS=90, MIDDLE=25, TREBLE=80) for h in (old, new)]
     for start in (2048, 8192, 12288):
         window = slice(start, start+960)
         change = db(rms(z[window])/rms(y[window]))
@@ -166,12 +170,18 @@ def compare_edits(work, base, name, old, new):
 
 
 def verify(base, work):
-    for i, name in enumerate(AMPS + PEDALS):
+    for name in AMPS + PEDALS:
         h = Host(work, name)
-        if i < 7:
+        if name in AMPS or name in PEDALS[:2]:
             old = Host(work, name, base)
-            for k in ("id", "parameters", "latency_frames", "abi_minor"):
+            for k in ("id", "latency_frames", "abi_minor"):
                 assert old.spec[k] == h.spec[k]
+            expected = [dict(p) for p in old.spec["parameters"]]
+            if name in PEDALS:
+                volume = next(p for p in expected if p["name"] == "VOLUME")
+                assert volume["default"] == 75
+                volume["default"] = FACTORY[name][0]
+            assert expected == h.spec["parameters"]
         if name in AMPS:
             # Deliver identical snapshots at exact DMA boundaries, independent of USB scheduling.
             compare_edits(work, base, name, old, h)
@@ -181,14 +191,18 @@ def verify(base, work):
             equalizer(old, h)
         if name in PEDALS[:2]:
             for params in ({}, dict(GAIN=100, BOOST=100, BASS=100, MIDDLE=100, TREBLE=100)):
-                prior = old.render(NOMINAL, **params)
-                current = h.render(NOMINAL, **params)
+                prior = old.render(NOMINAL, VOLUME=75, **params)
+                current = h.render(NOMINAL, VOLUME=75, **params)
                 change = db(rms(current)/rms(prior))
-                print(name, "factory" if not params else "hot at Volume 75", "delta dB", round(change, 3))
+                print(name, "old factory" if not params else "hot at Volume 75", "delta dB", round(change, 3))
                 assert abs(change) < (.05 if not params else 1.2)
+        reference = h.render(NOMINAL, VOLUME=75)
+        assert abs(db(rms(reference))+19.71) < .15 and max(abs(reference)) < 1
+        volume, target = FACTORY[name]
+        assert h.knobs() == h.knobs(VOLUME=volume)
         y = h.render(NOMINAL)
         print(name, "RMS, peak dBFS", np.round(db([rms(y), max(abs(y))]), 3))
-        assert abs(db(rms(y))+19.71) < .15 and max(abs(y)) < 1
+        assert abs(db(rms(y))-target) < .15 and max(abs(y)) < 1
         for p in h.spec["parameters"]:
             assert not np.array_equal(h.render(NOMINAL, **{p["name"]:100}), y), p
         x = .18*np.sin(2*np.pi*110*np.arange(38048)/48000)

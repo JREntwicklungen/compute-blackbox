@@ -1,6 +1,6 @@
 {
   "id": "0x50564432",
-  "version": 2,
+  "version": 3,
   "name": "PV52 DISTORTION",
   "category": "DRV",
   "abi_minor": 4,
@@ -22,7 +22,7 @@
       "bits": 8,
       "min": 0,
       "max": 100,
-      "default": 75,
+      "default": 67,
       "step": 1
     },
     {

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x414d4431",
-  "version": 2,
+  "version": 3,
   "name": "Ampere Distortion",
   "category": "DRV",
   "abi_minor": 4,
@@ -29,7 +29,7 @@
       "bits": 8,
       "min": 0,
       "max": 100,
-      "default": 50,
+      "default": 25,
       "step": 1
     },
     {
