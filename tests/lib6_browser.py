@@ -15,6 +15,8 @@ def run(browser, width):
     # Advertise a reclaimable page in the current route reply on desktop.
     if width == 1280:
         script = (WEB / "demo-pedal.js").read_text().replace("b[18]|=64|", "b[18]|=64|(window.showCache?16:0)|")
+        script = script.replace("exchange(header,data) {", """exchange(header,data) {
+            if(header[0]===5 && data[0]===2) window.usageReads=(window.usageReads||0)+1;""")
         page.route("**/demo-pedal.js*", lambda r: r.fulfill(body=script, content_type="application/javascript"))
     page.goto(ORIGIN + "/demo.html", timeout=90000)
     expect(page.locator("#state")).to_have_text("DEMO · Virtual pedal connected", timeout=25000)
@@ -37,12 +39,15 @@ def run(browser, width):
     cache = page.locator('#memory-map [data-kind="cache"]')
     expect(cache).to_have_count(0)
     if width == 1280:
+        reads = page.evaluate("window.usageReads")
+        assert reads
         free = page.locator("#memory-free").inner_text()
         # The idle write changes only ED_STATE. It does not own any space.
         page.locator("#tab-sound").click()
         page.evaluate("window.showCache=true")
         page.locator("#tab-memory").click()
         expect(cache).to_have_count(1)
+        assert page.evaluate("window.usageReads")==reads
         expect(page.locator("#memory-free")).to_have_text(free)
         expect(cache).to_have_attribute("title", "DMA CACHE · 4 KiB NOR · Reclaimable")
         cache.click()
