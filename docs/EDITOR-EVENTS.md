@@ -100,3 +100,19 @@ Run `python tests/editor_events_browser.py` with Playwright and Chromium. It exe
 UI 3 adds a separate op 9 page 3 (revision 1, flag 1). Read it before upload or restore. The ID/CRC cache keeps both labels and all placements in the immutable schema. Resolve labels against the same live values as visibility on every read. Never cache a second value or MIDI target for a placement. A pre-0.8.1 identity cannot use a cached UI 3 record.
 
 Read op 9, page 2 before uploading a module that uses UI 2. Require revision 1 and bit 2 in the flags byte. Inline sections and extra SETUP fields additionally require bit 3 (COMPUTE 0.4.6). Keep the existing ED_SLOT mode 5 layout cache keyed to the installed definition. Mode changes update the visibility and editability of already mounted controls from the device values. Skip empty groups. SCENE uses the existing enable command and active mask. All menu references are local to the presentation and have no edit command or MIDI coordinate. See the [binary layout and example](../sdk/llfx/CONTROLS.md#ui-2-in-compute-046).
+
+## Rebuilding editor web fonts
+
+Run from the repository root using FontTools 4.61.1 and Brotli. VT323 retains
+all glyphs. The Iosevka subsets cover the editor and catalog, with the original
+faces available for other text. See the OFL notices in `web/fonts`.
+
+```sh
+cd web/fonts
+fonttools ttLib.woff2 compress VT323-Regular.ttf -o VT323-Regular.woff2
+chars='U+0000-017F,U+0300-036F,U+0400-045F,U+0490-0491,U+2000-206F,U+20AC,U+2116,U+2122,U+2190-2199,U+21B3,U+26F6,U+21BA-21BB,U+2212,U+221E,U+2248,U+2260,U+2264-2265,U+25A0-25FF,U+2669-266F,U+2713,U+2715'
+for weight in Regular Medium; do
+  pyftsubset "IosevkaAile-$weight.woff2" --flavor=woff2 --layout-features+=tnum \
+    --unicodes="$chars" --output-file="IosevkaAile-$weight-editor.woff2"
+done
+```

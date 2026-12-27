@@ -126,6 +126,8 @@ def connect(browser, bluetooth, pedal, scale=1, init_script=None):
         page.expose_function("modelWire", pedal.usb)
         page.add_init_script("("+PORTS+")()")
     page.goto(ORIGIN+"/editor.html")
+    # The shared entry point dynamically imports the editor after page load.
+    page.wait_for_function("document.getElementById('connect').onclick !== null")
     page.locator("#connect").click()
     if bluetooth:
         page.wait_for_function("typeof window.decide==='function'")
@@ -845,11 +847,11 @@ def verify_memory(browser, bluetooth):
     if bluetooth:
         expect(page.locator("#state")).to_contain_text("Confirm on pedal")
         page.evaluate("window.decide(1)")
-    expect(page.locator("#memory-status")).to_contain_text("USERSPACE directory unavailable")
+    expect(page.locator("#memory-status")).to_contain_text("Memory directory unavailable")
     expect(page.locator("#memory-used")).to_have_text("—")
     expect(page.locator("#memory-free")).to_have_text("288.75 KiB")
     assert not errors, errors
-    print(f"PASS USERSPACE Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
+    print(f"PASS Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
     page.close()
 
 
