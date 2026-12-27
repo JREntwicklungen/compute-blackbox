@@ -313,7 +313,7 @@ static __attribute__((noinline,minsize)) unsigned chain_replace_muted(unsigned e
     llp_missing &= ~bit;
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&llp_edit.midi[i];
-        if (m->slot==slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) midi_remove(i);
+        if (m->slot==slot && (m->used>=2 || m->control!=LLP_BYPASS_CONTROL)) midi_remove(i);
     }
     if (llp_learn_slot==slot) llp_learning=0;
     llp_capture(&llp_edit);

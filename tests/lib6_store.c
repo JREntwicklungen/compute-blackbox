@@ -15,7 +15,7 @@ static void provision(void)
     active_mode=-1;
     assert(store_mount()==FX_DAMAGED);
     StoreDirectory d={.magic=STORE_MAGIC,.schema=LIB6_SCHEMA,.revision=1,.inverse=~1u,.next_uid=2,
-        .bank={{.uid=1,.length=7,.version=1,.name="DEFAULT"}}};
+        .bank={{.uid=1,.length=7,.version=BANK_FORMAT,.name="DEFAULT"}}};
     d.owner[149]=254;
     d.checksum=store_checksum(&d);
     memcpy(nor+store_addr(0),&d,sizeof d);
@@ -156,9 +156,9 @@ static void competing_clients(LlpPreset p)
     provision();
     usb.config=1;
     assert(!llp_boot() && !store_mount());
-    uint8_t open[]={FX_BEGIN,1,0,0,0,225,2,0,0}; // one 737-byte row
-    uint8_t data[737]={31},write[7+63]={FX_WRITE,1};
-    uint8_t commit[25]={ED_BANK_IMPORT,1,0,0,0,225,2,BANK_IMPORT,1};
+    uint8_t open[]={FX_BEGIN,1,0,0,0,225,4,0,0}; // one 1249-byte row
+    uint8_t data[1249]={31},write[7+63]={FX_WRITE,1};
+    uint8_t commit[25]={ED_BANK_IMPORT,1,0,0,0,225,4,BANK_IMPORT,1};
     uint8_t reply[STORE_REPLY_BYTES];
     memcpy(data+1,&p,sizeof p);
     ota_wr32(commit+9,editor_revision());
@@ -261,8 +261,8 @@ static void imports_and_power(LlpPreset p)
     assert(!llp_work_write(&w));
     const uint8_t name[]="Stage";
     for (unsigned j=0;j<8;++j) {
-        fx_transfer[737*j]=j*5;
-        memcpy(fx_transfer+737*j+1,&p,sizeof p);
+        fx_transfer[1249*j]=j*5;
+        memcpy(fx_transfer+1249*j+1,&p,sizeof p);
     }
     unsigned start=mutations;
     fx_transfer[0]=5;
@@ -287,17 +287,17 @@ static void imports_and_power(LlpPreset p)
     assert(!bank_edit(BANK_IMPORT,1,name,5,8));
     assert(!llp_work_mount(&w) && w.magic && w.bank==llp_sound_epoch());
     reads6=bytes6=0;
-    assert(!bank_focus(1) && bank_counts[1]==8 && store_free_sectors(&library)==144);
-    assert(reads6==2 && bytes6==512);
-    assert(bank_pos[0]/5==bank_pos[5]/5 && bank_pos[0]/5!=bank_pos[25]/5);
-    read_cost(0,2,992);
+    assert(!bank_focus(1) && bank_counts[1]==8 && store_free_sectors(&library)==143);
+    assert(reads6==3 && bytes6==768);
+    assert(bank_pos[0]/3==bank_pos[5]/3 && bank_pos[0]/3!=bank_pos[25]/3);
+    read_cost(0,2,1504);
     read_cost(0,0,0);
-    read_cost(5,2,992);
-    read_cost(25,2,992);
+    read_cost(5,2,1504);
+    read_cost(25,2,1504);
     fail_read_after=2;
     assert(llp_cache(0)==FX_IO && llp_cached<0);
-    read_cost(0,2,992);
-    puts("Alternate bank 2 headers 512 B, cold/same page/cross page 2 reads 992 B, cached 0 B");
+    read_cost(0,2,1504);
+    puts("Alternate bank 3 headers 768 B, cold/same page/cross page 2 reads 1504 B, cached 0 B");
     for (unsigned i=0;i<8;++i) assert(llp_exists(5*i) && !llp_cache(5*i));
     assert(bank_edit(BANK_DELETE,1,NULL,0,0));
     assert(!bank_focus(0));
@@ -368,9 +368,9 @@ static void stress(LlpPreset p)
     }
     ++d.revision;
     assert(!store_commit(&d) && !store_free_sectors(&library));
-    assert(bank_replace(5,&p,5)==FX_FULL);
+    assert(bank_replace(5,&p,5)==FX_OK && bank_replace(6,&p,6)==FX_FULL);
     llp_cached=-1;
-    read_cost(0,2,992);
+    read_cost(0,2,1504);
     for (unsigned i=0;i<128;++i) assert(!bank_replace(1,&p,1));
     assert(!store_free_sectors(&library) && library.revision==d.revision);
     puts("1000 selection deltas, 128 full-store rewrites, full growth refused");
@@ -634,6 +634,40 @@ static void mixed(LlpPreset p)
         objects,renew,selections,sum,mutations-start-sum,high);
 }
 
+static void full_banks(void)
+{
+    provision();
+    LlpPreset p;
+    llp_empty_defaults(&p);
+    p.midi[0]=(LlpMapping){3,77,15,255};
+    for (unsigned i=0;i<16;++i) {
+        p.slot[i].id=0x78900000+i;
+        p.slot[i].count=255;
+        memcpy(p.slot[i].reserved,"Y4",2);
+        memset(p.slot[i].parameter,i+1,16);
+        memset(p.extra[i],i+17,48);
+    }
+    for (unsigned b=0;b<8;++b) {
+        uint8_t name[]={'B','0'+b};
+        if (b) assert(!bank_edit(BANK_CREATE,b,name,2,0));
+        assert(!bank_focus(b));
+        for (unsigned k=0;k<40;++k) {
+            p.extra[15][47]=k+b;
+            assert(!bank_replace(k,&p,k));
+        }
+    }
+    reboot();
+    assert(store_free_sectors(&library)==147-8*14);
+    for (unsigned b=0;b<8;++b) {
+        assert(bank_mask(library.bank+b)==16383 && !bank_focus(b));
+        for (unsigned k=0;k<40;++k) {
+            p.extra[15][47]=k+b;
+            assert(!llp_cache(k) && !memcmp(&llp_bank,&p,sizeof p));
+        }
+    }
+    puts("PASS 8 x 40 presets, 16 opaque snapshots, stable bit 511");
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -673,7 +707,7 @@ int main(int argc,char **argv)
     llp_empty_defaults(&p);
     p.slot[0].name_char='A';
     for (unsigned i=0;i<8;++i) check_cut(i*5,p);
-    assert(bank_counts[0]==8 && store_free_sectors(&library)==145);
+    assert(bank_counts[0]==8 && store_free_sectors(&library)==144);
     p.slot[0].name_char='B';
     check_cut(0,p);
     assert(!bank_select(0,2));
@@ -682,12 +716,12 @@ int main(int argc,char **argv)
     assert(!bank_replace(5,&p,5));
     reboot();
     assert(llp_last_scene(0)==3);
-    printf("Sparse 8/40, 2 pages, %u torn commands\n",cuts);
+    printf("Sparse 8/40, 3 pages, %u torn commands\n",cuts);
     for (unsigned j=0;j<40;++j) assert(!bank_replace(j,&p,j));
-    assert(bank_counts[0]==40 && store_free_sectors(&library)==139);
+    assert(bank_counts[0]==40 && store_free_sectors(&library)==133);
     reads6=bytes6=0;
-    assert(!bank_focus(0) && reads6==8 && bytes6==2048);
-    read_cost(39,2,992);
+    assert(!bank_focus(0) && reads6==14 && bytes6==3584);
+    read_cost(39,2,1504);
     read_cost(39,0,0);
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }
     assert(store_free_sectors(&library)==147);
@@ -695,6 +729,7 @@ int main(int argc,char **argv)
     failed_checkpoint(p);
     imports_and_power(p);
     stress(p);
+    full_banks();
     mixed(p);
     recall_each_bank(p);
     boundaries(p);

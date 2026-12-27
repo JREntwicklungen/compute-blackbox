@@ -14,6 +14,17 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         if (mode==-2) return FX_AUDIO_BUSY;
         int failed=(!store_ready && store_mount()) || (!llp_ready && llp_mount()) || prefs_read(&prefs);
         if (!store_resume_audio(mode)) return FX_MODE;
+#if COMPUTE_LIB6
+        if (failed && (!store_ready || !llp_ready)) {
+            // Report an unmounted store to Restore. Backup and Refresh require revision > 0.
+            ota_wr32(out,UINT32_MAX);
+            ota_wr32(out+4,0);
+            out[8]=STORE_SLOTS;
+            memcpy(out+9,build,sizeof build);
+            *size=9+sizeof build;
+            return FX_OK;
+        }
+#endif
         if (failed) return FX_IO;
         memcpy(out,&prefs,4);
         memcpy(out+4,&library.revision,4);
@@ -27,7 +38,12 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         }
         return FX_OK;
     }
+#if COMPUTE_LIB6
+    int initialize=p[0]==STORAGE_CLEAR && n==7 && (offset==0x906 || offset==0x907);
+    if (!initialize && (!store_ready || !llp_ready)) return FX_IO;
+#else
     if (!store_ready || !llp_ready) return FX_IO;
+#endif
     if (p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ) return llp_work_export(p,n,out,size);
     if (p[0]==STORAGE_WORK_LOAD && n==7 && !offset) return llp_recover_work();
     if (p[0]==STORAGE_READ && n==16) {
@@ -64,14 +80,18 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         LlpPreset preset;
         return llp_decode(p+7,n-7,&preset);
     }
-    if (p[0]==STORAGE_CLEAR && n==7 && !offset) {
+    if (p[0]==STORAGE_CLEAR && n==7 && (!offset
+#if COMPUTE_LIB6
+        || initialize
+#endif
+        )) {
         FxSetup empty={.enabled=0};
         unsigned rc=fx_publish(&empty);
         if (rc) return rc;
         int mode=llp_pause();
         if (mode==-2) return FX_AUDIO_BUSY;
 #if COMPUTE_LIB6
-        rc=bank_reset();
+        rc=initialize && (!store_ready || !llp_ready) ? bank_initialize() : bank_reset();
 #else
         for (unsigned addr=LLP_LO;addr<LLP_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
@@ -86,9 +106,9 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
                 rc=store_change_kind(1,NULL,0,library.entries[i].generation,STORE_MICRO);
         micro_cached=0;
 #if COMPUTE_BLE
-        if (!rc && bt_factory_reset()) rc=FX_IO;
+        if (!rc && offset!=0x906 && bt_factory_reset()) rc=FX_IO;
 #else
-        if (!rc && prefs_write_eq(UINT32_MAX,0)) rc=FX_IO;
+        if (!rc && offset!=0x906 && prefs_write_eq(UINT32_MAX,0)) rc=FX_IO;
 #endif
         if (rc) {
             llp_mount();

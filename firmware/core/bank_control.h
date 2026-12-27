@@ -41,7 +41,7 @@ static unsigned bank_page_count(unsigned mask)
     return count;
 }
 
-// Import rows are a logical position followed by the normalized 736-byte
+// Import rows are a logical position followed by the normalized 1248-byte
 // preset. Complete validation before any erase. Free pages remain invisible
 // until a single new directory seals the whole UID.
 static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsigned b,
@@ -52,11 +52,11 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
     if (library.revision>=STORE_REV_MAX || llp_generation>=UINT32_MAX-1 || !b) return FX_ORDER;
     if (action==BANK_CREATE || action==BANK_IMPORT) {
         if (info->uid || next.next_uid==UINT32_MAX) return FX_ORDER;
-        *info=(BankInfo){.uid=next.next_uid++,.version=1};
+        *info=(BankInfo){.uid=next.next_uid++,.version=BANK_FORMAT};
     } else if (!info->uid) return FX_ORDER;
     if (action==BANK_DELETE) {
         if (b==bank_active || len) return FX_ORDER;
-        for (unsigned g=0;g<8;++g) if (bank_pages[b][g]) next.owner[bank_pages[b][g]]=0;
+        for (unsigned g=0;g<BANK_PAGES;++g) if (bank_pages[b][g]) next.owner[bank_pages[b][g]]=0;
         *info=(BankInfo){0};
     } else {
         if (!len || len>=sizeof info->name) return FX_FORMAT;
@@ -65,25 +65,25 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
         info->length=len;
     }
     if (!store_valid(&next)) return FX_FORMAT;
-    if (rows>40 || (rows+4)/5>store_free_sectors(&next)) return FX_FULL;
+    if (rows>40 || (rows+BANK_ROWS-1)/BANK_ROWS>store_free_sectors(&next)) return FX_FULL;
     uint8_t seen[40]={0};
     for (unsigned i=0;i<rows;++i) {
-        const uint8_t *row=fx_transfer+737*i;
+        const uint8_t *row=fx_transfer+BANK_RECORD*i;
         LlpPreset p;
         memcpy(&p,row+1,sizeof p);
         if (*row>=40 || seen[*row]++ || !llp_valid(&p)) return FX_FORMAT;
     }
     unsigned s=2;
-    for (unsigned i=0;i<rows;i+=5) {
+    for (unsigned i=0;i<rows;i+=BANK_ROWS) {
         while (s<STORE_SECTORS && next.owner[s]) ++s;
         if (s==STORE_SECTORS) return FX_FULL;
-        BankHeader h={.magic=BANK_MAGIC,.version=1,.uid=info->uid,.group=i/5,
-            .count=rows-i>5 ? 5 : rows-i,.changed=40,.selected=40};
+        BankHeader h={.magic=BANK_MAGIC,.uid=info->uid,.group=i/BANK_ROWS,
+            .count=rows-i>BANK_ROWS ? BANK_ROWS : rows-i,.changed=40,.selected=40};
         bank_set_tick(&h,llp_generation+1);
-        for (unsigned j=0;j<h.count;++j) h.item[j].slot=fx_transfer[737*(i+j)];
-        unsigned rc=bank_program(s,0,&h,5,NULL,5);
+        for (unsigned j=0;j<h.count;++j) h.item[j].slot=fx_transfer[BANK_RECORD*(i+j)];
+        unsigned rc=bank_program(s,0,&h,BANK_ROWS,NULL,BANK_ROWS);
         if (rc) return rc;
-        info->mask|=1u<<h.group;
+        bank_set_mask(info,bank_mask(info)|(1u<<h.group));
         next.owner[s]=STORE_PRESET_BANK;
     }
     next.watermark=llp_generation+1;
@@ -94,6 +94,36 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
     return rc;
 }
 
+// Only the explicit USB restore/clean command can replace an incompatible
+// directory. Never format on a failed boot or as a side effect of a read.
+static __attribute__((noinline)) unsigned bank_initialize(void)
+{
+    StoreDirectory fresh={.schema=LIB6_SCHEMA,.revision=1,.next_uid=2,
+        .bank={{.uid=1,.length=7,.version=BANK_FORMAT,.name="DEFAULT"}}};
+    fresh.owner[STORE_SECTORS-1]=STORE_PRESET_BANK;
+    if (store_ready && llp_ready) return FX_ORDER;
+    StoreDirectory prior;
+    // Keep an intact copy even if the previous update lost USB mid-seal.
+    int valid=-1;
+    for (unsigned i=0;i<2;++i) {
+        if (store_read(store_addr(i),&prior,sizeof prior)) return FX_IO;
+        if (prior.magic==STORE_MAGIC && prior.inverse==~prior.revision &&
+            prior.schema==LIB6_SCHEMA && prior.checksum==store_checksum(&prior)) valid=i;
+    }
+    if (valid<0) return FX_DAMAGED;
+    bank_invalidate();
+    if (llp_erase(LLP_WORK_LO) || llp_erase(LLP_WORK_LO+M6_SECTOR)) return FX_IO;
+    // Keep at least one CRC-valid directory for UFS7/8 throughout a retry.
+    directory_bank=valid;
+    library.revision=0;
+    store_ready=1;
+    unsigned rc=store_commit(&fresh);
+    if (rc) return rc;
+    ++fresh.revision;
+    if ((rc=store_commit(&fresh)) || (rc=store_mount())) return rc;
+    return llp_mount();
+}
+
 // Explicit reset. Unpublish all owned preset pages in one transaction.
 // Keep the shared spare, UID high-water mark and every object owner.
 static __attribute__((noinline)) unsigned bank_reset(void)
@@ -102,7 +132,7 @@ static __attribute__((noinline)) unsigned bank_reset(void)
         library.revision>=STORE_REV_MAX || llp_generation>=UINT32_MAX-1) return FX_ORDER;
     StoreDirectory next=library;
     memset(next.bank+1,0,sizeof next.bank-sizeof *next.bank);
-    next.bank[0].mask=0;
+    bank_set_mask(&next.bank[0],0);
     for (unsigned s=2;s<STORE_SECTORS;++s)
         if (next.owner[s]==STORE_PRESET_BANK && s!=bank_spare) next.owner[s]=0;
     next.reset_tick=next.watermark=llp_generation+1;
@@ -119,8 +149,8 @@ static __attribute__((noinline)) unsigned bank_reset(void)
 
 static unsigned bank_read(unsigned b,unsigned index,unsigned off,uint8_t *out,unsigned *size)
 {
-    if (off>=737 || index>=bank_counts[b]) return FX_BOUNDS;
-    for (unsigned g=0;g<8;++g) {
+    if (off>=BANK_RECORD || index>=bank_counts[b]) return FX_BOUNDS;
+    for (unsigned g=0;g<BANK_PAGES;++g) {
         unsigned page=bank_pages[b][g];
         if (!page) continue;
         BankHeader h;
@@ -133,7 +163,7 @@ static unsigned bank_read(unsigned b,unsigned index,unsigned off,uint8_t *out,un
         const BankCursor *c=journal.cursor+b;
         if (c->uid==h.uid && (c->valid[slot/8]&(1u<<(slot%8))))
             p.scene=(c->scenes[slot/4]>>(2*(slot%4)))&3;
-        *size=737-off>128 ? 128 : 737-off;
+        *size=BANK_RECORD-off>128 ? 128 : BANK_RECORD-off;
         if (!off) { out[0]=slot; memcpy(out+1,&p,*size-1); }
         else memcpy(out,(const uint8_t *)&p+off-1,*size);
         return FX_OK;
@@ -152,12 +182,13 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
         memcpy(out+4,&info->uid,4);
         out[8]=bank_active;
         out[9]=bank_counts[b];
-        out[10]=bank_page_count(info->mask);
+        out[10]=bank_page_count(bank_mask(info));
         out[11]=store_free_sectors(&library);
         out[12]=sound_changed();
-        out[13]=preset_change;
-        memcpy(out+14,info->name,info->length);
-        *size=14+info->length;
+        out[13]=preset_change|128;
+        out[14]=journal.cursor[b].uid==info->uid ? journal.cursor[b].selected : LLP_SLOTS;
+        memcpy(out+15,info->name,info->length);
+        *size=15+info->length;
         return FX_OK;
     }
     if (n<17 || rev!=fx_u32(p+9) || info->uid!=fx_u32(p+13)) return FX_ORDER;
@@ -169,8 +200,8 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
     if (action==BANK_IMPORT) {
         if (n<=21 || fx_upload.id!=fx_u32(p+1) || fx_upload.size!=fx_u16(p+5) ||
             fx_upload.received!=fx_upload.size || fx_upload.committed || fx_upload.slot || fx_upload.parallel ||
-            fx_upload.size%737 || fx_crc32(fx_transfer,fx_upload.size)!=fx_u32(p+17)) return FX_ORDER;
-        rows=fx_upload.size/737;
+            fx_upload.size%BANK_RECORD || fx_crc32(fx_transfer,fx_upload.size)!=fx_u32(p+17)) return FX_ORDER;
+        rows=fx_upload.size/BANK_RECORD;
         p+=4; n-=4;
     }
     int mode=llp_pause();

@@ -609,7 +609,7 @@ export async function readPreset(link, slot, generation, op=33) {
     const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
-      if (![448,456,584,712,748].includes(size)) throw new Error("Invalid LLP size");
+      if (![448,456,584,712,748,1260].includes(size)) throw new Error("Invalid LLP size");
       file=new Uint8Array(size);
     }
     if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
@@ -620,9 +620,9 @@ export async function readPreset(link, slot, generation, op=33) {
 
 async function requireRoute(link,file) {
   if (file[432]&12) {
-    if (!(file[433]&1) || file.length!==748) throw Error("Invalid Split/Merge preset.");
+    if (!(file[433]&1) || ![748,1260].includes(file.length)) throw Error("Invalid Split/Merge preset.");
     validateRoute(file[434]>>3,file[438]>>3,file[439]>>3,50);
-    checkMix(file[432]>>2&3,[(file[433]>>1)|(file[432]&32)<<2,...file.subarray(741,744)],file[432]>>4&1);
+    checkMix(file[432]>>2&3,[(file[433]>>1)|(file[432]&32)<<2,...file.subarray(-7,-4)],file[432]>>4&1);
     return require15(link);
   }
   if (!(file[433]>1)) return;
@@ -638,10 +638,20 @@ async function requireSplitMerge(link) {
     throw Error("Split/Merge presets require firmware with parallel routing.");
 }
 
+async function nativePreset(link,file) {
+  const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
+  if(link.demo || (await readFirmwareInfo(link))?.abi==="1.6") {
+    const {upgradeLLP}=await import("./lib6.js");
+    return upgradeLLP(file);
+  }
+  if(file.length===1260) throw Error("LLP6 requires COMPUTE 0.9.0.");
+  return file;
+}
 export async function writePreset(link, slot, generation, file) {
+  file=await nativePreset(link,file);
   await requireRoute(link,file);
   const base = presetBase(slot, generation);
-  if (file.length===712 || file.length===748) {
+  if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
     await transfer(link,file,1,false,52,[],[slot-1,...base]);
     return;
@@ -655,8 +665,9 @@ export async function requireSnapshot32(link) {
 }
 
 export async function validatePreset(link,file) {
+  file=await nativePreset(link,file);
   await requireRoute(link,file);
-  if (file.length===712 || file.length===748) {
+  if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
     return transfer(link,file,1,false,53);
   }
@@ -914,8 +925,11 @@ export async function workingPreset(link,meta) {
   let file=new Uint8Array(712);
   for (let offset=0;offset<file.length;offset+=128) {
     const data=await storageRequest(link,55,offset,meta.subarray(2));
-    if (!offset && data.length===128 && new DataView(data.buffer,data.byteOffset).getUint32(4,true)===748)
-      file=new Uint8Array(748);
+    if (!offset && data.length===128) {
+      const n=new DataView(data.buffer,data.byteOffset).getUint32(4,true);
+      if(![712,748,1260].includes(n)) throw Error("Invalid working preset size.");
+      file=new Uint8Array(n);
+    }
     if (data.length!==Math.min(128,file.length-offset)) throw Error("Incomplete working preset");
     file.set(data,offset);
   }
@@ -923,6 +937,7 @@ export async function workingPreset(link,meta) {
 }
 
 export async function writeWorkingPreset(link,file,origin,dirty) {
+  file=await nativePreset(link,file);
   await requireRoute(link,file);
   return transfer(link,file,1,false,56,[],[origin,dirty]);
 }

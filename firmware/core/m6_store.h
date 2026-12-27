@@ -11,9 +11,13 @@ enum { STORE_SECTORS=150, STORE_MAGIC=0x3642494c, STORE_PRESET_BANK=254,
        BANK_COUNT=8, LIB6_SCHEMA=0x01900601, STORE_REV_MAX=0x3fffffff };
 typedef struct {
     uint32_t uid;
-    uint8_t mask, length, flags, version;
+    uint8_t mask, length, upper, version;
     char name[32];
 } BankInfo;
+// Keep LIB6 geometry, directory size and the loader's DEFAULT name offset.
+enum { BANK_FORMAT=2 };
+static unsigned bank_mask(const BankInfo *b) { return b->mask | (b->upper<<8); }
+static void bank_set_mask(BankInfo *b,unsigned mask) { b->mask=mask; b->upper=mask>>8; }
 #elif COMPUTE_UNIFIED
 enum { STORE_SECTORS=(M6_STORE_HI-M6_STORE_LO)/M6_SECTOR+74, STORE_MAGIC=0x3542494c };
 #else
@@ -158,16 +162,16 @@ static STORE_COLD int store_valid(const StoreDirectory *d)
     for (unsigned i=0;i<BANK_COUNT;++i) {
         const BankInfo *b=d->bank+i;
         if (!b->uid) {
-            if (b->mask || b->length || b->flags || b->version) return 0;
+            if (bank_mask(b) || b->length || b->version) return 0;
             continue;
         }
-        if (b->uid>=d->next_uid || b->flags || b->version!=1 || !b->length || b->length>31 ||
+        if (b->uid>=d->next_uid || b->upper>=64 || b->version!=BANK_FORMAT || !b->length || b->length>31 ||
             b->name[b->length] || b->name[0]==' ' || b->name[b->length-1]==' ') return 0;
         for (unsigned j=0;j<b->length;++j) if (b->name[j]<32 || b->name[j]>126) return 0;
         for (unsigned j=0;j<i;++j)
             if (d->bank[j].uid==b->uid || (b->length==d->bank[j].length &&
                 !memcmp(b->name,d->bank[j].name,b->length))) return 0;
-        for (unsigned m=b->mask;m;m>>=1) required+=m&1;
+        for (unsigned m=bank_mask(b);m;m>>=1) required+=m&1;
     }
 #endif
     uint8_t count[STORE_SLOTS]={0}, shared[STORE_SECTORS]={0};

@@ -29,6 +29,7 @@ def prepare(
     midi_bpm=False,
     library_modules=(),
     dsp_limit=90,
+    llp6=False,
 ):
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
@@ -121,10 +122,10 @@ def prepare(
             ranges[32] |= 1 << i
         extended |= bool(flags) or cc in cc_seen
         if (not 0 <= cc <= 127
-                or not 0 <= slot < len(paths) or not 0 <= control <= (255 if slot_files[slot][4]&64 else 191 if kind==2 else 192 if slot_files[slot][33] in (4, 6) else 128)):
+                or not 0 <= slot < len(paths) or not 0 <= control <= (511 if llp6 and kind==2 and slot_files[slot][4]&32 else 255 if slot_files[slot][4]&64 else 191 if kind==2 else 192 if slot_files[slot][33] in (4, 6) else 128)):
             raise ValueError("invalid CC mapping")
         cc_seen.add(cc)
-        struct.pack_into("4B", preset, 4 * i, kind, cc, slot, control)
+        struct.pack_into("4B", preset, 4 * i, kind+(control>>8), cc, slot, control&255)
     struct.pack_into(
         "<4H12B4H",
         preset,
@@ -160,7 +161,10 @@ def prepare(
         preset[431] |= end << 3
     expanded = extended or any(data[4]&64 for data in slot_files)
     wide_slots = {i: {} for i, data in enumerate(slot_files) if data[4]&64 or data[33] in (4,6)}
-    if wide_slots or extended:
+    if llp6:
+        preset.extend(bytes(768))
+        preset.extend(ranges)
+    elif wide_slots or extended:
         if legacy:
             raise ValueError("extended snapshots require LLP3 or LLP4")
         preset.extend(bytes(256 if expanded else 128))
@@ -185,6 +189,10 @@ def prepare(
             next_preset[434] = (next_preset[434] & 63) | (CLOCK_MODES.index(entry["overclock"]) << 6)
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))
         entries[index] = next_preset
+    if llp6:
+        struct.pack_into("<I",directory,len(directory)-4,crc_hqx(directory[4:-4],0))
+        flash[:len(directory)] = directory
+        return flash, sorted(entries.items())
     records = [(directory, 0)]
     size = 736 if extended else 700 if expanded else 572 if wide_slots else 436 if legacy else 444
     for group in sorted({index // 8 for index in entries}):
@@ -234,7 +242,7 @@ def set_parameters(preset, files, params):
         packed = data[6] >= 4
         wide = bool(data[4] & 64)
         sequence = data[33] in (4, 6)
-        snapshot = 32 if wide else 24 if sequence else 16
+        snapshot = 64 if data[4]&32 else 32 if wide else 24 if sequence else 16
         meta = schema = 0
         if packed and data[4]&128:
             end = 68 + 24*count + struct.unpack_from("<I",data,64)[0]
@@ -252,7 +260,7 @@ def set_parameters(preset, files, params):
             if packed:
                 d = data[68 + 24 * i : 92 + 24 * i]
                 name = d[:12].split(b"\0")[0].decode()
-                if data[6]==5 and d[19]==6 and data[68+24*(count-1)+19]==12:
+                if data[6]>=5 and d[19]==6 and data[68+24*(count-1)+19]==12:
                     name = "DIVISION"
                 low, high, initial, step = struct.unpack_from("<3HB", d, 12)
             else:
@@ -270,6 +278,8 @@ def set_parameters(preset, files, params):
                 raise ValueError(f"invalid {name} value {value}")
             if packed:
                 bit, width = data[meta+10+14*i:meta+12+14*i] if stable else d[20:22]
+                bit |= (width&224)<<3
+                width &= 31
                 if not 0 < width <= 16 or bit + width > 8*snapshot or value >= (1 << width):
                     raise ValueError("invalid packed parameter")
                 bits |= (value + int(stable and not schema)) << bit
@@ -282,11 +292,11 @@ def set_parameters(preset, files, params):
             encoded = bits.to_bytes(snapshot, "little")
             preset[offset + 4 : offset + 20] = encoded[:16]
             if snapshot > 16:
-                stride = 16 if len(preset)>=700 else 8
+                stride = 48 if len(preset)==1248 else 16 if len(preset)>=700 else 8
                 extra = 444 + slot*stride
                 preset[extra:extra+snapshot-16] = encoded[16:]
             preset[offset + 22] = ord("Y" if schema else "Q" if stable and sequence else "S" if stable else
-                                       "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
+                                       "Z" if snapshot==64 else "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")
 
@@ -368,9 +378,11 @@ def pack_fixture(data, flash, directory, lib6=False):
     return pages, free
 
 
-def lib6_fixture(data):
+def lib6_fixture(data, llp6=False):
     """Prepare a fresh test NOR without relying on migration code."""
     from binascii import crc32
+    if llp6:
+        data, entries = data
     flash = bytearray([255])*0xfd000
     flash[0x9a000:0x9b000] = data[0x5a000:0x5b000]
     directory = bytearray(3384)
@@ -378,8 +390,8 @@ def lib6_fixture(data):
     struct.pack_into("<II",directory,3044,0x01900601,2)
     pages,free = pack_fixture(data,flash,directory,True)
     directory[2892+free.pop()] = 254
-    entries = []
-    for group in range(5):
+    if not llp6: entries = []
+    for group in range(0 if llp6 else 5):
         off = 0x50000+group*8192
         if off+4096>len(data): break
         magic,gen,used,_ = struct.unpack_from("<4I",data,off)
@@ -400,22 +412,27 @@ def lib6_fixture(data):
             if data[off+3584:off+3588]==b'LTP1': body[432]|=128
             entries.append((8*group+j,body))
     mask=0
-    for g,start in enumerate(range(0,len(entries),5)):
+    rows,head,body_size = (3,96,1248) if llp6 else (5,160,736)
+    for g,start in enumerate(range(0,len(entries),rows)):
         pos=free.pop()
         directory[2892+pos]=254
         mask|=1<<g
-        records=entries[start:start+5]
+        records=entries[start:start+rows]
         page=bytearray(3840)
-        struct.pack_into("<4sIBBQBBB",page,0,b'BNK6',1,g,len(records),g+2,entries[0][0],entries[0][0],1)
+        if llp6:
+            struct.pack_into("<4sII4B",page,0,b'BNK7',1,g+2,g,len(records),0,0)
+        else:
+            struct.pack_into("<4sIBBQBBB",page,0,b'BNK6',1,g,len(records),g+2,entries[0][0],entries[0][0],1)
         for i,(slot,preset) in enumerate(records):
-            struct.pack_into("<BHIB",page,24+i*8,slot,736,crc32(preset),(preset[424]&3)|((preset[434]>>3)&7)<<2)
-            page[64+i*16:80+i*16]=preset[53:416:24]
-            page[160+i*736:896+i*736]=preset
-        struct.pack_into("<I",page,152,crc32(page[160:256]))
-        struct.pack_into("<I",page,156,crc32(page[:156]))
+            struct.pack_into("<BHIB",page,(16 if llp6 else 24)+i*8,slot,body_size,crc32(preset),(preset[424]&3)|((preset[434]>>3)&7)<<2)
+            names=(40 if llp6 else 64)+16*i
+            page[names:names+16]=preset[53:416:24]
+            page[head+i*body_size:head+(i+1)*body_size]=preset
+        struct.pack_into("<I",page,head-8,crc32(page[head:256]))
+        struct.pack_into("<I",page,head-4,crc32(page[:head-4]))
         a=pages[pos]*4096
         flash[a:a+3840]=page
-    struct.pack_into("<IBBBB7s",directory,3060,1,mask,7,0,1,b'DEFAULT')
+    struct.pack_into("<IBBBB7s",directory,3060,1,mask&255,7,mask>>8,2 if llp6 else 1,b'DEFAULT')
     struct.pack_into("<I",directory,3380,crc_hqx(directory[4:3380],0))
     for base in (0xbf000,0xc0000): flash[base:base+3384]=directory
     return flash[0x54000:]

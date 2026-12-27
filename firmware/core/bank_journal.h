@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A1/A2. Publish the new snapshot after copying the working sound, never
-// erase the selected side. 80 cursor deltas and three independent work rows.
-enum { J_MAGIC=0x364c4e4a, LLP_WORK_MAGIC=0x36574c4c, J_ROWS=80 };
+// erase the selected side. 64 cursor deltas and two independent work rows.
+enum { J_MAGIC=0x364c4e4a, LLP_WORK_MAGIC=0x37574c4c, J_ROWS=64, WORK_ROWS=2, WORK_STRIDE=1280 };
 typedef struct {
     uint32_t magic, sequence, bank, uid;
     uint8_t origin, dirty, reserved[2];
@@ -20,8 +20,8 @@ typedef struct {
 typedef struct {
     uint32_t tick, uid, position, crc;
 } BankDelta;
-_Static_assert(sizeof(BankSnapshot)<=256 && sizeof(LlpWorking)<=768 &&
-    256+J_ROWS*sizeof(BankDelta)+3*768==STORE_PAYLOAD,"work journal");
+_Static_assert(sizeof(BankSnapshot)<=256 && sizeof(LlpWorking)<=WORK_STRIDE &&
+    256+J_ROWS*sizeof(BankDelta)+WORK_ROWS*WORK_STRIDE==STORE_PAYLOAD,"work journal");
 static BankSnapshot journal;
 static uint8_t journal_side, journal_row, work_row, bank_active;
 static unsigned work_sequence;
@@ -55,7 +55,7 @@ static void journal_select(unsigned i,unsigned slot,unsigned scene,unsigned tick
     journal.tick=tick;
 }
 static unsigned journal_base(void) { return LLP_WORK_LO+journal_side*M6_SECTOR; }
-static unsigned work_address(unsigned row) { return journal_base()+1536+row*768; }
+static unsigned work_address(unsigned row) { return journal_base()+256+J_ROWS*sizeof(BankDelta)+row*WORK_STRIDE; }
 static int journal_put(unsigned addr,const void *data,unsigned n)
 {
     uint8_t check[64];
@@ -73,7 +73,7 @@ static unsigned llp_work_mount(LlpWorking *latest)
     latest->magic=0;
     work_sequence=work_row=0;
     if (!journal.serial) return FX_OK;
-    for (unsigned i=0;i<3;++i) {
+    for (unsigned i=0;i<WORK_ROWS;++i) {
         LlpWorking w;
         if (llp_read(work_address(i),&w,sizeof w)) return FX_IO;
         if (w.magic!=UINT32_MAX || w.crc!=UINT32_MAX) work_row=i+1;
@@ -151,7 +151,7 @@ static unsigned llp_work_write(LlpWorking *w)
     w->uid=library.bank[bank_active].uid;
     w->sequence=++work_sequence;
     w->crc=bank_crc(w,sizeof *w);
-    if (!journal.serial || work_row==3) return journal_rotate(w);
+    if (!journal.serial || work_row==WORK_ROWS) return journal_rotate(w);
     if (journal_put(work_address(work_row++),w,sizeof *w)) { journal_good=0; return FX_IO; }
     return FX_OK;
 }

@@ -48,7 +48,7 @@ static unsigned midi_field(const LlpMapping *m)
     FxInstance *inst=fx_live.slot[m->slot];
     if (inst) for (unsigned i=0;i<inst->image[32];++i) {
         const uint8_t *d=fx_metadata_control(inst->image,i);
-        if (d && d[1] && d[0]==m->control) return i;
+        if (d && d[1] && fx_bit(d)==m->control+256u*(m->used-2)) return i;
     }
     return 256;
 }
@@ -62,7 +62,7 @@ static unsigned midi_map(unsigned row,unsigned slot,unsigned field,unsigned cc,u
     if (field!=MIDI_BYPASS) {
         if (field>=inst->image[32] || !fx_writable(inst,field)) return FX_BOUNDS;
         const uint8_t *d=fx_metadata_control(inst->image,field);
-        if (d && d[1]) {m.used=2; m.control=d[0];}
+        if (d && d[1]) {llp_stable_mapping(&m,d);}
         else m.control=field+(field>=LLP_BYPASS_CONTROL);
         FxControl c=fx_view_control(inst,field);
         if (custom && (lo<c.min || lo>c.max || hi<c.min || hi>c.max ||

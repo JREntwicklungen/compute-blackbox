@@ -131,6 +131,15 @@ def capture(args):
                 len(bindings) != len(modules) or any(type(v) != int or not 0 <= v < 64 for v in bindings)
             ):
                 raise ValueError("bindings must contain one six-button mask per slot")
+            modern_bank = False
+            if product in (b"BlackBox_976",b"BlackBox_977"):
+                # Identify the storage ABI from the application, including standalone FWSCs.
+                sys.path.insert(0,str(HERE.parent))
+                from pxpkg import sfc, KEY
+                start = 1024+20+(0x6000 if product.endswith(b"7") else 0x4000)
+                region = bytearray(firmware[start:start+0x4d000])
+                sfc(region,0,len(region),0,KEY)
+                modern_bank = b"|LIB6|1.6|" in region
             fixture = prepare(
                 modules,
                 dma or 16,
@@ -148,10 +157,11 @@ def capture(args):
                 script.get("midi_bpm", False),
                 library_modules,
                 scenario.integer(script.get("dsp_limit",90),50,90),
+                llp6=modern_bank,
             )
             if product in (b"BlackBox_976",b"BlackBox_977"):
                 from fixture import lib6_fixture
-                fixture = lib6_fixture(fixture)
+                fixture = lib6_fixture(fixture, modern_bank)
             elif product in (b"BlackBox_973", b"BlackBox_974", b"BlackBox_975"):
                 fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973",
                                           packed=(b"FELUCCA-LOADER-1UFS5" in firmware or

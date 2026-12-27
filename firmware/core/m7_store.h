@@ -6,7 +6,18 @@ typedef struct {
     uint16_t parameter[FX_LEGACY_PARAMS];
     uint8_t count, name_char, reserved[2]; // one preset-name character per slot, in LLP1 padding
 } LlpInstance;
+// used 1 = positional, 2/3 = stable bit 0..255/256..511.
 typedef struct { uint8_t used, cc, slot, control; } LlpMapping;
+static void llp_stable_mapping(LlpMapping *m,const uint8_t *d)
+{
+    m->used=2+(fx_bit(d)>>8);
+    m->control=d[0];
+}
+#if COMPUTE_LIB6
+#define LLP_SNAPSHOT_BYTES LLFX_SNAPSHOT64_BYTES
+#else
+#define LLP_SNAPSHOT_BYTES LLFX_SNAPSHOT32_BYTES
+#endif
 typedef struct {
     LlpMapping midi[8];
     LlpInstance slot[FX_SLOTS];
@@ -23,7 +34,7 @@ typedef struct {
     uint8_t channel:4, usb_extra:2, channel_reserved:1, long_tap_unmuted:1;
     uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];
-    uint8_t extra[FX_SLOTS][LLFX_SNAPSHOT32_BYTES-FX_CONTROL_BYTES];
+    uint8_t extra[FX_SLOTS][LLP_SNAPSHOT_BYTES-FX_CONTROL_BYTES];
     struct { uint16_t lo, hi; } range[8];
     uint8_t custom; // bit per mapping: explicit range, or toggle for bypass
     uint8_t pan_a, vol_b, pan_b; // LLP5, only when route_mode is nonzero
@@ -55,7 +66,7 @@ typedef struct { uint32_t magic, generation, slot_scene, crc; } LlpCursor;
 enum { LLP2_PRESET_BYTES=444, LLP2_BANK_BYTES=20+LLP_PER_GROUP*LLP2_PRESET_BYTES,
        LLP_LOG=(LLP2_BANK_BYTES+15)&~15u, LLP3_MAGIC=0x33504c4c, LLP_EXT_TAG=0x335842,
        LLP3_PRESET_BYTES=572, LLP4_MAGIC=0x34504c4c, LLP_EXT4_TAG=0x345842, LLP4_PRESET_BYTES=700,
-       LLP5_MAGIC=0x35504c4c, LLP_EXT5_TAG=0x355842, LLP5_PRESET_BYTES=736 };
+       LLP5_MAGIC=0x35504c4c, LLP_EXT5_TAG=0x355842, LLP5_PRESET_BYTES=736, LLP6_PRESET_BYTES=1248, LLP6_MAGIC=0x36504c4c };
 static unsigned llp_extended(const LlpPreset *p)
 {
     if (p->custom || p->route_mode) return 3;
@@ -100,10 +111,15 @@ static void llp_pack(uint8_t *bytes,const LlpPreset *p,unsigned stride)
 }
 
 static unsigned llp_ext_address(unsigned index) { return LLP_EXT_LO+(index-1)*M6_SECTOR; }
+#if COMPUTE_LIB6
+_Static_assert(sizeof(LlpPreset)==LLP6_PRESET_BYTES && __builtin_offsetof(LlpPreset,range)==1212 &&
+               __builtin_offsetof(LlpPreset,extra)==444,"LLP6 layout");
+#else
 _Static_assert(LLP_EXT_HI<=0xa3000 && sizeof(LlpBank)-LLP2_BANK_BYTES<=STORE_PAYLOAD,
                "extended bank must fit the preset NOR area");
 _Static_assert(sizeof(LlpPreset)==LLP5_PRESET_BYTES && sizeof(LlpInstance)==24 && __builtin_offsetof(LlpPreset,extra)==444 && __builtin_offsetof(LlpPreset,scene_color)==LLP1_PRESET_BYTES &&
                LLP_LOG+sizeof(LlpCursor)<=STORE_PAYLOAD,"LLP1 layout");
+#endif
 // Explicitly initialized on mount (NOLOAD on the board).
 #if COMPUTE_LIB6
 static LlpPreset llp_bank __attribute__((section(".noinit")));
@@ -157,7 +173,7 @@ static unsigned llp_crc(const void *p, unsigned n)
 
 static __attribute__((noinline,minsize)) int llp_packed(const LlpInstance *s)
 {
-    return (s->reserved[0]=='P' || s->reserved[0]=='N' || s->reserved[0]=='W' || s->reserved[0]=='S' || s->reserved[0]=='Q' || s->reserved[0]=='X' || s->reserved[0]=='Y') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
+    return (s->reserved[0]=='P' || s->reserved[0]=='N' || s->reserved[0]=='W' || s->reserved[0]=='S' || s->reserved[0]=='Q' || s->reserved[0]=='X' || s->reserved[0]=='Y' || s->reserved[0]=='Z') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
 }
 
 // Old LLP1 slots have zero or the literal P4 here. A tagged second byte
@@ -193,18 +209,20 @@ static int llp_valid(const LlpPreset *p)
             if (p->custom&(1u<<i)) return 0;
             continue;
         }
-        if (m->used > 2 || m->cc > 127 || m->slot >= FX_SLOTS) return 0;
+        if (m->used > 3 || m->cc > 127 || m->slot >= FX_SLOTS) return 0;
         unsigned tag=p->slot[m->slot].reserved[0];
-        if (tag!='X' && tag!='Y' && m->control >= (m->used==2 ? 192 : (tag=='W' || tag=='Q') ? 193 : FX_CONTROL_BITS+1)) return 0;
+        if (m->used==3 && (tag!='Y' || LLP_SNAPSHOT_BYTES<64)) return 0;
+        if (tag!='X' && tag!='Y' && tag!='Z' && m->control >= (m->used==2 ? 192 : (tag=='W' || tag=='Q') ? 193 : FX_CONTROL_BITS+1)) return 0;
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         unsigned tag=p->slot[i].reserved[0];
-        unsigned extra=tag=='X' || tag=='Y' ? 16 : tag=='W' || tag=='Q' ? 8 : 0;
+        if (tag=='Z' && LLP_SNAPSHOT_BYTES<64) return 0;
+        unsigned extra=tag=='Y' || tag=='Z' ? LLP_SNAPSHOT_BYTES-16 : tag=='X' ? 16 : tag=='W' || tag=='Q' ? 8 : 0;
         if (extra && (!p->slot[i].id || !llp_packed(&p->slot[i]) || (tag=='Y' && !p->slot[i].count))) return 0;
         for (unsigned j=extra;j<sizeof p->extra[i];++j) if (p->extra[i][j]) return 0;
         if (p->slot[i].name_char && (p->slot[i].name_char < 32 || p->slot[i].name_char > 126)) return 0;
-        if (p->slot[i].count > (extra==16 ? 255 : extra==8 ? 192 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && !p->route_mode && !p->mix_code && i>=2 && p->slot[i].id)) return 0;
+        if (p->slot[i].count > (extra>=16 ? 255 : extra==8 ? 192 : llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && !p->route_mode && !p->mix_code && i>=2 && p->slot[i].id)) return 0;
         if (p->slot[i].id) occupied |= 1u<<i;
     }
     for (unsigned scene=0;scene<LLP_SCENES;++scene)

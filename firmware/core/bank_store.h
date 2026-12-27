@@ -2,28 +2,27 @@
 // One shared spare. The directory declares membership, the highest sealed
 // generation for each (UID, group) declares its physical location.
 #include "bank_journal.h"
-enum { BANK_MAGIC=0x364b4e42, BANK_ROTATION=64 };
+enum { BANK_MAGIC=0x374b4e42, BANK_PAGES=14, BANK_ROWS=3, BANK_RECORD=1+sizeof(LlpPreset), BANK_ROTATION=64 };
 typedef struct {
-    uint32_t magic, uid;
-    uint8_t group, count, generation[8], selected, changed, version, reserved[3];
-    struct { uint8_t slot, length[2], crc[4], appearance; } item[5];
-    char names[5][16];
-    uint8_t padding[8];
+    uint32_t magic, uid, generation;
+    uint8_t group, count, selected, changed;
+    struct { uint8_t slot, length[2], crc[4], appearance; } item[BANK_ROWS];
+    char names[BANK_ROWS][16];
     uint32_t prefix_crc;
     uint32_t crc;
 } BankHeader;
-_Static_assert(sizeof(BankHeader)==160 && sizeof(BankHeader)+5*sizeof(LlpPreset)==STORE_PAYLOAD,"BNK6");
-static uint8_t bank_pages[BANK_COUNT][8], bank_counts[BANK_COUNT], bank_pos[40], bank_spare;
-static unsigned bank_tick(const BankHeader *h) { return fx_u32(h->generation); }
-static void bank_set_tick(BankHeader *h,unsigned n) { memcpy(h->generation,&n,4); }
+_Static_assert(sizeof(BankHeader)==96 && sizeof(BankHeader)+BANK_ROWS*sizeof(LlpPreset)==STORE_PAYLOAD,"BNK7");
+static uint8_t bank_pages[BANK_COUNT][BANK_PAGES], bank_counts[BANK_COUNT], bank_pos[40], bank_spare;
+static unsigned bank_tick(const BankHeader *h) { return h->generation; }
+static void bank_set_tick(BankHeader *h,unsigned n) { h->generation=n; }
 static unsigned bank_header(unsigned s,BankHeader *h)
 {
     uint8_t first[256];
     if (store_read(store_addr(s),first,sizeof first)) return FX_IO;
     memcpy(h,first,sizeof *h);
-    if (h->magic!=BANK_MAGIC || h->prefix_crc!=fx_crc32(first+160,96) || h->crc!=bank_crc(h,sizeof *h) || !h->uid || h->group>=8 ||
-        h->version!=1 || !bank_tick(h) || fx_u32(h->generation+4) || h->selected>40 ||
-        !h->count || h->count>5) return FX_DAMAGED;
+    if (h->magic!=BANK_MAGIC || h->prefix_crc!=fx_crc32(first+sizeof *h,sizeof first-sizeof *h) || h->crc!=bank_crc(h,sizeof *h) || !h->uid || h->group>=BANK_PAGES ||
+        !bank_tick(h) || h->changed>40 || h->selected>40 ||
+        !h->count || h->count>BANK_ROWS) return FX_DAMAGED;
     for (unsigned i=0;i<h->count;++i)
         if (h->item[i].slot>=40 || fx_u16(h->item[i].length)!=sizeof(LlpPreset)) return FX_DAMAGED;
     return FX_OK;
@@ -57,7 +56,7 @@ static void bank_show(const BankHeader *h,unsigned i)
     g->scene[j]=c->uid==h->uid && (c->valid[slot/8]&(1u<<j)) ?
         (c->scenes[slot/4]>>(2*(slot%4)))&3 : h->item[i].appearance&3;
     memcpy(g->name[j],h->names[i],16);
-    bank_pos[slot]=h->group*5+i;
+    bank_pos[slot]=h->group*BANK_ROWS+i;
 }
 
 static unsigned bank_focus(unsigned b)
@@ -68,7 +67,7 @@ static unsigned bank_focus(unsigned b)
     memset(llp_groups,0,sizeof llp_groups);
     const BankCursor *c=journal.cursor+b;
     llp_selected=c->uid==library.bank[b].uid ? c->selected : LLP_SLOTS;
-    for (unsigned g=0;g<8;++g) {
+    for (unsigned g=0;g<BANK_PAGES;++g) {
         unsigned s=bank_pages[b][g];
         if (!s) continue;
         BankHeader h;
@@ -102,7 +101,7 @@ static unsigned llp_mount(void)
         if (rc==FX_IO) return rc;
         int b=rc ? -1 : bank_index(h.uid);
         unsigned spare=s;
-        if (b>=0 && (library.bank[b].mask&(1u<<h.group))) {
+        if (b>=0 && (bank_mask(&library.bank[b])&(1u<<h.group))) {
             uint8_t *page=bank_pages[b]+h.group;
             if (!*page) { *page=s; continue; }
             BankHeader prev;
@@ -116,8 +115,8 @@ static unsigned llp_mount(void)
 
     for (unsigned b=0;b<BANK_COUNT;++b) {
         uint8_t seen[5]={0};
-        for (unsigned g=0;g<8;++g) {
-            if (!(library.bank[b].mask&(1u<<g))) continue;
+        for (unsigned g=0;g<BANK_PAGES;++g) {
+            if (!(bank_mask(&library.bank[b])&(1u<<g))) continue;
             unsigned s=bank_pages[b][g];
             BankHeader h;
             if (!s || bank_header(s,&h)) return FX_DAMAGED;
@@ -154,7 +153,7 @@ static unsigned llp_cache(unsigned slot)
     if (llp_cached==(int)slot) return FX_OK;
     llp_cached=-1;
     if (!llp_exists(slot)) { memset(&llp_bank,0,sizeof llp_bank); return FX_OK; }
-    unsigned g=bank_pos[slot]/5,i=bank_pos[slot]%5,s=bank_pages[bank_active][g];
+    unsigned g=bank_pos[slot]/BANK_ROWS,i=bank_pos[slot]%BANK_ROWS,s=bank_pages[bank_active][g];
     BankHeader h;
     if (bank_header(s,&h) || h.group!=g || h.uid!=library.bank[bank_active].uid ||
         i>=h.count || h.item[i].slot!=slot) return FX_DAMAGED;
@@ -177,21 +176,21 @@ static __attribute__((noinline)) unsigned bank_membership(unsigned b,unsigned g,
     StoreDirectory next=library;
     if (add) next.owner[add]=STORE_PRESET_BANK;
     if (drop) next.owner[drop]=0;
-    if (add) next.bank[b].mask|=1u<<g;
-    else next.bank[b].mask&=~(1u<<g);
+    unsigned mask=bank_mask(next.bank+b);
+    bank_set_mask(next.bank+b,add ? mask|(1u<<g) : mask&~(1u<<g));
     next.watermark=llp_generation+1;
     ++next.revision;
     return store_commit(&next);
 }
 
-// Stream into one 256-byte programming buffer. Keep the first 96 bytes
+// Stream into one 256-byte programming buffer. Keep the first 160 bytes
 // aside to publish with the header. Each NOR page is programmed at most once.
 static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src,
     BankHeader *h,unsigned change,const LlpPreset *replacement,unsigned omit)
 {
     uint8_t page[256],head[256];
     BankHeader before=*h;
-    unsigned n=0,base=store_addr(dst),offset=160;
+    unsigned n=0,base=store_addr(dst),offset=sizeof *h;
     if (store_erase(base)) return FX_IO;
     for (unsigned i=0;i<before.count+(replacement && change==before.count);++i) {
         if (i==omit) continue;
@@ -199,7 +198,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         unsigned slot=before.item[i].slot;
         const LlpPreset *p=replacement;
         if (!src && !replacement) {
-            memcpy(&data,fx_transfer+737*(h->group*5+i)+1,sizeof data);
+            memcpy(&data,fx_transfer+BANK_RECORD*(h->group*BANK_ROWS+i)+1,sizeof data);
             p=&data;
         } else if (i!=change) {
             if (bank_record(src,&before,i,&data)) return FX_DAMAGED;
@@ -223,7 +222,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
         if (store_program(addr,page,offset%256) || store_verify(addr,page,offset%256)) return FX_IO;
     }
     h->count=n;
-    h->prefix_crc=fx_crc32(head+160,96);
+    h->prefix_crc=fx_crc32(head+sizeof *h,sizeof head-sizeof *h);
     h->crc=bank_crc(h,sizeof *h);
     memcpy(head,h,sizeof *h);
     if (store_program(base,head,256) || store_verify(base,head,256)) return FX_IO;
@@ -234,20 +233,20 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
 {
     if (!llp_ready || !store_ready || slot>=40 || llp_generation>=UINT32_MAX-1 ||
         (p && !llp_valid(p))) return FX_ORDER;
-    unsigned b=bank_active,g=8,i=5;
+    unsigned b=bank_active,g=BANK_PAGES,i=BANK_ROWS;
     int exists=llp_exists(slot)!=0;
     BankHeader h={0};
-    if (exists) { g=bank_pos[slot]/5; i=bank_pos[slot]%5; }
+    if (exists) { g=bank_pos[slot]/BANK_ROWS; i=bank_pos[slot]%BANK_ROWS; }
     else if (!p) return FX_ORDER;
     else {
-        for (unsigned k=0;k<8;++k) {
+        for (unsigned k=0;k<BANK_PAGES;++k) {
             unsigned s=bank_pages[b][k];
-            if (!s) { if (g==8) g=k; continue; }
+            if (!s) { if (g==BANK_PAGES) g=k; continue; }
             if (bank_header(s,&h)) return FX_IO;
-            if (h.count<5) { g=k; break; }
+            if (h.count<BANK_ROWS) { g=k; break; }
         }
     }
-    if (g==8) return FX_FULL;
+    if (g==BANK_PAGES) return FX_FULL;
     unsigned src=bank_pages[b][g],dst=bank_spare;
     if (src) {
         if (bank_header(src,&h) || h.uid!=library.bank[b].uid || h.group!=g) return FX_DAMAGED;
@@ -262,7 +261,7 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
     } else {
         dst=bank_free(0);
         if (!dst) return FX_FULL;
-        h=(BankHeader){.magic=BANK_MAGIC,.version=1,.uid=library.bank[b].uid,.group=g};
+        h=(BankHeader){.magic=BANK_MAGIC,.uid=library.bank[b].uid,.group=g};
     }
     // Rotate the hot pair occasionally, without charging a directory
     // transaction to each save. At full capacity always use the spare.
@@ -275,7 +274,7 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
     h.selected=selected;
     h.changed=slot;
     bank_set_tick(&h,llp_generation+1);
-    unsigned rc=bank_program(dst,src,&h,p ? i : 5,p,p ? 5 : i);
+    unsigned rc=bank_program(dst,src,&h,p ? i : BANK_ROWS,p,p ? BANK_ROWS : i);
     if (rc) { llp_ready=0; return rc; }
     if (dst!=bank_spare) {
         rc=bank_membership(b,g,dst,src);

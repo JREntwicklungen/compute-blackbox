@@ -15,7 +15,7 @@ static void midi_remove(unsigned i);
 static LlpPreset llp_edit __attribute__((section(".fx_states")));
 // Canonical working representation at the last successful recall/save. The bank
 // cache can change groups on a USB read, so it cannot serve as the baseline.
-static LlpPreset saved_sound __attribute__((section(".noinit")));
+static LlpPreset saved_sound;
 static int llp_active = -1;
 static int llp_has_working(void) { return llp_active!=-1; }
 static unsigned preset_epoch; // successful recall, save or content import
@@ -160,13 +160,13 @@ static __attribute__((noinline,minsize)) void llp_stabilize_midi(LlpPreset *p,un
                 if (!layout[k*2+1]) continue;
                 unsigned rank=0;
                 for (unsigned j=0;j<inst->image[32];++j)
-                    rank+=layout[j*2+1] && layout[j*2]<layout[k*2];
+                    rank+=layout[j*2+1] && fx_bit(layout+2*j)<fx_bit(layout+2*k);
                 if (rank==field) {index=k; break;}
             }
             field=index;
         }
         const uint8_t *d=fx_metadata_control(inst->image,field);
-        if (d && d[1]) {m->used=2; m->control=d[0];}
+        if (d && d[1]) {llp_stable_mapping(m,d);}
     }
 }
 
@@ -218,7 +218,7 @@ static void llp_capture(LlpPreset *p)
             (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) continue;
         if (inst && s->id==id && stable) {
             if (!fx_has_stable(inst->image)) continue; // Do not erase an unreadable snapshot.
-            uint8_t bytes[LLFX_SNAPSHOT32_BYTES];
+            uint8_t bytes[LLFX_SNAPSHOT64_BYTES]={0};
             memcpy(bytes,s->parameter,FX_CONTROL_BYTES);
             memcpy(bytes+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
             unsigned schema=fx_stable_schema(inst->image);
@@ -250,7 +250,7 @@ static void llp_capture(LlpPreset *p)
         s->id=id;
         s->count=inst->image[32];
         if (fx_has_stable(inst->image)) {
-            uint8_t bytes[LLFX_SNAPSHOT32_BYTES]={0};
+            uint8_t bytes[LLFX_SNAPSHOT64_BYTES]={0};
             unsigned schema=fx_stable_schema(inst->image);
             s->reserved[0]=schema ? 'Y' : fx_sequence(inst->image) ? 'Q' : 'S';
             s->reserved[1]='4';
@@ -262,7 +262,7 @@ static void llp_capture(LlpPreset *p)
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
             const uint8_t *values=inst->value+fx_parameter_offset(inst->image);
             unsigned width=fx_snapshot_bytes(inst->image);
-            if (fx_wide(inst->image)) s->reserved[0]='X';
+            if (fx_wide(inst->image)) s->reserved[0]=width==64 ? 'Z' : 'X';
             else if (fx_sequence(inst->image)) s->reserved[0]='W';
             memcpy(s->parameter,values,sizeof s->parameter);
             if (width>FX_CONTROL_BYTES) memcpy(p->extra[i],values+FX_CONTROL_BYTES,width-FX_CONTROL_BYTES);
@@ -393,7 +393,7 @@ static __attribute__((noinline,minsize)) unsigned llp_clock_value(const FxInstan
 {
     const uint8_t *v=(const uint8_t *)s->parameter;
     const uint8_t *d=fx_param(inst->image,k);
-    unsigned bit=d[20], width=d[21];
+    unsigned bit=fx_bit(d+20), width=fx_width(d+20);
     if (s->id==0x4e45424c) {
         if (k==12) width=2;
         if (k>12 && k<=21) ++bit;
@@ -410,7 +410,8 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
     uint32_t id=slot->id;
     // Packed snapshots require their schema. An older installed module cannot decode them.
     if (slot->reserved[0]=='W' && fx_wide(image) && fx_sequence(image) && fx_foot_fields(image)) return FX_OK;
-    if ((slot->reserved[0]=='X') != fx_wide(image) ||
+    if ((slot->reserved[0]=='Z') != !!fx_service_shift(image) ||
+        (slot->reserved[0]=='X' || slot->reserved[0]=='Z') != fx_wide(image) ||
         (!fx_wide(image) && (slot->reserved[0]=='W') != fx_sequence(image))) return FX_ABI;
     if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
     if (llp_packed(slot) && image[6]<4 &&
@@ -685,7 +686,7 @@ __attribute__((section(".xip_cold")))
 #endif
 static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 {
-    uint8_t packed[LLFX_SNAPSHOT32_BYTES];
+    uint8_t packed[LLFX_SNAPSHOT64_BYTES]={0};
     memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);
     memcpy(packed+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
     const LlpInstance *saved=&p->slot[i];
@@ -694,7 +695,7 @@ static __attribute__((noinline,minsize)) void llp_restore_controls(FxInstance *i
     const uint8_t *layout=fx_legacy_layout(inst->image,tag,saved->count,0);
     // X is already the native 32-byte layout, including for clock-aware
     // effects. The legacy clock decoder only has the first 128 bits.
-    int old_clock=inst->image[33]==3 && tag!='N' && tag!='X';
+    int old_clock=inst->image[33]==3 && tag!='N' && tag!='X' && tag!='Z';
     int readable=!(fx_has_stable(inst->image) && !layout) && !llp_slot_schema(saved,inst->image);
     for (unsigned k=0;k<inst->image[32];++k) {
         FxControl c=fx_control(inst->image,k);

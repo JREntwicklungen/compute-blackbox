@@ -1916,7 +1916,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     const file=e.target.files[0];
     e.target.value="";
     if (!file || !state || locked || working) return;
-    if (![448,456,584,712,748].includes(file.size)) {status("Select an LLP preset file.");return;}
+    if (![448,456,584,712,748,1260].includes(file.size)) {status("Select an LLP preset file.");return;}
     const device=selectedDevice, gen=state.bank;
     const dialog=$("import-dialog"), target=$("import-target"), write=$("import-write");
     $("import-filename").textContent=file.name;
