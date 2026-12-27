@@ -18,7 +18,7 @@ Choose individual modules from the [LLFX effects library](https://alexknip-volga
 
 Start with the optional Basic Pack or choose your own modules. LIB6 starts with an empty DEFAULT bank. Save up to 40 presets per bank in up to eight banks including DEFAULT, subject to shared storage space.
 
-[**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
+[**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. Edits are saved in this browser. The demo has no audio or hardware access.
 
 ## Recommended firmware
 
@@ -71,7 +71,7 @@ V20 ↔ V23 was verified on one physical Black Box. Direct installation from V22
 
 ## Sound Editor
 
-Edit the complete signal chain, presets, scene assignments, tempo and LLFX parameters in the browser. The pedal and editor use the same declarative controls; the editor presents functional groups openly, including on mobile, instead of duplicating nested pedal menus. The Library handles module installation, updates and removal, as well as compatible IR and NAM resources. Memory shows how the library space is used. **Copilot** is a dedicated performance view.
+Edit the complete signal chain, presets, scene assignments, tempo and LLFX parameters in the browser. The pedal and editor use the same declarative controls; the editor presents functional groups openly, including on mobile, instead of duplicating nested pedal menus. The Library handles module installation, updates and removal, as well as compatible IR and NAM resources. Use Memory to check space or export a bank with its effects as a [.compute-pack](docs/SOUND-PACK.md). **Copilot** is a dedicated performance view.
 
 <p align="center">
   <a href="docs/evidence/0.4.6/pitschmaschine-desktop.png"><img src="docs/evidence/0.4.6/pitschmaschine-desktop.png" width="720" alt="Updated COMPUTE Sound Editor showing grouped PITSCHMASCHINE controls and a compact pitch sequencer" /></a>
@@ -129,7 +129,7 @@ We use circuit diagrams and measurements of real hardware to build compact, adju
 
 The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at digital full scale** for circuit models, so the analog input level and modeled circuit thresholds use a common scale. [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
-[Drive Profiler source and methodology](https://github.com/alexknip-volgastimme/drive-profiler) · [Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [Tommy OD source](modules/pedal-effects/tommy-od/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
+[Ampere Distortion source](modules/pedal-effects/ampere-distortion/) · [Tommy OD source](modules/pedal-effects/tommy-od/) · [RED LLAMA source](modules/pedal-effects/red-llama.c)
 
 ### Selected effects
 
