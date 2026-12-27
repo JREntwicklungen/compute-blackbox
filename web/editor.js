@@ -108,6 +108,7 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
+  const supports16=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.6";
   const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
   const readState=(link,prev)=>readLive(link,prev,supports15());
   let pending=Promise.resolve(), working=false, pollBusy=false;
@@ -134,7 +135,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       send(edit.panel,[i,value]);
     };
   });
-  $("midi-defaults").onclick=()=>send(edit.globalCc,midiDefaults);
+  $("midi-defaults").onclick=()=>send(edit.globalCc,supports16()?[...midiDefaults,128,128]:midiDefaults);
   function pick(name,items,value,change) {
     const select=h("select",{ariaLabel:name});
     options(select,items,value);
@@ -155,6 +156,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     globalMidiKey=key;
     const globals=["RX Channel","Scene Select","Scene Prev","Scene Next","Preset Prev","Preset Next","Tap Tempo","Tuner"];
+    if(midi.global.length===10) globals.push("Bank Prev","Bank Next");
     const channels=Array.from({length:16},(_,n)=>[String(n+1),n]).concat([["OMNI",16]]);
     const globalRows=globals.map((name,i)=>{
       const input=pick(name,i ? [["Off",128],...ccs] : channels,midi.global[i],n=>send(edit.globalCc,[i,n]));
@@ -1713,7 +1715,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       return;
     }
     {
-      const next=await midiState(link,s.rev,11);
+      const next=await midiState(link,s.rev,supports16()?13:11);
       if (device!==selectedDevice) return;
       const changed=JSON.stringify(next)!==JSON.stringify(midi);
       midi=next;

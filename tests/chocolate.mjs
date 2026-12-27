@@ -1,3 +1,4 @@
+import {bankMessages} from "../web/chocolate/settings.js";
 import assert from "node:assert/strict";
 import {midiDefaults} from "../web/midi-defaults.js";
 import {ID,SIZE,ADV,END,Draft,actions,at,slot,payload,assigned,sequence,loadSettings,parseSysEx} from "../web/chocolate/settings.js";

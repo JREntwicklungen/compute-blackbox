@@ -361,7 +361,7 @@ try {
   migrated[field("WINDOW RAND")]=50;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
   console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2/3/4 recall");
-  const midi=async()=>midiState(link,await revision(),11);
+  const midi=async()=>midiState(link,await revision(),13);
   assert.equal((await midi()).liveFsw,0);
   assert.equal((await midi()).recallScene,0);
   await apply(edit.panel,[1,3]);
@@ -375,6 +375,8 @@ try {
   await apply(edit.param,[0,field("FOOT SOURCE"),2,0]);
   await apply(edit.param,[0,field("FOOT CC"),19,0]);
   await apply(edit.save,[0]);
+  await apply(edit.globalCc,[8,40]);
+  await apply(edit.globalCc,[9,41]);
   const expectedMidi=await midi();
   assert.equal(expectedMidi.defaultLive,1);
   assert.equal(expectedMidi.liveFsw,3);

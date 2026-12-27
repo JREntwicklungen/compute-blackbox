@@ -171,7 +171,7 @@ async function install(resume,withBackup=false) {
           await checkRefresh(source);
           if(relocate) {
             $("msg").textContent="Saving original backup and checking storage";
-            archive=planUpgrade(await saveBackup(source,destination));
+            archive=planUpgrade(await saveBackup(source,destination || "download"));
             log("Restore requires "+archive.required+" of 147 user pages");
           }
         } finally {source.close();}
@@ -284,7 +284,7 @@ async function install(resume,withBackup=false) {
 async function saveBackup(link,destination) {
   const blob=await makeBackup(link,storageStatus);
   const archive=await parseBackup(blob);
-  if(destination) {
+  if(destination && destination!=="download") {
     const writable=await destination.createWritable();
     await writable.write(blob);
     await writable.close();
@@ -298,20 +298,37 @@ async function saveBackup(link,destination) {
   download.download="COMPUTE_Backup_"+archive.created.slice(0,10)+".compute-backup";
   download.hidden=false;
   download.click();
+  if(destination==="download") {
+    const input=document.createElement("input");
+    input.type="file";
+    const saved=await new Promise((resolve,reject)=>{
+      input.onchange=()=>resolve(input.files[0]);
+      input.oncancel=()=>reject(Error("Backup verification cancelled."));
+      const dialog=$("storage-confirm");
+      $("confirm-title").textContent="Verify downloaded backup";
+      $("confirm-warning").textContent="Select the downloaded file to check it before updating.";
+      $("confirm-summary").hidden=$("save-first").parentElement.hidden=true;
+      $("confirm-apply").textContent="Select backup";
+      dialog.returnValue="cancel";
+      dialog.onclose=()=>dialog.returnValue==="apply" ? input.click() : input.oncancel();
+      dialog.showModal();
+    });
+    if(!saved || await saved.text()!==await blob.text()) throw Error("Backup verification failed.");
+  }
   return archive;
 }
 function storageStatus(text) {
   $("storage-status").textContent=text;
 }
-function confirmStorage(title,warning,action,summary="") {
+function confirmStorage(title,warning,action,summary="",mounted=true) {
   const dialog=$("storage-confirm");
   $("confirm-title").textContent=title;
   $("confirm-warning").textContent=warning;
   $("confirm-summary").hidden=!summary;
   $("confirm-summary").textContent=summary;
   $("confirm-apply").textContent=action;
-  $("save-first").checked=true;
-  if ($("save-first").parentElement) $("save-first").parentElement.hidden=action==="Clean Install";
+  $("save-first").checked=mounted;
+  if ($("save-first").parentElement) $("save-first").parentElement.hidden=!mounted || action==="Clean Install";
   dialog.returnValue="cancel";
   return new Promise(resolve=>{
     dialog.onclose=()=>resolve(dialog.returnValue==="apply" && {save:$("save-first").checked});
@@ -336,11 +353,11 @@ async function manage(action,file) {
         if (action==="restore") {
           storageStatus("Checking backup and pedal compatibility…");
           archive=await parseBackup(file);
-          await prepareRestore(link,archive,storageStatus);
+          const {mounted}=await prepareRestore(link,archive,storageStatus);
           const count=kind=>archive.files.filter(f=>f.kind===kind).length;
           choice=await confirmStorage("Restore user data?",
-            "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
-            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets"+(archive.banks ? " in the active bank · "+archive.banks.length+" banks" : ""));
+            mounted ? "This will replace all installed modules, presets and user data with the contents of the selected backup." : "Initialize storage and recover from the selected backup. Keep your original file.","Restore",
+            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets"+(archive.banks ? " in the active bank · "+archive.banks.length+" banks" : ""),mounted);
         } else {
           choice=await confirmStorage("Reset COMPUTE data?",
             "This will permanently delete all installed LLFX modules, presets, user micro presets, IRs and NAM captures, and reset pedal settings to defaults. The installed firmware is kept.","Reset");
@@ -410,7 +427,6 @@ async function recovery(action, file) {
       download.download = "COMPUTE-"+new Date().toISOString().slice(0,10)+".compute-device";
       download.hidden = false;
       download.click();
-  return archive;
       recoveryResult.textContent = result.info+" Verified 1 MiB · NOR SHA-256 "+result.hash;
     } else {
       const factory = action==="factory";

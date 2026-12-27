@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m7_store.h"
 enum { MIDI_RX_CHANNEL, MIDI_SELECT, MIDI_SCENE_PREV, MIDI_SCENE_NEXT, MIDI_PRESET_PREV,
-       MIDI_PRESET_NEXT, MIDI_TAP, MIDI_TUNER, MIDI_OFF=128, MIDI_LEARN=129 };
-typedef struct { uint8_t value[8]; } MidiGlobal;
-#define MIDI_FACTORY {{0,16,20,21,22,23,17,24}}
+       MIDI_PRESET_NEXT, MIDI_TAP, MIDI_TUNER, MIDI_BANK_PREV, MIDI_BANK_NEXT, MIDI_GLOBALS, MIDI_OFF=128, MIDI_LEARN=129 };
+typedef struct { uint8_t value[MIDI_GLOBALS]; } MidiGlobal;
+#define MIDI_FACTORY {{0,16,20,21,22,23,17,24,MIDI_OFF,MIDI_OFF}}
 static const MidiGlobal midi_defaults=MIDI_FACTORY;
 static MidiGlobal midi_global=MIDI_FACTORY;
 static uint8_t midi_saved;
 static uint8_t midi_down[2][16] __attribute__((section(".fx_states")));
+static uint8_t midi_bank[2][16];
 static int midi_save(void);
 enum { LEARN_TARGET=1, LEARN_GLOBAL, LEARN_FOOT, LEARN_ROW };
 static void midi_remove(unsigned i);
@@ -1400,6 +1401,7 @@ static int llp_boot(void)
     fx_set_tempo(preset_bpm);
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
+    memset(midi_bank,0,sizeof midi_bank);
     memset(midi_down,0,sizeof midi_down);
     llp_empty_defaults(&llp_edit);
     preset_fixed_mode=-1;
@@ -1436,7 +1438,7 @@ static int llp_boot_chain(void)
         // Pre-global firmware stored channel and Scene Select in the preset.
         // Keep its other commands off, even if the old scene CC is now a default.
         if (restored) midi_global=(MidiGlobal){{llp_edit.channel,llp_edit.scene_cc,
-            MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF}};
+            MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF,MIDI_OFF}};
         if (midi_save()) adaptive_notice("MIDI save failed");
     }
     // Recall mounts the library when it stages a preset. With no preset

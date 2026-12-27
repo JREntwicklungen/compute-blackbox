@@ -468,6 +468,36 @@ static void recall_each_bank(LlpPreset p)
     FILE *f=fopen("build/host/recall6.nor","wb");
     assert(f && fwrite(nor,1,sizeof nor,f)==sizeof nor && !fclose(f));
     puts("PASS per-bank recall after a newer selection in the other bank");
+    midi_global=midi_defaults;
+    midi_global.value[0]=16;
+    preset_change=PRESET_AUTO_DISCARD;
+    page=PLAY;
+    assert(!bank_focus(0));
+    midi_command(0,0,0xb00b);
+    midi_command(1,0,0x0120b00b); // Other source cannot complete USB selection
+    midi_command(0,0,0x0120b10b); // OMNI, other channel
+    midi_command(1,0,0x09c00c);
+    midi_command(0,0,0x09c10c);
+    assert(!bank_active);
+    midi_command(0,0,0x0120b00b);
+    assert(!bank_active);
+    midi_command(0,0,0x09c00c);
+    assert(bank_active==1 && llp_active==9);
+    midi_command(1,0,0xb00b);
+    midi_command(1,0,0x20b00b);
+    midi_command(1,0,0x05c00c); // Empty
+    assert(bank_active==1 && llp_active==9);
+    midi_command(1,0,0x24c00c);
+    assert(llp_active==36);
+    midi_global.value[MIDI_BANK_NEXT]=41;
+    midi_global.value[MIDI_BANK_PREV]=42;
+    midi_command(1,0,0x7f29b00b);
+    assert(!bank_active && llp_active==30);
+    midi_command(1,0,0x7f2ab00b);
+    assert(bank_active==1 && llp_active==36);
+    midi_global=midi_defaults;
+    assert(park_preset_audio()!=-2);
+    puts("PASS USB/BLE Bank Select, OMNI isolation, direct PC, bank wrap and missing position");
 }
 
 static unsigned random_step(void)

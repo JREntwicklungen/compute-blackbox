@@ -1613,6 +1613,9 @@ static uint32_t confirmation_revision(void)
 
 static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigned slot)
 {
+#if COMPUTE_LIB6
+    if (kind==ASK_BANK) confirm_bank_target=LLP_SLOTS;
+#endif
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
@@ -1655,7 +1658,7 @@ static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
         unsigned next=save_then_load, previous=save_then_origin;
         save_then_load=-1;
 #if COMPUTE_LIB6
-        if (next>LLP_SLOTS) { page=SETTINGS_GROUP; return bank_switch(next-LLP_SLOTS-1); }
+        if (next>LLP_SLOTS) { page=SETTINGS_GROUP; return bank_recall(next-LLP_SLOTS-1,confirm_bank_target); }
 #endif
         return perform_preset(next==LLP_SLOTS ? ASK_NEW : llp_exists(next) ? ASK_LOAD : ASK_CREATE,next,previous);
     }
@@ -1713,7 +1716,7 @@ static __attribute__((noinline,minsize)) unsigned confirm_push(void)
     panel_dirty=1;
     if (confirm_kind<=ASK_SAVE_AS || confirm_kind==ASK_NEW) return perform_preset(confirm_kind,confirm_slot,confirm_origin);
 #if COMPUTE_LIB6
-    if (confirm_kind==ASK_BANK) { page=SETTINGS_GROUP; return bank_switch(confirm_slot); }
+    if (confirm_kind==ASK_BANK) { page=SETTINGS_GROUP; return bank_recall(confirm_slot,confirm_bank_target); }
 #endif
     if (confirm_kind==ASK_SERIAL) {
         unsigned rc=chain_route(0);

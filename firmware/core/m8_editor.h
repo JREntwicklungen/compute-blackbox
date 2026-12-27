@@ -63,9 +63,9 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
         if (v[1]>1) return FX_BOUNDS;
         return default_live!=v[1] && prefs_save(logo_enabled,v[1]) ? FX_IO : FX_OK;
     }
-    if (op==ED_GLOBAL_CC && n==8) {
-        MidiGlobal next;
-        memcpy(&next,v,sizeof next);
+    if (op==ED_GLOBAL_CC && (n==8 || n==MIDI_GLOBALS)) {
+        MidiGlobal next=midi_defaults;
+        memcpy(&next,v,n);
         return midi_global_apply(next);
     }
     if (op==ED_GLOBAL_CC && n==2) return midi_global_set(a,v[1]);
@@ -314,7 +314,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
-    if (p[0]==ED_STATE && index>=9 && index<=11 && n==11) {
+    if (p[0]==ED_STATE && ((index>=9 && index<=11) || index==13) && n==11) {
         memcpy(out,&midi_global,8);
         out[8]=llp_learning; out[9]=llp_learn_slot; out[10]=llp_learn_control;
         for (unsigned i=0;i<8;++i) {
@@ -327,7 +327,8 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         }
         *size=83;
         if (index>=10) {out[83]=default_live; out[84]=live_fsw==1; *size=85;}
-        if (index==11) {out[84]=live_fsw; out[85]=recall_last; *size=86;}
+        if (index>=11) {out[84]=live_fsw; out[85]=recall_last; *size=86;}
+        if (index==13) {memcpy(out+86,midi_global.value+8,2); *size=88;}
         return FX_OK;
     }
     if (p[0]==ED_STATE && index==6 && n==11) {

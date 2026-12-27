@@ -945,8 +945,9 @@ export async function installUnified(updater,selected,build,folder,progress,rese
         }
         // A refresh of 0.8.9 keeps the original package available for an
         // already pinned transaction. migrationPlan verifies that pin.
-        for (let previous=0;previous<=archivedBuildCount(build.version);++previous) {
-          const candidate=previous ? await buildFor(build.version,modern,previous) : build;
+        for (const version of build.version==="0.9.0" ? [build.version,"0.8.9"] : [build.version]) {
+          for (let previous=0;previous<=archivedBuildCount(version);++previous) {
+          const candidate=previous || version!==build.version ? await buildFor(version,modern,previous) : build;
           for (const resetOnResume of factory ? [true] : [false,true]) {
             try {
               plan=await migrationPlan(bytes,live,ufw,candidate,factory,resetOnResume);
@@ -954,6 +955,8 @@ export async function installUnified(updater,selected,build,folder,progress,rese
               clean=factory || resetOnResume;
               break;
             } catch { /* Different device, operation or folder. */ }
+          }
+          if (plan) break;
           }
           if (plan) break;
         }

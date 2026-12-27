@@ -36,7 +36,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_panel(in
     if (llp_learning) {llp_learning=0; return;}
     if (!mp.editing) {
         if (step) {
-            do f=wrapped(f,step,global ? 8 : 7);
+            do f=wrapped(f,step,global ? MIDI_GLOBALS : 7);
             while (!global && ((f>MAP_SLOT && !m->used) || (f==MAP_HIGH && target==MIDI_BYPASS)));
             mp.field=f;
         } else if (!global && f==MAP_DELETE) {

@@ -6,7 +6,7 @@ import {crc16,sha256hex} from "./pxpkg.js";
 
 import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {readUsage} from "./memory.js?v=editor-081";
-import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,selectBank} from "./preset-banks.js";
+import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,restoreCursor,selectBank} from "./preset-banks.js";
 import {planPacking} from "./packing.js";
 import {expandPreset,presetFile,upgradeLLP} from "./lib6.js";
 import {crc32} from "./stock-assets.js?v=native-5";
@@ -129,7 +129,7 @@ export async function makeBackup(link,status) {
     for(const row of rows.filter(r=>r.uid)) {
       status("Backing up "+row.name);
       const positions=await exportPositions(link,row);
-      content.banks.push({index:row.index,selected:row.selected,document:await makeLLB(row.name,positions)});
+      content.banks.push({index:row.index,selected:row.wide && !positions[row.selected] ? 40 : row.selected,document:await makeLLB(row.name,positions)});
     }
     const after=await readBanks(link);
     if(after[0].rev!==rows[0].rev || (await info(link)).revision!==device.revision ||
@@ -180,6 +180,8 @@ export async function parseBackup(file) {
       const {name,positions}=await parseLLB(row.document);
       if(!Number.isInteger(row.index) || row.index<0 || row.index>=8 || names.has(name) ||
          indices.has(row.index) || (!row.index && name!=="DEFAULT")) throw Error("Invalid bank identity.");
+      if(row.selected!==undefined && (!Number.isInteger(row.selected) || row.selected!==40 && !positions[row.selected]))
+        throw Error("Invalid bank selection.");
       row.name=name;row.positions=positions;
       names.add(name);indices.add(row.index);
     }
@@ -300,7 +302,7 @@ export async function verifyRestore(link,expected,status) {
   if(actual.banks.length!==expected.banks.length) fail("banks");
   for(const bank of expected.banks) {
     const row=actual.banks.find(b=>b.index===bank.index);
-    if(row?.name!==bank.name) fail(bank.name);
+    if(row?.name!==bank.name || bank.selected!==undefined && bank.selected!==row.selected) fail(bank.name);
     bank.positions.forEach((p,i)=>{
       const got=row.positions[i];
       if(!!got!==!!p || p?.some((v,j)=>got[j]!==v)) fail(bank.name+" / "+i);
@@ -354,6 +356,7 @@ export async function prepareRestore(link,b,status) {
     }
   }
   await preflight(link,resources(b),available,status,instances,packed ? [] : null,b.format===3);
+  return {mounted:!!d.revision};
 }
 async function remove(link,entries,status) {
   for (const e of entries) {
@@ -397,7 +400,13 @@ export async function restore(link,b,status) {
         }
       }
     }
-    if(b.activeBank) await selectBank(link,(await readBanks(link))[b.activeBank]);
+    if(wide) {
+      const banks=[...b.banks].sort((a,c)=>(a.index===b.activeBank)-(c.index===b.activeBank));
+      for(const bank of banks) {
+        const pos=bank.index===b.activeBank && b.active!==null ? b.active-1 : bank.selected??40;
+        await restoreCursor(link,(await readBanks(link))[bank.index],pos);
+      }
+    } else if(b.activeBank) await selectBank(link,(await readBanks(link))[b.activeBank]);
   }
   await request(link,49,0,le32(b.prefs));
   if (b.midi) await editorEdit(link,(await editorState(link)).rev,edit.globalCc,b.midi);

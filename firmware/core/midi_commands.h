@@ -3,7 +3,7 @@
 static int midi_valid(const MidiGlobal *g)
 {
     if (g->value[0]>16) return 0;
-    for (unsigned i=1;i<8;++i) {
+    for (unsigned i=1;i<MIDI_GLOBALS;++i) {
         unsigned cc=g->value[i];
         if (cc>MIDI_OFF) return 0;
         for (unsigned j=1;j<i;++j) if (cc!=MIDI_OFF && cc==g->value[j]) return 0;
@@ -19,13 +19,14 @@ static unsigned midi_global_apply(MidiGlobal next)
     midi_global=next;
     if (midi_save()) {midi_global=old; return FX_IO;}
     fx_drop_contacts(6);
+    memset(midi_bank,0,sizeof midi_bank);
     memset(midi_down,0,sizeof midi_down);
     return FX_OK;
 }
 
 static unsigned midi_global_set(unsigned field,unsigned value)
 {
-    if (field>=8 || value>MIDI_OFF) return FX_BOUNDS;
+    if (field>=MIDI_GLOBALS || value>MIDI_OFF) return FX_BOUNDS;
     MidiGlobal next=midi_global;
     next.value[field]=value;
     return midi_global_apply(next);
@@ -88,7 +89,7 @@ static unsigned midi_arm(unsigned kind,unsigned slot,unsigned field)
         } else if (field!=MIDI_BYPASS && (field>=inst->image[32] || !fx_writable(inst,field))) return FX_ORDER;
     } else {
         slot=FX_SLOTS;
-        if (kind>LEARN_ROW || field>=8 || (kind==LEARN_GLOBAL && !field) ||
+        if (kind>LEARN_ROW || field>=(kind==LEARN_GLOBAL ? MIDI_GLOBALS : 8) || (kind==LEARN_GLOBAL && !field) ||
             (kind==LEARN_ROW && !llp_edit.midi[field].used)) return FX_ORDER;
     }
     llp_learning=kind;
@@ -171,14 +172,69 @@ static void midi_foot(unsigned source,unsigned key,unsigned value)
     }
 }
 
+#if COMPUTE_LIB6
+static unsigned bank_recall(unsigned b,unsigned target);
+static unsigned confirm_bank_target;
+static unsigned midi_recall(unsigned b,unsigned target)
+{
+    if (page==CONFIRM_VIEW || !llp_ready || !bank_counts[b]) return FX_OK;
+    if (b==bank_active) {
+        if (!llp_exists(target)) return FX_OK;
+        return preset_change!=PRESET_AUTO_DISCARD && sound_changed() ? request_preset(ASK_LOAD,target) : llp_apply(target);
+    }
+    if (preset_change!=PRESET_AUTO_DISCARD && sound_changed()) {
+        confirm_open(ASK_BANK,b);
+        confirm_bank_target=target;
+        return FX_OK;
+    }
+    return bank_recall(b,target);
+}
+static unsigned midi_bank_step(int step)
+{
+    unsigned b=bank_active;
+    for (unsigned i=1;i<BANK_COUNT;++i) {
+        b=(b+step)&7;
+        if (bank_counts[b]) return midi_recall(b,LLP_SLOTS);
+    }
+    return FX_OK;
+}
+// User assignments win. A claimed CC may never complete a bank request.
+static int midi_reserved(unsigned key)
+{
+    for (unsigned i=0;i<8;++i)
+        if (llp_edit.midi[i].used && llp_edit.midi[i].cc==key) return 1;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if (inst && inst->foot_cc && (fx_live.enabled&(1u<<i))) {
+            unsigned mode=fx_get(inst,inst->foot_cc-2);
+            if ((mode==1 || mode==2) && fx_get(inst,inst->foot_cc-1)==key) return 1;
+        }
+    }
+    return 0;
+}
+#endif
 static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_command(unsigned source,uint32_t received,unsigned pkt)
 {
     unsigned st=(pkt>>8)&255, key=(pkt>>16)&127, value=(pkt>>24)&127;
     unsigned channel=midi_global.value[0], rc=0;
     if (channel!=16 && (st&15)!=channel) return;
-    if ((st>>4)==12 && key<LLP_SLOTS && llp_exists(key)) {
+    if (source>1) return;
+    uint8_t *pending=&midi_bank[source][st&15];
+    if ((st>>4)==12) {
+        unsigned bank=*pending;
+        *pending=0;
+        if (key>=LLP_SLOTS) return;
+#if COMPUTE_LIB6
+        if (bank) {
+            if (bank<=BANK_COUNT) rc=midi_recall(bank-1,key);
+        } else
+#else
+        (void)bank;
+#endif
+        if (llp_exists(key)) {
         if (page==CONFIRM_VIEW) return;
         rc=preset_change!=PRESET_AUTO_DISCARD && sound_changed() ? request_preset(ASK_LOAD,key) : llp_apply(key);
+        }
     } else if ((st>>4)!=11) return;
     else {
         unsigned mask=1u<<(key&7);
@@ -187,6 +243,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_command(
         *down=value>=64 ? *down|mask : *down&~mask;
         if (value<64) midi_foot(source,key,value);
         if (llp_learning) {
+            if (!key || key==32) *pending=255;
             rc=llp_bind(key);
             llp_learning=0;
             panel_notice(rc==FX_ORDER ? "CC in use" : rc ? "Learn failed" : "CC learned");
@@ -194,10 +251,20 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_command(
             return;
         }
         unsigned cmd=1;
-        while (cmd<8 && midi_global.value[cmd]!=key) ++cmd;
+        while (cmd<MIDI_GLOBALS && midi_global.value[cmd]!=key) ++cmd;
+#if COMPUTE_LIB6
+        if (!key || key==32) {
+            if (cmd!=MIDI_GLOBALS || midi_reserved(key)) *pending=255;
+            else {
+                if (!key) *pending=value ? 255 : 254;
+                else *pending=*pending==254 && value<BANK_COUNT ? value+1 : 255;
+                return;
+            }
+        }
+#endif
         if (cmd==MIDI_SELECT) {
             if (value<4) rc=llp_scene(value);
-        } else if (cmd==8) {
+        } else if (cmd==MIDI_GLOBALS) {
             if (value>=64) midi_foot(source,key,value);
             FxSetup next=fx_live;
             for (unsigned i=0;i<8;++i)
@@ -208,6 +275,9 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_command(
             else if (cmd<=MIDI_PRESET_NEXT) {
                 if (page!=CONFIRM_VIEW) preset_step(cmd==MIDI_PRESET_NEXT ? 1 : -1);
             } else if (cmd==MIDI_TAP) tempo_tap(received);
+#if COMPUTE_LIB6
+            else if (cmd>=MIDI_BANK_PREV) rc=midi_bank_step(cmd==MIDI_BANK_NEXT ? 1 : -1);
+#endif
             else if (page==TUNER) panel_home();
             else {if (tap_mode) tempo_mode_toggle(); panel_open_tuner();}
         }

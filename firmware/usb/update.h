@@ -149,11 +149,11 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
 // The final 256 bytes are outside the Bluetooth journal. Keep the legacy
 // Global word at its original address and retain both journals on compaction.
-enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d, MIDI_TAG=0x3144494d };
+enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d, MIDI_TAG_OLD=0x3144494d, MIDI_TAG=0x3244494d };
 typedef struct {
     uint32_t tag;
     // Legacy MIDI records have zero-filled padding. Keep their size and CRC.
-    union { MasterEqPrefs prefs; struct { MidiGlobal midi; uint32_t fsw, recall; }; };
+    union { MasterEqPrefs prefs; struct { MidiGlobal midi; uint8_t fsw, recall; uint32_t reserved; }; };
     uint32_t crc;
 } MasterEqRecord;
 _Static_assert(sizeof(MasterEqRecord)==24, "Global EQ record layout");
@@ -184,6 +184,15 @@ static void master_eq_prefs_read(void)
         unsigned written=0;
         for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
         if (written) master_eq_flash_next=off+sizeof record;
+        if (record.tag==MIDI_TAG_OLD && record.crc==master_eq_crc(&record)) {
+            uint8_t *old=(uint8_t *)&record;
+            unsigned fsw=old[12],recall=old[16];
+            record.midi.value[8]=record.midi.value[9]=MIDI_OFF;
+            record.fsw=fsw;
+            record.recall=recall;
+            record.tag=MIDI_TAG;
+            record.crc=master_eq_crc(&record);
+        }
         if (record.tag==MIDI_TAG && record.crc==master_eq_crc(&record) && midi_valid(&record.midi)) {
             midi_global=record.midi;
             live_fsw=record.fsw<=3 ? record.fsw : 0;

@@ -701,7 +701,8 @@ export function midiPage(version) {
   const parts=firmwareVersion(version);
   if (!parts) return 0;
   const [major,minor,patch]=parts;
-  if (major>0 || minor>7) return 11;
+  if (major>0 || minor>=9) return 13;
+  if (minor>7) return 11;
   if (minor<7) return 0;
   if (patch>=4) return 11; // Recall Scene and extended Live FSW
   if (patch===3) return 10; // Panel defaults
@@ -709,13 +710,13 @@ export function midiPage(version) {
 }
 export async function midiState(link,rev,page=9) {
   const b=await exchange(link,transaction()(35,page),le32(rev));
-  if (b.length!==(page===11 ? 86 : page===10 ? 85 : 83) || b[83]>1 || b[84]>(page===11 ? 3 : 1) || b[85]>1) throw Error("Incomplete MIDI settings");
+  if (b.length!==(page===13 ? 88 : page===11 ? 86 : page===10 ? 85 : 83) || b[83]>1 || b[84]>(page>=11 ? 3 : 1) || b[85]>1) throw Error("Incomplete MIDI settings");
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   const maps=Array.from({length:8},(_,row)=>{
     const i=11+9*row;
     return b[i] ? {slot:b[i+1],field:b[i]&128 ? 256 : b[i+2],cc:b[i+3],custom:b[i+4],lo:v.getUint16(i+5,true),hi:v.getUint16(i+7,true)} : null;
   });
-  return {global:Array.from(b.slice(0,8)),learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
+  return {global:[...b.slice(0,8),...b.slice(86)],learn:b[8],slot:b[9],field:b[10],maps,defaultLive:b[83],liveFsw:b[84],recallScene:b[85]};
 }
 
 // Sound Editor always requests the current route and panel state. Backup

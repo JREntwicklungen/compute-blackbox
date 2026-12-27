@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. UI enters this path once on confirmation, never on scroll.
-static __attribute__((noinline,minsize)) unsigned bank_switch(unsigned b)
+static __attribute__((noinline,minsize)) unsigned bank_recall(unsigned b,unsigned requested)
 {
     if (!llp_ready || !store_ready || b>=BANK_COUNT || !library.bank[b].uid) return FX_ORDER;
     if (b==bank_active) return FX_OK;
@@ -12,7 +12,8 @@ static __attribute__((noinline,minsize)) unsigned bank_switch(unsigned b)
     unsigned previous=llp_selected;
     unsigned scene=llp_exists(previous) ? llp_last_scene(previous) : 0;
     rc=bank_focus(b);
-    unsigned target=llp_selected;
+    unsigned target=requested<LLP_SLOTS ? requested : llp_selected;
+    if (!rc && target<LLP_SLOTS && !llp_exists(target)) rc=FX_ORDER;
     if (!rc && target<40) rc=llp_cache(target);
     if (!rc && target==40) rc=bank_select(40,0);
     if (!rc) {
@@ -32,8 +33,10 @@ static __attribute__((noinline,minsize)) unsigned bank_switch(unsigned b)
     return store_resume_audio(mode) ? rc : FX_MODE;
 }
 
+static unsigned bank_switch(unsigned b) { return bank_recall(b,LLP_SLOTS); }
+
 enum { ED_BANK=67, ED_BANK_IMPORT=68, BANK_LIST=0, BANK_CREATE, BANK_RENAME,
-       BANK_DELETE, BANK_SWITCH, BANK_REMOVE, BANK_READ, BANK_IMPORT };
+       BANK_DELETE, BANK_SWITCH, BANK_REMOVE, BANK_READ, BANK_IMPORT, BANK_CURSOR };
 static unsigned bank_page_count(unsigned mask)
 {
     unsigned count=0;
@@ -207,7 +210,16 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
     int mode=llp_pause();
     if (mode==-2) return FX_AUDIO_BUSY;
     unsigned rc=FX_FORMAT;
-    if (action==BANK_READ && n==20) rc=bank_read(b,p[17],fx_u16(p+18),out,size);
+    // Restore only. Set the journal and focus without staging any DSP.
+    if (action==BANK_CURSOR && n==18 && info->uid && p[17]<=40 && llp_active<0 && !fx_live.enabled) {
+        unsigned old=bank_active,slot=p[17];
+        rc=bank_focus(b);
+        if (!rc && slot<40 && !llp_exists(slot)) rc=FX_ORDER;
+        if (!rc) rc=bank_select(slot,slot<40 ? llp_last_scene(slot) : 0);
+        if (rc && journal_good) bank_focus(old);
+        if (!rc) ++preset_epoch;
+    }
+    else if (action==BANK_READ && n==20) rc=bank_read(b,p[17],fx_u16(p+18),out,size);
     else if (action==BANK_REMOVE && n==18 && b==bank_active && (int)p[17]!=llp_active)
         rc=bank_replace(p[17],NULL,llp_selected);
     else if (action==BANK_CREATE || action==BANK_RENAME || action==BANK_DELETE || action==BANK_IMPORT)

@@ -2,7 +2,7 @@
 static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_view(void)
 {
     static const char *const global_names[]={"RX CHANNEL","SCENE SELECT","SCENE PREV","SCENE NEXT",
-        "PRESET PREV","PRESET NEXT","TAP TEMPO","TUNER"};
+        "PRESET PREV","PRESET NEXT","TAP TEMPO","TUNER","BANK PREV","BANK NEXT"};
     static const char *const names[]={"","FX SLOT","TARGET","CC","MIN","MAX","DELETE"};
     unsigned f=mp.field, global=setup_group==GLOBAL_GROUP;
     unsigned row=!global && f==MAP_ROW && mp.editing ? mp.value : mp.row;
@@ -13,7 +13,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_view(voi
     unsigned first;
     if (global) {
         line(0,"MIDI",NAME,WHT,BLK);
-        first=f<=2 ? 0 : f>=6 ? 4 : f-2;
+        first=f<=2 ? 0 : f>=8 ? 6 : f-2;
     } else {
         // Keep the assignment number visible while scrolling through its fields.
         memcpy(number(buf,row+1),"/8",3);

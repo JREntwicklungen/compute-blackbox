@@ -77,7 +77,7 @@ export class DemoPedal {
     this.banks=Array(8).fill(null);
     this.banks[0]={name:"DEFAULT",uid:1,presets:this.presets,last:0};
     this.currentBank=0;this.nextUid=2;
-    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[...midiDefaults];this.panel=[0,0,0];
+    this.midiBpm=0;this.midiClock=1;this.midiThru=0;this.latencyOverride=0;this.longTapMute=0;this.sceneCc=16;this.globalCc=[...midiDefaults,128,128];this.panel=[0,0,0];
   }
   objects() {
     return [...this.modules.values(),...this.impulses.values(),...(this.microStorage ? [this.microStorage] : [])];
@@ -233,8 +233,8 @@ export class DemoPedal {
       case edit.longTapMute: this.longTapMute=i;break;
       case edit.panel: this.panel[i]=data[1];this.change(false);return;
       case edit.globalCc:
-        if(data.length===8) {
-          this.globalCc=Array.from(data);this.change(false);return;
+        if(data.length===8 || data.length===10) {
+          this.globalCc=[...data,...(data.length===8?[128,128]:[])];this.change(false);return;
         }
         if(i && data[1]<128 && this.globalCc.some((cc,k)=>k && k!==i && cc===data[1])) throw Error("CC already assigned.");
         this.globalCc[i]=data[1];this.change(false);return;
@@ -384,7 +384,7 @@ export class DemoPedal {
     switch(op) {
       case 9: result=index===3?[1,1]:index===2?[1,255]:[16,255,1,255,255,255,58];break;
       case 35:
-        if(index>=9 && index<=11)result=[...this.globalCc,0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8))];
+        if(index>=9 && index<=11 || index===13)result=[...this.globalCc.slice(0,8),0,0,0,...w.maps.flatMap(m=>m ? [1,...m] : Array(9).fill(0)),...(index===9 ? [] : this.panel.slice(0,index-8)),...(index===13 ? this.globalCc.slice(8):[])];
         else if(index===6)result=w.slots.map(s=>this.modules.get(s?.id)?.limit||0);
         else result=data.length&&get32(data)===this.rev?empty:this.state(index);
         break;

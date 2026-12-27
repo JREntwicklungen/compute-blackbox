@@ -156,6 +156,7 @@ static void midi_disconnect(unsigned source)
     fm1_irq_on();
     if (source<2) {
         midi_echo_next[source]=0;
+        memset(midi_bank[source],0,sizeof midi_bank[source]);
         memset(midi_down[source],0,sizeof midi_down[source]);
         fx_drop_contacts(2u<<source);
     }
