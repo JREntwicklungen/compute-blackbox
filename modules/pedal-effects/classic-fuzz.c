@@ -298,8 +298,10 @@ INL float pickup(Classic *s, float x, unsigned transistor, float amount)
     float recovered = loaded + amount*(x-loaded);
     // The buffer HP and this shelf never run together. Their shared
     // integrator is reset at every BUFFER transition.
-    float low_band = low(recovered, &s->cutoff, pole(2200.f, 48000.f));
-    return recovered + (.41253754f*amount)*(recovered-low_band);
+    // At full recovery, drive the pair 4.5 dB less at DC and 2 dB
+    // harder at the top. One pole supplies both sides of the tilt.
+    float low_band = low(recovered, &s->cutoff, pole(1300.f, 48000.f));
+    return recovered + amount*(.25892541f*recovered - .66326327f*low_band);
 }
 
 INL float buffer(Classic *s, float x, const float *f)
