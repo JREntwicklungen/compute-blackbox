@@ -1617,9 +1617,14 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,u
                     if (kind == PITCH) fx_put(inst->image, params, 2, at >= 8192 ? 55 : 0);
                 }
                 int32_t signal[EFFECT_FRAMES * SLOTS];
-                for (unsigned i = 0; i < frames; ++i) {
-                    phase += polyharm ? (at<8192 ? 286 : 56) : 9973;
-                    signal[2*i] = signal[2*i+1] = ((int)(phase & 65535) - 32768) * 64;
+                // Prepare two stereo frames per iteration, outside the timer.
+                // Keep the phase and every sample identical at DMA8 and DMA16.
+                unsigned step=polyharm ? (at<8192 ? 286 : 56) : 9973;
+                for (unsigned i=0;i<frames;i+=2) {
+                    phase+=step;
+                    signal[2*i]=signal[2*i+1]=((int)(phase&65535)-32768)*64;
+                    phase+=step;
+                    signal[2*i+2]=signal[2*i+3]=((int)(phase&65535)-32768)*64;
                 }
                 unsigned ticks = fx_time_call(inst, params, signal, frames, ports);
                 unsigned single = frames == 8 ? 0 : 1;
@@ -1735,9 +1740,12 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         // delayed analysis windows without charging unrelated parameter extremes.
         for (unsigned at=0;at<8192;at+=frames) {
             int32_t signal[EFFECT_FRAMES * SLOTS];
-            for (unsigned i=0;i<frames;++i) {
-                int sample=(int)(((at+i)*273u)&65535)-32768;
-                signal[2*i]=signal[2*i+1]=sample*64;
+            // Cold recall races USB enumeration. Generate the same ramp in
+            // pairs without shortening the warm-up or any measured window.
+            unsigned phase=at*273u;
+            for (unsigned i=0;i<frames;i+=2,phase+=546u) {
+                signal[2*i]=signal[2*i+1]=((int)(phase&65535)-32768)*64;
+                signal[2*i+2]=signal[2*i+3]=((int)((phase+273u)&65535)-32768)*64;
             }
 #ifdef FX_PROFILE_FEED
             if (!(at%1024)) FX_PROFILE_FEED();
