@@ -57,14 +57,15 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-assert.equal(defaultBuild,"0.8.9");
-assert.equal(candidate,"0.9.0");
+assert.equal(defaultBuild,"0.9.1");
+assert.equal(candidate,defaultBuild);
 for(const modern of [false,true]) {
-  const experimental=await loadBuild(candidate,modern);
-  assert.equal(experimental.llfxAbi,"1.6");
-  assert.equal(experimental.profile,modern?"Modern":"Legacy");
-  assert.equal(experimental.product,modern?"BlackBox_977":"BlackBox_976");
-  assert.equal((await (await loadBuild(candidate,null)).packageFor(modern)).sha256,experimental.sha256);
+  const active=await loadBuild(candidate,modern);
+  assert.equal((await loadBuild("0.9.0",modern)).build,"fdff3aca66b8");
+  assert.equal(active.llfxAbi,"1.6");
+  assert.equal(active.profile,modern?"Modern":"Legacy");
+  assert.equal(active.product,modern?"BlackBox_977":"BlackBox_976");
+  assert.equal((await (await loadBuild(candidate,null)).packageFor(modern)).sha256,active.sha256);
 }
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
@@ -96,7 +97,7 @@ assert.equal(modern.label,current.label);
 for (const isModern of [false,true]) for (const [i,id] of [[1,"d6abd858b1d0"],[2,"120b31202a92"]]) {
   const archived=await loadBuild("0.8.9",isModern,i);
   assert.equal(archived.build,id);
-  assert.equal(archived.version,defaultBuild);
+  assert.equal(archived.version,"0.8.9");
   assert.equal(archived.product,isModern ? modern.product : current.product);
   assert.notEqual(archived.sha256,(isModern ? modern : current).sha256);
 }
@@ -372,7 +373,7 @@ assert.equal(el("mode-label").hidden,true);
     raw.fill(255,0xba000,0xbd000);
     restarted=true;
     identified.id={text:current.product,model:"BlackBox",version:976};
-    identity=`COMPUTE|${current.version}|Legacy|LIB6|1.5|${current.build}`;
+    identity=`COMPUTE|${current.version}|Legacy|LIB6|${current.llfxAbi}|${current.build}`;
     return {finished:true};
   };
   try {
@@ -407,7 +408,7 @@ assert.equal(el("mode-label").hidden,true);
     delete globalThis.confirm;
   }
 }
-identity="COMPUTE|0.5.1-sram|Legacy|LIB6|1.5|feed1234beef";
+identity="COMPUTE|0.9.0|Legacy|LIB6|1.6|fdff3aca66b8";
 el("basic-modules").checked=true;
 await el("connect").onclick();
 assert.equal(el("clean-install").checked,false);
@@ -549,7 +550,7 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const version of ["",...fallbackLinks,defaultBuild,"0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+for (const version of ["",...fallbackLinks,defaultBuild,"0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
   window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
   url.searchParams.set("scenario",version);

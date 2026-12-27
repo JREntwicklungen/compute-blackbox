@@ -6,6 +6,15 @@
 static unsigned ui_pixels, ui_left,wx,wy,ww,position_in_window;
 static int clock_display;
 static uint16_t framebuffer[240][240],reference_frame[240][240];
+static void turn_to_service(int target_service)
+{
+    assert(page==SETTINGS_GROUP);
+    for (unsigned left=setup_count();setup_item(setup_cursor)->service!=target_service;--left) {
+        assert(left>1);
+        panel_turn(1);
+    }
+}
+
 // Black Box SPI1 sends RGB565 at 20 MHz. Advance the register model during
 // an open LCD transaction so ALNK can preempt a foreground paint.
 static void lcd_transfer_time(unsigned pixels)
@@ -208,6 +217,45 @@ static void test_home_with_effects(void)
     assert(!llp_apply(0));
     keys_at(KEY_FX,22400); keys_at(0,22420);
     assert(page!=DIRECT_VIEW && fx_live.enabled==11); // recall also cancels the second stage
+    // Compose active-low LED output from the current scene across both lanes.
+    {
+        LlpPreset saved=llp_edit;
+        FxInstance *slots[4];
+        unsigned cats[4], old_page=page, old_key=direct_key, old_selected=fx_selected;
+        for (unsigned i=0;i<4;i++) {
+            slots[i]=fx_live.slot[i]; cats[i]=slots[i]->category;
+            slot_set_buttons(llp_edit.slot+i,0);
+        }
+        llp_edit.parallel=1; llp_edit.pre=0; llp_edit.mid=1; llp_edit.end=3;
+        for (unsigned key=0; key<BUTTON_NONE; ++key) {
+            unsigned cat=0, bit=2u<<key;
+            while (cat<LLFX_CAT_COUNT && llfx_categories[cat].button!=key) ++cat;
+            assert(cat<LLFX_CAT_COUNT);
+            for (unsigned i=0;i<3;i++) slots[i]->category=cat;
+            for (unsigned m=0;m<8;m++) {
+                fx_live.enabled=m;
+                page=CHAIN_VIEW; panel_dirty=1; panel_lights(0);
+                assert(!(leds_byte&bit)==!!m);
+                page=PLAY; panel_lights(0); assert(!(leds_byte&bit)==!!m);
+                direct_key=key;
+                for (fx_selected=0;fx_selected<3;fx_selected++) {
+                    page=FX_VIEW; panel_lights(0);
+                    assert(!(leds_byte&bit)==!!(m&(1u<<fx_selected)));
+                    page=FX_EDIT; panel_lights(0);
+                    assert(!(leds_byte&bit)==!!(m&(1u<<fx_selected)));
+                }
+                page=CHAIN_VIEW; panel_lights(0); assert(!(leds_byte&bit)==!!m);
+                slot_set_buttons(llp_edit.slot,1u<<key);
+                panel_lights(0); assert(!(leds_byte&bit)==!!(m&1));
+                slot_set_buttons(llp_edit.slot,0);
+            }
+            fx_live.enabled=4; fx_live.slot[2]=NULL;
+            panel_lights(0); assert(leds_byte&bit);
+            fx_live.slot[2]=slots[2];
+        }
+        for (unsigned i=0;i<4;i++) slots[i]->category=cats[i];
+        llp_edit=saved; fx_live.enabled=11; page=old_page; direct_key=old_key; fx_selected=old_selected;
+    }
     // Redirect DLY to a bypassed slot while slot 4 remains on.
     page=EDIT_VALUE; button_index=3; button_target=3; button_assign_push();
     panel_lights(10000);
@@ -600,7 +648,9 @@ static void test_direct_access(void)
     // Both choices use the real Settings screen and survive reading Flash at boot.
     for (unsigned i=0;i<2;++i) {
         keys_at(KEY_HOME,11000+i*1100); keys_at(KEY_HOME,11720+i*1100); keys_at(0,11760+i*1100);
-        panel_turn(1); panel_push(); panel_turn(1); panel_push();
+        panel_turn(1); panel_push();
+        turn_to_service(DEFAULT_PAGE_SERVICE);
+        panel_push();
         assert(page==EDIT_VALUE && service==DEFAULT_PAGE_SERVICE);
         panel_turn(1); panel_push();
         unsigned live=i==0;
@@ -1293,6 +1343,47 @@ static uint32_t panel_raster(const op_font *face)
     return hash;
 }
 
+static void check_settings_order(void)
+{
+    static const char *const preset[]={"Color","Panel buttons","MIDI Assignments","Smart Gate",
+        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","Latency","Overclock","DSP limit","Back"};
+    static const char *const global[]={"CPU usage",
+#if COMPUTE_LIB6
+        "PRESET BANK",
+#endif
+        "MASTER RANGE","LATENCY OVERRIDE","LIVE FSW","RECALL SCENE","PRESET CHANGE","KEEP LAST STATE",
+        "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","Back"};
+    int saved=preset_fixed_mode;
+    assert(!strcmp(group_names[0],"PRESET SETTINGS") && !strcmp(group_names[1],"GLOBAL SETTINGS") &&
+           !strcmp(group_names[2],"MASTER EQ") && !strcmp(group_names[HUB_COUNT-1],"ABOUT"));
+    for (unsigned pass=0;pass<3;pass++) {
+        unsigned is_global=pass==2;
+        const char *const *names=is_global ? global : preset;
+        unsigned n=is_global ? sizeof global/sizeof *global : sizeof preset/sizeof *preset-(pass==0);
+        preset_fixed_mode=pass==0 ? -1 : DMA48_8;
+        setup_group=is_global ? GLOBAL_GROUP : PRESET_GROUP;
+        panel_push();
+        assert(page==SETTINGS_GROUP && setup_count()==n);
+        for (unsigned i=0;i<n;++i) {
+            assert(setup_cursor==i);
+            const SetupItem *item=setup_item(i);
+            assert(!strcmp(item->name,names[i+(!pass && i==n-1)]));
+            panel_push();
+            if (i==n-1) {assert(page==SETTINGS_HUB); break;}
+            int kind=item->service;
+            assert(page==(kind==CPU_SERVICE ? CPU_VIEW : kind==TUNER_SERVICE ? TUNER :
+                kind==MIDI_SETTING ? MIDI_VIEW : kind==GLOBAL_PICK || kind==LLP_SETTING ? SETTING_PICK :
+                kind==BUTTON_SERVICE || kind==GATE_SERVICE ? SETTINGS : EDIT_VALUE));
+            chain_panel_back();
+            assert(page==SETTINGS_GROUP && setup_cursor==i);
+            panel_turn(1);
+        }
+    }
+    preset_fixed_mode=saved;
+    setup_group=PRESET_GROUP;
+    puts("PASS SETTINGS order, all destinations and return, conditional DSP limit");
+}
+
 static void test_display(void)
 {
     assert(panel_raster(&FT_SM)==0xdac318ffu);
@@ -1342,11 +1433,16 @@ static void test_display(void)
     live_mode=0; panel_home();
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);
     assert(page==SETTINGS_HUB && !live_mode);
+    check_settings_order();
     panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
-    assert(setup_cursor==0 && setup_item(0)->field==LATENCY_MODE);
+    assert(setup_cursor==0 && setup_item(0)->field==LLP_COLOR);
+    panel_push(); assert(page==SETTING_PICK && llp_field==LLP_COLOR);
+    chain_panel_back();
+    turn_to_service(LATENCY_SERVICE);
     panel_push(); assert(page==EDIT_VALUE && service==LATENCY_SERVICE && field==LATENCY_MODE);
     chain_panel_back(); assert(page==SETTINGS_GROUP);
-    panel_turn(1); panel_turn(1); panel_turn(1); panel_push();
+    turn_to_service(MIDI_SETTING);
+    panel_push();
     assert(page==MIDI_VIEW && !mp.field);
     test_midi_lists();
     unsigned channel=llp_edit.channel;
@@ -1355,9 +1451,14 @@ static void test_display(void)
     for (unsigned i=0;i<setup_count();++i) assert(strcmp(setup_item(i)->name,"Effect chain"));
     chain_panel_back(); assert(page==SETTINGS_HUB);
     panel_turn(1); panel_push(); panel_push();
+    assert(page==CPU_VIEW && setup_cursor==0);
+    chain_panel_back();
+    turn_to_service(LOGO_SERVICE);
+    panel_push();
     assert(page==EDIT_VALUE && service==LOGO_SERVICE);
     chain_panel_back(); assert(page==SETTINGS_GROUP && setup_group==GLOBAL_GROUP);
-    panel_turn(-1); panel_turn(-1); panel_push();
+    turn_to_service(MIDI_SETTING);
+    panel_push();
     assert(page==MIDI_VIEW && !mp.field);
     frame(2260,50);
     assert(!strcmp(glass[1][0].text,"RX CHANNEL") && !strcmp(glass[4][0].text,"SCENE NEXT"));
@@ -1378,7 +1479,15 @@ static void test_display(void)
     assert(!llp_learning && !mp.editing);
     chain_panel_back();
     chain_panel_back(); assert(page==SETTINGS_HUB);
-    panel_turn(1); assert(setup_group==ABOUT_ENTRY);
+    panel_turn(1); assert(setup_group==MASTER_EQ_ENTRY);
+    panel_push(); assert(page==MASTER_EQ_VIEW && master_eq_edit);
+    chain_panel_back(); assert(page==SETTINGS_HUB && setup_group==MASTER_EQ_ENTRY);
+    panel_turn(1);
+#if COMPUTE_BLE
+    assert(setup_group==BT_ENTRY);
+    panel_turn(1);
+#endif
+    assert(setup_group==ABOUT_ENTRY);
     panel_push(); assert(page==ABOUT_VIEW);
     for (unsigned i=0;i<16;++i) ui_graphic(50,0,0,1900+i);
     assert(ui_screen==ABOUT_SCREEN);
@@ -1512,7 +1621,7 @@ static void test_display(void)
     frame(1000,51); assert(strstr(glass[3][0].text,"39"));
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240); frame(1100,51);
     assert(ui_screen==5 && page==SETTINGS_HUB);
-    panel_push(); while (setup_item(setup_cursor)->service!=BUTTON_SERVICE) panel_turn(1);
+    panel_push(); turn_to_service(BUTTON_SERVICE);
     panel_push(); button_index=5; panel_push();
     button_target=1; panel_push(); assert(assigned_slot(5)==0);
     assert(llp_active>=0 && !llp_save(llp_active,0));

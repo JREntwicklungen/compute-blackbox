@@ -52,7 +52,7 @@ class Models(Pedal):
 def verify(browser, modern, old):
     pedal = Models(modern, old)
     try:
-        page, errors = connect_installer(browser, pedal, "0.8.9", True)
+        page, errors = connect_installer(browser, pedal, "0.8.9")
         expect_package(page, CURRENT, modern)
         page.route("https://**/*", lambda route: route.abort())
         page.expose_function("handoff", pedal.handoff)

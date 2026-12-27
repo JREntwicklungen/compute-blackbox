@@ -514,7 +514,10 @@ static int test_chain_screens(char **files)
     live_mode=1; panel_home();
     menu_frame("ui-live");
     assert(!editor_action(ED_PANEL,(uint8_t[]){0,1},2));
-    page=SETTINGS_GROUP; setup_group=GLOBAL_GROUP; setup_cursor=2;
+    page=SETTINGS_GROUP; setup_group=GLOBAL_GROUP;
+    for (setup_cursor=0;setup_item(setup_cursor)->field!=GLOBAL_FSW ||
+         setup_item(setup_cursor)->service!=GLOBAL_PICK;++setup_cursor)
+        assert(setup_cursor+1<setup_count());
     assert(setup_item(setup_cursor)->field==GLOBAL_FSW && !live_fsw);
     panel_push(); panel_turn(1); panel_push();
     assert(live_fsw && page==SETTINGS_GROUP);

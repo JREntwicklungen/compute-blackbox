@@ -2,6 +2,7 @@
 """Exercise the published image through panel pins, audio DMA and USB MIDI."""
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -29,10 +30,12 @@ def run(package, dma, root):
     journal = "m9-ble-08" in package.name
     detail = [[58, 2, 0, 0, 0, i, 0] for i in range(3, 10 if journal else 9)]
     if journal: detail.append([58, 2, 0, 0, 0, 24, 0])
+    version = re.search(r"(\d+)\.(\d+)\.(\d+)", package.name)
+    bt_entry = 3 if version and tuple(map(int, version.groups())) >= (0, 9, 1) else 2
     scenario = {
         "events": [
             hold(1000, "home", 38000), check(41500, page=9),
-            dict(frame=42300, encoder=2), check(50500, setup_group=2),
+            dict(frame=42300, encoder=bt_entry), check(50500, setup_group=bt_entry),
             hold(53000, "push", 2400), check(60000, page=16, **switch_off),
             dict(frame=61000, encoder=1), hold(68000, "push", 2400),
             check(75000, page=12, llp_value=0, **{"bt.settings.role": 1}),

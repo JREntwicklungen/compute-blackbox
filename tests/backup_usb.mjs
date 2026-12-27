@@ -4,15 +4,19 @@ import {readFileSync as file,writeFileSync,mkdirSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {crc16,sha256hex,ufwEntries,logicalImage} from "../web/pxpkg.js";
 import {deviceArchive} from "../web/recovery.js";
-import {readerID as usbID,writerID as backupID,readSnapshot,backupPlan,serviceImage} from "../web/stock-plan.js";
+import {readerID as usbID,writerID as backupID,currentService,revisionPaths,readSnapshot,backupPlan,serviceImage} from "../web/stock-plan.js";
 
 const dir="build/usb-test/";
 mkdirSync(dir,{recursive:true});
 const save=(name,data)=>writeFileSync(dir+name,data);
 const load=name=>new Uint8Array(file(name));
 const archive=async bytes=>deviceArchive({bytes,jedec:0x856014,sha256:await sha256hex(bytes)});
-const service=await serviceImage(load("web/unified-v4.bin"),backupID);
-const reader=await serviceImage(load("web/usb-v4.bin"),usbID);
+const currentImage=role=>{
+  const id=currentService(role);
+  return serviceImage(load("web/"+revisionPaths[id]),id);
+};
+const service=await currentImage(backupID);
+const reader=await currentImage(usbID);
 const services=[reader,service];
 const raw=new Uint8Array(run("python3",["-c",
   'import sys;sys.path.insert(0,"tests");from rom_recovery import fixture;sys.stdout.buffer.write(fixture())'],{maxBuffer:2<<20}));

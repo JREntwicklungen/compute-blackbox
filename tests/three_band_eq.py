@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Measure the shared three-band DSP through Master EQ and packaged LLFX."""
 import ctypes as ct
+from itertools import product
 import json
 import math
 import os
@@ -65,7 +66,7 @@ def settings(band_zero, **values):
     return snapshot(FIELDS, [levels.get(field["name"], default) for field, default in zip(FIELDS, DEFAULTS)])
 
 
-def checks(effect, llfx, band_zero=6):
+def checks(effect, llfx, band_zero=12):
     process, State = effect
     band_limits = (-band_zero, band_zero)
     state = State()
@@ -106,6 +107,19 @@ def checks(effect, llfx, band_zero=6):
                 call(process, state, prepared, [0]*32)
             return state
         return process, fresh
+
+    if not llfx:
+        # Simultaneous extremes at DMA8. Inspect the graph before DAC limiting.
+        for lo, mid, hi, freq, q in product((0, 24), (0, 24), (0, 24), (0, 90), (4, 100)):
+            p = settings(band_zero, LOW=lo, MID=mid, HIGH=hi, **{"MID FREQ":freq, "MID Q":q})
+            proc, fresh = warm_state(p)
+            state = fresh()
+            for _ in range(128):
+                pcm = [rng.randrange(-limit, limit) for _ in range(16)]
+                assert max(map(abs, call(proc, state, p, pcm))) < 1 << 29
+            for _ in range(10000):
+                out = call(proc, state, p, [0]*16)
+            assert max(map(abs, out)) <= 1, (lo, mid, hi, freq, q, out)
 
     worst = 0.
     for field, kind, hz in (("LOW", "low", 120), ("HIGH", "high", 4000)):

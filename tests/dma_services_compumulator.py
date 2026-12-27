@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Exercise the LIB5 Master EQ panel and live duplex streaming at 360 MHz."""
+"""Exercise the LIB6 Master EQ panel and live duplex streaming at 360 MHz."""
 
 import argparse
 import json

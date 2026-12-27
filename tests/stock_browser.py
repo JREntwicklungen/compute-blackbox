@@ -61,7 +61,8 @@ def run(browser, fw=None, zipfile=None, mode=None):
       if (bench) Object.assign(m,{id:"BlackBox_0"+src,interrupt:false});
       if (direct) Object.assign(m,{id:"BlackBox_974",direct:true});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
-      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_009":isBackup?"ota-COMPUTE-USB_004":"ota-COMPUTE-USB_005";
+      const {currentService,readerID,writerID}=await import("./stock-plan.js?v=backup-089-pono");
+      const writer=currentService(writerID), reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_009":currentService(readerID);
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -262,7 +263,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(page.locator("#stock-verify")).to_be_visible()
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + "0.8.9")
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE 0.9.1")
     expect(page.locator("#install")).to_be_enabled()
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")

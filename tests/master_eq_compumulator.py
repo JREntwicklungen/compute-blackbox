@@ -14,14 +14,14 @@ from dma_admission_compumulator import MODULES, ROOT
 from nam import audio
 
 sys.path.insert(0, str(ROOT / "tools/compumulator"))
-from fixture import prepare, unified_fixture
+from fixture import prepare, lib6_fixture
 from pcm import read as read_pcm
 
-PREFS = 0x9A000 - 0x48000
+PREFS = 0x9A000 - 0x54000
 EQ_RECORD = PREFS + 0xF00
-FLAT = (6, 6, 6, 48, 7)
-LOUD = (12, 12, 12, 0, 100)
-SLOTS = (LOUD, (0, 0, 0, 90, 4), (12, 0, 12, 48, 100))
+FLAT = (12, 12, 12, 48, 7)
+LOUD = (24, 24, 24, 0, 100)
+SLOTS = (LOUD, (0, 0, 0, 90, 4), (24, 0, 24, 48, 100))
 NAM_CAB = [MODULES / "NAM-DUAL.llfx", MODULES / "CAB-IR.llfx"]
 
 
@@ -44,9 +44,7 @@ class Panel:
 
     def open(self):
         self.hold("home", 38000)
-        self.turn(1)
-        self.hold()
-        self.turn(-3)
+        self.turn(2)  # SETTINGS → MASTER EQ
         self.hold()
         self.check(page=18, master_eq_edit=1)
 
@@ -64,13 +62,13 @@ def fixture(path, modules=(), slots=None, selected=0, *, overclock="auto"):
         params[str(len(modules)-1)] = {"Long":0}
     if len(modules)==3:
         params["0"] = {"LOW":7,"MID":5,"HIGH":7,"GAIN":11}
-    raw = bytearray(unified_fixture(prepare(
+    raw = bytearray(lib6_fixture(prepare(
         modules, "minimal", None, [], False, None, False, params, [], False,
-        overclock, MODULES / "ir/Atlanta.llir" if modules else None, True, False, [], 90
-    ), expanded=True, packed=True))
+        overclock, MODULES / "ir/Atlanta.llir" if modules else None, True, False, [], 90, llp6=True
+    ), llp6=True))
     struct.pack_into("<I",raw,PREFS,0x46464F4C) # legacy Logo Off word
     if slots:
-        contents = b"MEQ1" + bytes([value for slot in slots for value in slot] + [selected])
+        contents = b"MEQ2" + bytes([value for slot in slots for value in slot] + [selected])
         raw[EQ_RECORD:EQ_RECORD+24] = contents + struct.pack("<I",zlib.crc32(contents))
     path.write_bytes(raw)
     return path
@@ -145,6 +143,11 @@ def persistence(folder, firmware):
     # This first boot is deliberately using the old preferences word and
     # erased EQ slots. Edit each slot with actual button and encoder input.
     old = fixture(folder/"legacy.nor")
+    raw = bytearray(old.read_bytes())
+    # Valid 0.9.0 data must be ignored, even when the gain indices fit MEQ2.
+    prior = b"MEQ1" + bytes([12, 6, 0, 48, 7] * 3 + [2])
+    raw[EQ_RECORD:EQ_RECORD+24] = prior + struct.pack("<I",zlib.crc32(prior))
+    old.write_bytes(raw)
     panel = Panel()
     panel.open()
     panel.check(**{"master_eq_prefs.selected":0,"master_eq_request":0})
@@ -158,13 +161,14 @@ def persistence(folder, firmware):
         panel.turn(-1)
         panel.hold()
     transition = panel.back()
-    panel.check(page=11, **{"master_eq_saved.selected":3})
+    panel.check(page=9, setup_group=2, **{"master_eq_saved.selected":3})
     _, saved = render(folder,"save-three",firmware,old,panel.events,panel.at+256,
                       transitions=[transition],save=True)
     data = (saved/"settings.nor").read_bytes()
-    assert data[EQ_RECORD:EQ_RECORD+4] == b"MID1"
-    record = data[EQ_RECORD+24:EQ_RECORD+48]
-    expected = b"MEQ1" + bytes([7,*FLAT[1:], 4,*FLAT[1:], 9,*FLAT[1:], 3])
+    assert data[EQ_RECORD:EQ_RECORD+24] == raw[EQ_RECORD:EQ_RECORD+24]
+    assert data[EQ_RECORD+24:EQ_RECORD+28] == b"MID2"
+    record = data[EQ_RECORD+48:EQ_RECORD+72]
+    expected = b"MEQ2" + bytes([13,*FLAT[1:], 10,*FLAT[1:], 15,*FLAT[1:], 3])
     assert record == expected+struct.pack("<I",zlib.crc32(expected))
     assert data[PREFS:PREFS+4] == old.read_bytes()[PREFS:PREFS+4]
 
@@ -173,11 +177,11 @@ def persistence(folder, firmware):
     panel.open()
     panel.turn(1)
     transition = panel.back()
-    panel.check(page=11, **{"master_eq_saved.selected":0})
+    panel.check(page=9, setup_group=2, **{"master_eq_saved.selected":0})
     _, saved = render(folder,"save-off",firmware,saved/"settings.nor",panel.events,panel.at+256,
                       transitions=[transition],save=True)
     data = (saved/"settings.nor").read_bytes()
-    record = data[EQ_RECORD+48:EQ_RECORD+72]
+    record = data[EQ_RECORD+72:EQ_RECORD+96]
     expected = expected[:-1]+bytes([0])
     assert record == expected+struct.pack("<I",zlib.crc32(expected))
     report, _ = render(folder,"reboot-off",firmware,saved/"settings.nor",
@@ -197,7 +201,7 @@ def physical_path(folder, firmware):
     clip_at = panel.at
     panel.events.append(dict(frame=clip_at,master_adc=1023))
     frames = clip_at+24000
-    nor = fixture(folder/"hot.nor",slots=(FLAT,(12,*FLAT[1:]),FLAT))
+    nor = fixture(folder/"hot.nor",slots=(FLAT,(24,*FLAT[1:]),FLAT))
     _, result = render(folder,"hot",firmware,nor,panel.events,frames,hot=True)
     _, reference = render(folder,"hot-dry",firmware,nor,[],frames,hot=True)
     a, b = [read_pcm(path/"output.wav") for path in (result, reference)]
@@ -205,7 +209,7 @@ def physical_path(folder, firmware):
     assert a[2*flat_at:2*(flat_at+4096)] == b[2*flat_at:2*(flat_at+4096)]
     band = slice(2*boost_at,2*(boost_at+4800),2)
     boost = max(a[band])/max(b[band])
-    assert 1.94 < boost < 2.01, boost
+    assert 3.90 < boost < 4.01, boost
     assert max(a[-9600:]) == (1<<23)-1 and min(a[-9600:]) == -(1<<23)
     print(f"Physical output, hot stereo: bass gain {20*math.log10(boost):.2f} dB before final PCM24 limiting")
 
