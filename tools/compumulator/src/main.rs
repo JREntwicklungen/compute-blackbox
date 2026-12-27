@@ -531,7 +531,7 @@ fn main_run() -> Result<()> {
     if let Some(trace) = &mut flash_trace { trace.flush()?; }
     if let Some(path) = j["flash_out"].as_str() { fs::write(path, &m.soc.flash.mem)?; }
     if let Some(path) = j["save_nor"].as_str() {
-        let end = if expanded { 0xfd000 } else if unified { 0xfb000 } else { 0xa3000 };
+        let end = if lib6 || expanded { 0xfd000 } else if unified { 0xfb000 } else { 0xa3000 };
         fs::write(path, &m.soc.flash.mem[base..end])?;
     }
     epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));
