@@ -49,7 +49,7 @@ INL float soft(float x)
     return x * inverse_root(1.f + x*x);
 }
 
-// Share the control-rate exponential between both pots and the extension.
+// Share the control-rate exponential between both pots and the input gain.
 static __attribute__((noinline)) float gain_exp2(float x)
 {
     return eq_exp2(x);
@@ -64,15 +64,14 @@ static __attribute__((noinline)) float audio_pot(float x)
 static void configure(Hyper *s)
 {
     Controls *c = &s->c;
-    // Above the original stop add 1 dB per step before the nonlinearity.
-    // Hold both filter poles at G10 and leave all existing presets unchanged.
-    float extra = s->gain > 100.f ? s->gain - 100.f : 0.f;
-    float w = audio_pot(s->gain - extra);
+    float w = audio_pot(s->gain);
     // Q2..Q4. Feedback gain proportional to R7 + R8 + pot resistance.
     // The two fitted operating points are at G5 and G10.
     float hi = w > .2f ? (w-.2f)*1.25f : 0.f;
     c->drive = 3.44969f*((3.7f + 50.f*w)/13.7f);
-    if (extra > 0.f) c->drive *= gain_exp2(extra / 6.020599913f);
+    // Add 0..12 dB ahead of the nonlinear stage over the full 0..100 travel.
+    // The filter poles still follow the original pot.
+    c->drive *= gain_exp2((.12f*s->gain) / 6.020599913f);
     c->bandwidth = pole(3405.f - 2505.f*hi, 48000.f);
     c->rc = pole(1138.f + 2062.f*hi, RATE);
 

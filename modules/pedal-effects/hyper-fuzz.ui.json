@@ -1,9 +1,6 @@
 {
   "version": 4,
-  "primary": [
-    "GAIN", "BASS", "TREBLE", "VOLUME",
-    {"title": "MORE", "fields": ["MODE", "DRY MIX"]}
-  ],
+  "primary": ["GAIN", "BASS", "TREBLE", "VOLUME", "MODE", "DRY MIX"],
   "controls": {
     "GAIN": {"widget": "slider"},
     "BASS": {"widget": "slider"},
