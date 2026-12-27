@@ -4,6 +4,7 @@ import {readdir,readFile} from "node:fs/promises";
 import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails, libraryName} from "../web/module-library.js";
 
 import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
+import {matrixFields} from "../web/editor-layout.js";
 import {midiPage} from "../web/llfx.js";
 import {supportedFirmware} from "../web/editor-firmware.js";
 
@@ -11,6 +12,21 @@ for (const version of [undefined,"unknown","0.7.15-ble","0.7.100","0.8","0.8.0-"
   assert.equal(supportedFirmware(version),false,version);
 for (const version of ["0.8.0-alpha","0.8.0","0.8.1","0.10.0","1.0.0-rc.1+build.2"])
   assert.equal(supportedFirmware(version),true,version);
+
+// Only share headings for repeated selector pairs and a bipolar column.
+{
+  const params=["From","To","Depth","From","To","Depth"].map(name=>({name}));
+  const fields=[2,2,5,2,2,5].map(widget=>({widget}));
+  const layout={fields,editor:{blocks:[{table:[[0,1,2],[3,4,5]]}]}};
+  const matrix=matrixFields(layout,params);
+  assert.equal(matrix.size,6);
+  assert.deepEqual(matrix.get(5),{row:2,caption:"Depth"});
+  fields[5].widget=4;
+  assert.equal(matrixFields(layout,params).size,0);
+  fields[5].widget=5;
+  params[4].name="Other";
+  assert.equal(matrixFields(layout,params).size,0);
+}
 
 // Pre-update backup and restore checks remain independent of live editing.
 
