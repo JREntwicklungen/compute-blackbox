@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
-import {readSnapshot,backupPlan,down6,serviceImage,revisionPaths,currentService} from "../web/stock-plan.js";
+import {checkNativeBackup,readSnapshot,backupPlan,down6,serviceImage,revisionPaths,currentService} from "../web/stock-plan.js";
 const load=path=>Uint8Array.from(file(path));
 globalThis.fetch=async path=>new Response(file("web/"+path));
 for(const modern of [0,1]) {
@@ -40,6 +40,19 @@ for(const modern of [0,1]) {
     exec(base+".nor",base+".image","bridge",base+".result");
     assert.deepEqual(load(base+".result"),withApplication(current,wide));
     console.log("PASS occupied LIB6",name,from.build,"→",current.build);
+  }
+  const cached=await loadBuild("0.9.5",modern);
+  for(const [from,to] of [[current,cached],[cached,current]]) {
+    save(base+".nor",withApplication(from,wide));
+    save(base+".image",to.image);
+    exec(base+".nor",base+".image","bridge",base+".result");
+    const updated=load(base+".result");
+    assert.deepEqual(updated,withApplication(to,wide));
+    const capture=async()=>deviceArchive({bytes:updated,jedec:0x856014,sha256:await sha256hex(updated)});
+    assert.equal(await checkNativeBackup(await capture(),loadBuild),to.version);
+    updated[start+0x180]^=1;
+    await assert.rejects(checkNativeBackup(await capture(),loadBuild));
+    console.log("PASS occupied LLP6",name,from.build,"→",to.build);
   }
   const next=await loadBuild("0.8.8",modern);
   for(const old of [target,await loadBuild("0.8.7-switching",modern)]) {

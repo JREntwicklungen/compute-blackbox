@@ -19,7 +19,7 @@ fx_room fx_find_room_except fx_reserved memcmp memcpy memset fx_profile_sync
 fx_profile_pitch fx_time_call llp_restore_controls llp_recall_limits llp_write_cursor
 bank_select llp_settings preset_clock_set fx_apply_route commit_latency_floor
 plan_graph_for probe_route measure_route start_audio start_banks fx_publish
-master_ramp sync_prepare split_collect fx_bind_sidechain fx_budget_key
+direct_execute chain_add chain_replace chain_remove editor_action hint_flush master_ramp sync_prepare split_collect fx_bind_sidechain fx_budget_key
 """.split()
 
 # Observe returns by (rets,sp), including tail calls. RAM access is a direct
@@ -38,7 +38,7 @@ RUST = """
     }
     CALLS.with(|stack| {
         let mut s=stack.borrow_mut();
-        if s.is_empty() && pc!=ENTRY && pc!=RAMP {return}
+        if s.is_empty() && pc!=ENTRY && pc!=EDIT_PC && pc!=PANEL_PC && pc!=RAMP {return}
         while s.last().is_some_and(|p|p.0==pc && p.1==sp) {
             let (_,_,name,start,arg)=s.pop().unwrap();
             let peak=if name=="fx_time_call" {r[0]} else {0};
@@ -80,6 +80,8 @@ def instrument(folder, out, modern=False):
     }
     markers = "\n".join(f'{names[f]}=>"{f}",' for f in FUNCTIONS if f in names)
     code = RUST.replace("MARKERS", markers)
+    for key, name in (("EDIT_PC", "editor_action"), ("PANEL_PC", "direct_execute")):
+        code = code.replace(key, str(names.get(name, 0)))
     for key, name in zip(
         ("ENTRY", "RAMP", "GRAPH", "RAW", "MASTER"),
         ("llp_load", "master_ramp", "graph_transfer", "raw_transfer", "master"),

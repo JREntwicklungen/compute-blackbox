@@ -95,7 +95,7 @@ cases = {
 impulses = {"room", "tail", "cut", "multi", "wet", "scene", "busy"}
 
 
-def bench(root, profile, label):
+def bench(root, profile, label, *, lap=False, restore=None):
     (fw,) = (root / "build" / ("m12-" + profile)).glob("*.fwsc")
     out = root / label
     out.mkdir()
@@ -109,7 +109,9 @@ def bench(root, profile, label):
     order = list(range(1, len(slots)))
     if case == "self":
         order = [0] * 5
-    if case == "walk":
+    if lap:
+        order.append(0)
+    elif case == "walk":
         order += list(range(len(slots)))
     if case == "rapid":
         order = [1, 2] * 15
@@ -236,6 +238,8 @@ def bench(root, profile, label):
     )
     if usb:
         spec["usb_attach_ms"] = 2200
+    if restore:
+        del spec["dsp_limit"]
     (out / "scenario.json").write_text(json.dumps(spec, indent=2))
     with wave.open(str(out / "input.wav"), "wb") as w:
         w.setparams((1, 2, 48000, 0, "NONE", ""))
@@ -270,6 +274,10 @@ def bench(root, profile, label):
         sys.argv.append("--usb-capture")
     if "out" in usb:
         sys.argv.append("--usb-playback")
+    if lap:
+        sys.argv += ["--trace-flash", "--save-flash"]
+    if restore:
+        sys.argv += ["--flash-in", str(restore)]
     rc = cli.main()
     r = json.loads((out / "run/report.json").read_bytes())
     assert r["mode"] == "strict" and not r["failure"]
