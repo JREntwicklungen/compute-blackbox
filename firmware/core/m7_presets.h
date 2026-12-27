@@ -20,6 +20,11 @@ static LlpPreset saved_sound;
 static int llp_active = -1;
 static int llp_has_working(void) { return llp_active!=-1; }
 static unsigned preset_epoch; // successful recall, save or content import
+static void preset_changed(void)
+{
+    live_target=0;
+    ++preset_epoch;
+}
 static unsigned llp_missing, llp_learn_slot, llp_learn_control;
 static uint8_t recall_raw;
 static struct {
@@ -336,6 +341,7 @@ static unsigned llp_flush_scene(void)
 static void llp_work_idle(void);
 static void llp_idle_service(void)
 {
+    if (live_target) return;
     if (keep_last_state) {llp_work_idle(); return;}
     if (!recall_last || llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
         usb_audio.capture.enabled || usb_audio.playback.enabled) return;
@@ -386,7 +392,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
         rc=llp_write(slot,p.scene,&p);
         if (!rc) {
             if ((int)slot!=llp_active) fx_drop_contacts(1);
-            ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_track_scene();
+            preset_changed(); llp_active=slot; saved_sound=llp_edit=p; llp_track_scene();
         }
     }
     return preset_resume(previous,rc);
@@ -802,7 +808,7 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     if (rc || !affected) return rc ? rc : pending ? FX_UPDATE_PENDING : FX_OK;
     llp_missing &= ~affected;
     llp_capture(&llp_edit);
-    ++preset_epoch;
+    preset_changed();
     panel_dirty=1;
     return FX_OK;
 }
@@ -1114,7 +1120,7 @@ recalled:
     fm1_irq_off();
     midi_voice_clear(midi_voice_instances);
     fm1_irq_on();
-    ++preset_epoch;
+    preset_changed();
     llp_active=slot;
     llp_edit=*p;
     llp_track_scene();
@@ -1167,6 +1173,7 @@ static unsigned llp_load_transaction(unsigned slot,int create_empty)
 
 static __attribute__((noinline,minsize)) unsigned llp_load(unsigned slot,int create_empty)
 {
+    live_target=0;
 #if DMA_EVIDENCE
     unsigned serial=dma_serial,from=llp_active+1,previous=dma_frames(active_mode);
     DmaSource source=dma_source();
@@ -1375,6 +1382,7 @@ static unsigned llp_apply(unsigned slot) { return llp_load(slot,0); }
 
 static unsigned llp_scene(unsigned scene)
 {
+    live_target=0;
     if (scene>=4 || !llp_has_working()) return FX_ORDER;
     if (scene==llp_edit.scene) return FX_OK;
     llp_capture(&llp_edit);

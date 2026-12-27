@@ -3,6 +3,7 @@
 static __attribute__((noinline,minsize)) unsigned bank_recall(unsigned b,unsigned requested)
 {
     if (!llp_ready || !store_ready || b>=BANK_COUNT || !library.bank[b].uid) return FX_ORDER;
+    live_target=0;
     if (b==bank_active) return FX_OK;
     unsigned old=bank_active;
     int mode=park_preset_audio();
@@ -93,7 +94,7 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
     ++next.revision;
     unsigned rc=store_commit(&next);
     if (!rc) rc=llp_mount();
-    if (!rc) { ++preset_epoch; panel_dirty=1; }
+    if (!rc) { preset_changed(); panel_dirty=1; }
     return rc;
 }
 
@@ -217,11 +218,13 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
         if (!rc && slot<40 && !llp_exists(slot)) rc=FX_ORDER;
         if (!rc) rc=bank_select(slot,slot<40 ? llp_last_scene(slot) : 0);
         if (rc && journal_good) bank_focus(old);
-        if (!rc) ++preset_epoch;
+        if (!rc) preset_changed();
     }
     else if (action==BANK_READ && n==20) rc=bank_read(b,p[17],fx_u16(p+18),out,size);
-    else if (action==BANK_REMOVE && n==18 && b==bank_active && (int)p[17]!=llp_active)
+    else if (action==BANK_REMOVE && n==18 && b==bank_active && (int)p[17]!=llp_active) {
         rc=bank_replace(p[17],NULL,llp_selected);
+        if (!rc) live_target=0;
+    }
     else if (action==BANK_CREATE || action==BANK_RENAME || action==BANK_DELETE || action==BANK_IMPORT)
         rc=bank_edit(action,b,p+17,n-17,rows);
     if (!rc && action==BANK_IMPORT) fx_upload.committed=ED_BANK_IMPORT;

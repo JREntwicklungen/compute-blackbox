@@ -16,7 +16,7 @@ dma_admission.attempts dma_admission.frames dma_admission.estimate dma_admission
 dma_admission.faults dma_admission.blocks dma_admission.result
 dma_recovery.pending dma_recovery.stable dma_recovery.requested dma_recovery.backoff dma_recovery.attempts dma_recovery.retry_from runtime_deadline_misses
 topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.ir spl.work spl.state
-battery analog_key foreground_max_ticks adc_max_ticks setup_cursor
+battery analog_key foreground_max_ticks adc_max_ticks setup_cursor live_numbers live_target live_mode live_fsw preset_epoch
 master_eq_prefs.selected master_eq_saved.selected master_eq_field master_eq_edit master_eq_request master_eq_applied master_eq.left
 guitar_route.align8 guitar_route.align_suspended fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 wet_fft_buffer wet_fft_failed wet_fft_job.start wet_fft_job.ticks

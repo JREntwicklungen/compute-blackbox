@@ -54,7 +54,7 @@ static void lcd_end(void) { assert(!ui_left); lcd_transfer_time(position_in_wind
 static unsigned frame(unsigned ms,unsigned volume)
 {
     unsigned worst=0;
-    for (unsigned i=0;i<ROWS;++i) {
+    for (unsigned i=0;i<ROWS+(live_numbers && page==PLAY ? 3 : 0);++i) {
         unsigned before=ui_pixels;
         assert(ui_graphic(volume,0,0,ms+10*i));
         unsigned pixels=ui_pixels-before;
@@ -681,8 +681,17 @@ static void test_preset_review(void)
     assert(!llp_scene(scene));
 
     live_mode=1; panel_home();
-    assert(!editor_action(ED_PARAM,gain,sizeof gain) && sound_changed());
+    panel_turn(1); assert(live_target);
+    uint8_t edit[15]={ED_EDIT,1,0,0,0,ED_PARAM,128}, reply[128];
+    unsigned size;
+    uint32_t rev=editor_revision();
+    memcpy(edit+7,&rev,4); memcpy(edit+11,gain,sizeof gain);
+    assert(!editor_exchange(edit,sizeof edit,reply,&size) && sound_changed() && !live_target);
     unsigned writes=mutations,opened=opens;
+    panel_turn(1); live_service(live_turned+150000u*FM1_TICKS_PER_US);
+    assert(page==CONFIRM_VIEW && confirm_save && !live_target);
+    panel_push(); assert(page==PLAY && llp_active==(int)preset);
+    panel_push(); assert(page==LIVE_BANK);
     panel_turn(1);
     for (unsigned i=0;i<10;++i) panel_turn(1);
     unsigned destination=llp_value;
@@ -776,14 +785,16 @@ static void test_working_preset(void)
     }
     assert(!midi_global_apply(midi_defaults));
     for (unsigned i=0;i<4;i++) {
+        panel_turn(1); assert(live_target);
         controller(0,16,i);
-        assert(page==PLAY && llp_edit.scene==i && llp_active==(int)dst);
+        assert(!live_target && page==PLAY && llp_edit.scene==i && llp_active==(int)dst);
     }
     controller(0,20,127); controller(0,20,0); assert(llp_edit.scene==2);
     controller(0,21,127); controller(0,21,0); assert(llp_edit.scene==3);
     keys_at(FOOT_DOWN,19900); keys_at(0,19940);
     assert(page==PLAY && llp_active==(int)prior);
     frame(19950,50); check_frame(19960,50);
+    for (live_numbers=0;live_numbers<2;++live_numbers)
     for (live_fsw=0;live_fsw<4;++live_fsw) {
         for (int ext=0;ext<2;++ext) {
             assert(!llp_apply(prior) && !llp_edit.scene);
@@ -791,14 +802,15 @@ static void test_working_preset(void)
             model_ext_ready=ext;
             int presets=live_fsw==1 || (live_fsw==2 && ext) || (live_fsw==3 && !ext);
             assert(live_preset_feet()==presets && epoch==preset_epoch);
-            unsigned t=20100+500*live_fsw+200*ext;
+            unsigned t=20100+2200*live_numbers+500*live_fsw+200*ext;
+            panel_turn(-1); assert(live_target);
             keys_at(FOOT_UP,t); keys_at(0,t+40);
-            assert(page==PLAY && llp_active==(int)(presets ? dst : prior));
+            assert(!live_target && page==PLAY && llp_active==(int)(presets ? dst : prior));
             assert(llp_edit.scene==!presets);
         }
     }
     model_ext_ready=0;
-    live_mode=live_fsw=0;
+    live_mode=live_fsw=live_numbers=0;
     panel_home();
 
     assert(!llp_apply(prior));
@@ -1351,7 +1363,7 @@ static void check_settings_order(void)
 #if COMPUTE_LIB6
         "PRESET BANK",
 #endif
-        "MASTER RANGE","LATENCY OVERRIDE","LIVE FSW","RECALL SCENE","PRESET CHANGE","KEEP LAST STATE",
+        "MASTER RANGE","LATENCY OVERRIDE","LIVE VIEW","LIVE FSW","RECALL SCENE","PRESET CHANGE","KEEP LAST STATE",
         "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","Back"};
     int saved=preset_fixed_mode;
     assert(!strcmp(group_names[0],"PRESET SETTINGS") && !strcmp(group_names[1],"GLOBAL SETTINGS") &&
@@ -1384,6 +1396,70 @@ static void check_settings_order(void)
     puts("PASS SETTINGS order, all destinations and return, conditional DSP limit");
 }
 
+static void test_live_scroll(void)
+{
+    int slot=llp_active;
+    unsigned scene=llp_edit.scene,epoch=preset_epoch,writes=mutations,opened=opens;
+    LlpGroup saved[LLP_GROUPS];
+    memcpy(saved,llp_groups,sizeof saved);
+    memset(llp_groups,0,sizeof saved);
+    llp_active=LLP_TEMP;
+    panel_turn(-1); assert(!live_target);
+    llp_groups[0].used=1;
+    panel_turn(-1); assert(live_target==1);
+    panel_home();
+    llp_active=0;
+    panel_turn(1); assert(!live_target);
+    llp_groups[4].used=128;
+    llp_groups[2].used=1;
+    live_numbers=1;
+    assert(frame(470,50)<=12000);
+    for (int i=0;i<LLP_SLOTS;i++) {
+        llp_active=i;
+        assert(frame(471,50)<=12000);
+        check_frame(471,50);
+    }
+    llp_active=0;
+    panel_turn(-1); assert(live_target==40);
+    assert(frame(471,50)<=12000);
+    check_frame(472,50);
+    panel_turn(-1); assert(live_target==17);
+    ui_graphic(50,0,0,473);
+    ui_graphic(50,0,0,474); // change direction halfway through a redraw
+    panel_turn(1); assert(live_target==40);
+    panel_turn(1); assert(!live_target);
+    frame(475,50); check_frame(476,50);
+    llp_active=slot;
+    memcpy(llp_groups,saved,sizeof saved);
+    assert(opens==opened && mutations==writes && epoch==preset_epoch);
+    frame(480,50);
+    panel_turn(1); assert(live_target && page==PLAY);
+    assert(!editor_action(ED_SCENE,(uint8_t[]){scene},1) && !live_target);
+    assert(!llp_scene((scene+1)%4));
+    ui_pixels=0; frame(490,50);
+    assert(ui_pixels==2*60*48); // no name or digits
+    check_frame(491,50);
+    assert(!llp_scene(scene));
+    panel_turn(1);
+    unsigned target=live_target;
+    live_turned=UINT32_MAX-100;
+    live_service(live_turned+149999u*FM1_TICKS_PER_US);
+    assert(live_target==target && llp_active==slot && preset_epoch==epoch);
+    live_service(live_turned+150000u*FM1_TICKS_PER_US);
+    assert(!live_target && llp_active==(int)target-1 && preset_epoch==epoch+1);
+    panel_turn(-1);
+    keys_at(KEY_PUSH,500); assert(!live_target && llp_active==slot);
+    keys_at(0,550); assert(page==PLAY);
+    panel_turn(1); frame(560,50);
+    fail_read=1;
+    panel_push();
+    fail_read=0;
+    assert(!live_target && llp_active==slot && page==PLAY);
+    frame(570,50); check_frame(580,50);
+    live_numbers=0;
+    puts("PASS LIVE directory wrap, cancel, redraw, timer rollover, press and failed recall");
+}
+
 static void test_display(void)
 {
     assert(panel_raster(&FT_SM)==0xdac318ffu);
@@ -1411,11 +1487,13 @@ static void test_display(void)
     ui_pixels=0; peak=frame(460,70);
     assert(ui_pixels==2*LIVE_TILE_W*LIVE_TILE_H && peak==LIVE_TILE_W*LIVE_TILE_H);
     check_frame(470,70);
-    panel_turn(1); assert(page==LIVE_BANK && llp_value!=preset && llp_active==(int)preset);
+    test_live_scroll();
+    panel_push(); panel_turn(1); assert(page==LIVE_BANK && llp_value!=preset && llp_active==(int)preset);
     chain_panel_back(); assert(page==PLAY && live_mode && llp_active==(int)preset);
     panel_turn(1); panel_push(); assert(page==PLAY && live_mode && llp_active!=(int)preset);
     panel_turn(-1); panel_push(); assert(llp_active==(int)preset);
-    keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
+    panel_turn(1); assert(live_target);
+    keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940); assert(!live_target);
     panel_lights(940); assert(!live_mode && (leds_byte&1) && page==CHAIN_VIEW && chain_level==CH_BLOCKS);
     keys_at(FOOT_UP,1000); keys_at(0,1050); assert(llp_active!=(int)preset);
     keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
@@ -1491,6 +1569,10 @@ static void test_display(void)
     panel_push(); assert(page==ABOUT_VIEW);
     for (unsigned i=0;i<16;++i) ui_graphic(50,0,0,1900+i);
     assert(ui_screen==ABOUT_SCREEN);
+    for (unsigned y=0;y<36;y++) for (unsigned x=0;x<162;x++) {
+        unsigned bit=logo_bits[y/6*LOGO_STRIDE+x/48] & (128u>>(x/6%8));
+        assert(framebuffer[20+y][39+x]==(bit ? COMPUTE_YELLOW : BLK));
+    }
     panel_push(); assert(page==SETTINGS_HUB && setup_group==ABOUT_ENTRY);
     frame(1940,50); check_frame(2000,50);
     keys_at(KEY_HOME,2300); keys_at(0,2340); keys_at(0,2620);

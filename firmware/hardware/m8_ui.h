@@ -3,6 +3,8 @@
 // draw_bar and the preset browser. Shared strips let HOME reuse the LCD image.
 #include "ettore/ui_text.h"
 #include "../core/version.h"
+#include "wordmark.h"
+#include "panel_palette.h"
 
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_ROUTING=0xd69a, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
@@ -336,13 +338,13 @@ static __attribute__((noinline,minsize)) void preset_top(unsigned index,const ch
 // a scene never flashes its background first and its label a second time.
 enum { LIVE_SCREEN=7, LIVE_TOP=74, LIVE_TILE_W=120, LIVE_TILE_H=69 };
 
-static __attribute__((noinline,minsize)) void live_header(int index,const char *name)
+static __attribute__((noinline,minsize)) void live_header(int index,const char *name,uint16_t ink)
 {
     char num[]="--";
     slot_number(num,index);
     lcd_rect(0,24,88,2,BLK);
     const op_font *number_font=index>=0 ? &FT_XL : &FT_NM;
-    ft_box(0,26,88,num,number_font,preset_palette[preset_color(&llp_edit)],BLK,1);
+    ft_box(0,26,88,num,number_font,ink,BLK,1);
     unsigned end=26+number_font->h;
     lcd_rect(0,end,88,LIVE_TOP-end,BLK);
 
@@ -368,6 +370,44 @@ static __attribute__((noinline,minsize)) void live_header(int index,const char *
     ft_box(x,y,w,first,f,WHT,BLK,0);
     if (second[0]) ft_box(x,y+f->h,w,second,f,WHT,BLK,0);
     lcd_rect(x,y+h,w,LIVE_TOP-y-h,BLK);
+}
+
+static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
+{
+    while (*text) {
+        unsigned glyph=ft_glyph(&FT_XL,*text++);
+        unsigned width=FT_XL.adv[glyph];
+        unsigned row=y/scale;
+        unsigned pattern=row<FT_XL.h ? ft_pattern(&FT_XL,glyph,row) : 0;
+        uint32_t bits=FT_XL.pixels[pattern];
+        for (unsigned x=0;x<width;++x) {
+            if (x==32) bits=FT_XL_high[pattern];
+            uint16_t color=bits&1 ? fg : BLK;
+            bits>>=1;
+            lcd_px(color);
+            if (scale>=2) lcd_px(color);
+            if (scale==3) lcd_px(color);
+        }
+    }
+}
+
+// XL ink occupies rows 6..38. Paint opaque strips of twelve source
+// rows (8640 pixels per pass), including both margins and the gap.
+static void live_digits(int index,unsigned strip,uint16_t ink)
+{
+    char num[]="--";
+    if (index>=0) {
+        num[0]='0'+(index+1)/10;
+        num[1]='0'+(index+1)%10;
+    }
+    unsigned width=3*ft_width(&FT_XL,num),pad=(240-width)/2;
+    lcd_win(0,56+36*strip,240,36);
+    for (unsigned y=0;y<36;++y) {
+        for (unsigned x=0;x<pad;++x) lcd_px(BLK);
+        xl_row(num,15+36*strip+y,3,ink);
+        for (unsigned x=pad+width;x<240;++x) lcd_px(BLK);
+    }
+    lcd_end();
 }
 
 static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_t ink,uint16_t bg)
@@ -397,6 +437,10 @@ static __attribute__((noinline,minsize)) void live_tile(unsigned i,uint16_t colo
     uint16_t fg=active ? (luma>112 ? BLK : WHT) : 0x8410;
     uint16_t border=active ? WHT : UI_CARD;
     unsigned w=LIVE_TILE_W,h=LIVE_TILE_H;
+    if (live_numbers) {
+        w=60; h=48; x=i*w; y=164;
+        if (!active) fg=color;
+    }
     lcd_rect(x,y,w,margin,BLK); lcd_rect(x,y+h-margin,w,margin,BLK);
     lcd_rect(x,y+margin,margin,h-2*margin,BLK); lcd_rect(x+w-margin,y+margin,margin,h-2*margin,BLK);
     lcd_rect(x+margin,y+margin,w-2*margin,edge,border);
@@ -430,26 +474,56 @@ static __attribute__((noinline,minsize)) void live_view(unsigned faults)
     static unsigned valid, state[4];
     static const char *last_hint;
     static unsigned last_receipt;
-    if (ui_screen!=LIVE_SCREEN) valid=0;
+    static unsigned numbers, strip;
+    if (ui_screen!=LIVE_SCREEN || numbers!=live_numbers) valid=0;
+    numbers=live_numbers;
     ui_screen=LIVE_SCREEN;
     panel_dirty=back_paint_pending=0;
     char name[17];
-    preset_name(&llp_edit,name);
-    if (!(valid&16) || llp_active!=preset || header_color!=preset_color(&llp_edit) || memcmp(name,previous,sizeof name)) {
-        header_color=preset_color(&llp_edit);
-        memcpy(previous,name,sizeof previous); preset=llp_active; valid|=16;
-        live_header(preset,*name ? name : preset==LLP_TEMP ? "Unsaved" : preset>=0 ? "Untitled" : "Live chain");
+    int index=llp_active;
+    uint16_t ink;
+    if (live_target) {
+        index=live_target-1;
+        const LlpGroup *group=&llp_groups[index/LLP_PER_GROUP];
+        memcpy(name,group->name[index%LLP_PER_GROUP],sizeof name);
+        ink=preset_palette[group->color[index%LLP_PER_GROUP]];
+        ink=(ink&0xf7de)>>1; // dim RGB565 until the new sound is active
+    } else {
+        preset_name(&llp_edit,name);
+        ink=preset_palette[preset_color(&llp_edit)];
+    }
+    int changed=!(valid&16) || index!=preset || header_color!=ink;
+    if (changed) strip=0;
+    if (changed || memcmp(name,previous,sizeof name)) {
+        header_color=ink;
+        memcpy(previous,name,sizeof previous); preset=index; valid|=16;
+        const char *title=*name ? name : preset==LLP_TEMP ? "Unsaved" : preset>=0 ? "Untitled" : "Live chain";
+        if (!numbers) live_header(preset,title,ink);
+        else {
+            const op_font *f=&FT_NM;
+            if (ft_width(f,title)>240) f=&FT_MD;
+            if (ft_width(f,title)>240) f=&FT_SM;
+            unsigned y=24+(32-f->h)/2;
+            lcd_rect(0,24,240,y-24,BLK);
+            ft_box(0,y,240,title,f,WHT,BLK,1);
+            lcd_rect(0,y+f->h,240,56-y-f->h,BLK);
+        }
+        return;
+    }
+    if (numbers && strip<3) {
+        live_digits(index,strip++,ink);
         return;
     }
     for (unsigned i=0;i<4;++i) {
         int active=llp_has_working() && llp_edit.scene==i;
-        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
+        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : numbers ? llp_edit.scene_color[i] : 0;
         if ((valid&(1u<<i)) && state[i]==key) continue;
         live_tile(i,llp_edit.scene_color[i],active);
         valid|=1u<<i; state[i]=key;
         return;
     }
     const char *receipt=playing_receipt();
+    if (live_target) receipt=0;
     const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : live_preset_feet() ? "PRESET" : "SCENE";
     if (!(valid&32) || hint!=last_hint || (hint==preset_receipt && last_receipt!=preset_epoch)) {
         unsigned y=LIVE_TOP+2*LIVE_TILE_H;
@@ -1067,25 +1141,6 @@ static __attribute__((noinline,minsize)) void settings_view(void)
          "Push: apply  2xHOME back":"Push: open   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
-// The TAP number and tuner note share the XL bitmap and the same 2x scaling.
-static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
-{
-    while (*text) {
-        unsigned glyph=ft_glyph(&FT_XL,*text++);
-        unsigned width=FT_XL.adv[glyph];
-        unsigned row=y/scale;
-        unsigned pattern=row<FT_XL.h ? ft_pattern(&FT_XL,glyph,row) : 0;
-        uint32_t bits=FT_XL.pixels[pattern];
-        for (unsigned x=0;x<width;++x) {
-            if (x==32) bits=FT_XL_high[pattern];
-            uint16_t color=bits&1 ? fg : BLK;
-            bits>>=1;
-            lcd_px(color);
-            if (scale==2) lcd_px(color);
-        }
-    }
-}
-
 static __attribute__((noinline,minsize)) void xl_strip(unsigned x,unsigned y,unsigned w,const char *label,int sharp,
                      unsigned first,uint16_t fg)
 {
@@ -1234,14 +1289,28 @@ enum { ABOUT_SCREEN=12 };
 static __attribute__((noinline,minsize)) void about_view(void)
 {
     static const struct { const char *text; uint8_t y,face; uint16_t color; } lines[]={
-        {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
+        {"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
         {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
         {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD " COMPUTE_LLFX_ABI,119,SMALL,YEL},
         {"Native 48 kHz",134,SMALL,WHT},{"GNU GPL V3",166,SMALL,WHT},{"2026",182,SMALL,WHT},
         {"VOLGASTIMME",198,SMALL,WHT},{"ALEX KNIP",214,SMALL,WHT}
     };
     static unsigned row;
-    if (ui_screen!=ABOUT_SCREEN) {row=0; ui_screen=ABOUT_SCREEN;}
+    if (ui_screen!=ABOUT_SCREEN) {
+        row=0; ui_screen=ABOUT_SCREEN;
+        lcd_win(0,20,240,36);
+        for (unsigned y=0;y<36;++y) {
+            for (unsigned x=0;x<39;++x) lcd_px(BLK);
+            for (unsigned x=0;x<27;++x) {
+                unsigned bit=logo_bits[(y/6)*LOGO_STRIDE+x/8] & (128u>>(x%8));
+                for (unsigned i=0;i<6;++i) lcd_px(bit ? COMPUTE_YELLOW : BLK);
+            }
+            for (unsigned x=0;x<39;++x) lcd_px(BLK);
+        }
+        lcd_end();
+        panel_dirty=0;
+        return;
+    }
     if (row>=sizeof lines/sizeof *lines) return;
     unsigned y=lines[row].y;
     const op_font *font=faces[lines[row].face];
@@ -1284,6 +1353,7 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
     if (!prompt && tap_mode) { tap_view(); return 1; }
     if (!prompt && page==TUNER) {tuner_view(); return 1;}
     if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
+    if (ui_screen==ABOUT_SCREEN) lcd_rect(0,20,240,4,BLK);
     int preview=mod_replace_preview && !mod_used;
     if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ?

@@ -89,7 +89,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     int dirty=ui_unsaved || llp_active==LLP_TEMP;
     unsigned scene=llp_has_working() ? llp_edit.scene : 4;
     uint16_t color=scene<4 ? llp_edit.scene_color[scene] : 0;
-    int live=page==PLAY && live_mode && llp_has_working();
+    int live=page==PLAY && live_mode && !live_numbers && llp_has_working();
     // In LIVE keep the slot label. Elsewhere only the scene color affects the strip.
     unsigned key=(scene+1)<<16 | (live<<21);
     key|=live ? (uint16_t)llp_active : color;

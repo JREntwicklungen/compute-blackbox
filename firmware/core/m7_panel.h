@@ -448,6 +448,7 @@ static unsigned global_value(unsigned item)
     case 1: return keep_last_state;
     case 2: return midi_clock_source;
     case 3: return midi_thru;
+    case GLOBAL_VIEW: return live_numbers;
     case GLOBAL_FSW: return live_fsw;
     case GLOBAL_RECALL: return recall_last;
     case GLOBAL_LATENCY: return latency_override;
@@ -465,6 +466,7 @@ static const char *global_label(unsigned item,unsigned value)
 #endif
     };
     static const char *const feet[]={"SCENES","PRESETS","PRESETS IF EXT","SCENES IF EXT"};
+    if (item==GLOBAL_VIEW) return value ? "NUMBERS" : "SCENES";
     if (item==GLOBAL_FSW) return feet[value];
     if (item==GLOBAL_RECALL) return value ? "LAST USED" : "ALWAYS A";
 #if COMPUTE_LIB6
@@ -511,7 +513,38 @@ static void live_bank_turn(int step)
     llp_message=0;
 }
 
-static void live_bank_open(int step)
+// One detent at a time, using only the resident directory. The working
+// sound, scene, DSP graph and PRESET CHANGE policy stay with the caller.
+static void live_turn(int step)
+{
+    unsigned start=live_target ? live_target-1 : llp_active>=0 ? (unsigned)llp_active :
+                   step<0 ? 0 : LLP_SLOTS-1;
+    unsigned slot=next_used_preset(start,step);
+    live_target=slot<LLP_SLOTS && (int)slot!=llp_active ? slot+1 : 0;
+    live_turned=fm1_ticks();
+    panel_dirty=1;
+}
+
+static void live_commit(void)
+{
+    unsigned slot=live_target-1;
+    live_target=0;
+    panel_dirty=1;
+    if (live_mode && page==PLAY && !tap_mode && llp_exists(slot))
+        request_preset(ASK_LOAD,slot);
+}
+
+static void live_service(uint32_t ticks)
+{
+    if (!live_mode || page!=PLAY || tap_mode
+#if COMPUTE_BLE
+        || bt.prompt
+#endif
+    ) live_target=0;
+    else if (ticks-live_turned>=150000u*FM1_TICKS_PER_US) live_commit();
+}
+
+static void live_bank_open(void)
 {
     llp_panel_open();
     if (llp_active<0 && next_used_preset(0,1)==LLP_SLOTS) {panel_dirty=1; return;}
@@ -519,10 +552,9 @@ static void live_bank_open(int step)
     llp_editing=1;
     llp_value=llp_active>=0 ? (unsigned)llp_active : 0;
     page=LIVE_BANK;
-    if (step || llp_active<0) {
-        if (llp_active<0) llp_value=step<0 ? 0 : LLP_SLOTS-1;
-        live_bank_turn(step<0 ? -1 : 1);
-        if (!llp_exists(llp_value)) llp_value=0;
+    if (llp_active<0) {
+        llp_value=LLP_SLOTS-1;
+        live_bank_turn(1);
     }
     panel_dirty=1;
 }
@@ -1618,6 +1650,7 @@ static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigne
 #if COMPUTE_LIB6
     if (kind==ASK_BANK) confirm_bank_target=LLP_SLOTS;
 #endif
+    live_target=0;
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
@@ -1674,7 +1707,9 @@ static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
         slot_number(preset_receipt+n,kind==ASK_NEW ? (unsigned)LLP_TEMP : slot);
     }
     receipt_at=fm1_ticks();
-    llp_message=preset_receipt;
+    // NUMBERS already displays the one-based number. Avoid a second,
+    // zero-based slot in the service strip on successful recall.
+    llp_message=kind==ASK_LOAD && live_numbers && live_mode ? NULL : preset_receipt;
     if (kind==ASK_NEW) {
         llp_editing=0;
         fx_selected=0;

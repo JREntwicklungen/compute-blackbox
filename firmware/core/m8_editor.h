@@ -7,7 +7,7 @@ enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
 
 static unsigned set_panel_option(unsigned field,unsigned value)
 {
-    unsigned *option=field==GLOBAL_FSW ? &live_fsw : &recall_last;
+    unsigned *option=field==GLOBAL_VIEW ? &live_numbers : field==GLOBAL_FSW ? &live_fsw : &recall_last;
     if (value>(field==GLOBAL_FSW ? 3u : 1u)) return FX_BOUNDS;
     if (*option==value) return FX_OK;
     unsigned old=*option;
@@ -345,6 +345,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     if (p[0]==ED_MICRO && index<FX_SLOTS && n>=13 && n<=sizeof last_edit) {
         unsigned rc=micro_exchange(fx_live.slot[index],p+11,n-11,out,size);
         if (!rc && p[11]>=MP_LOAD) {
+            live_target=0;
             memcpy(last_edit,p,n); last_size=n;
             panel_dirty=1;
         }
@@ -478,6 +479,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     if (!rc && !fader && page==CHAIN_VIEW && (index==ED_ROUTE || index==ED_MOVE || index==ED_ADD ||
         index==ED_REPLACE || index==ED_REMOVE)) chain_panel_open();
     if (!rc) {
+        live_target=0;
         if (quick) {
             uint32_t updated=editor_revision();
             memcpy(out,&updated,4);

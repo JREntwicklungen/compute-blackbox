@@ -125,7 +125,7 @@ static __attribute__((noinline,minsize)) unsigned llp_import(unsigned slot, unsi
         b.preset[slot%LLP_PER_GROUP]=*preset;
         rc=llp_checkpoint(&b);
 #endif
-        if (!rc) ++preset_epoch;
+        if (!rc) preset_changed();
         if (!rc && (int)slot==llp_active) {
             saved_sound=*preset;
             llp_scene_pending=0;

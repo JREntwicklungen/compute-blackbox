@@ -76,7 +76,13 @@ static uint32_t confirm_revision;
 static void confirm_open(unsigned kind, unsigned slot);
 static unsigned confirm_push(void);
 static unsigned request_preset(unsigned kind,unsigned slot);
-static void live_bank_open(int step);
+// Foreground only. Zero means no queued recall, otherwise slot + 1.
+static unsigned live_target, live_numbers;
+static uint32_t live_turned;
+static void live_turn(int step);
+static void live_commit(void);
+static void live_service(uint32_t ticks);
+static void live_bank_open(void);
 static void live_bank_turn(int step);
 static void preset_step(int step);
 static void tuner_prefs_service(void);
@@ -98,7 +104,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8, GLOBAL_VIEW=9 };
 #ifndef external_midi_ready
 #if COMPUTE_BLE
 static int external_midi_ready(void);
@@ -130,6 +136,7 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,GLOBAL_BANK,"PRESET BANK"},
 #endif
     {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"},
+    {GLOBAL_PICK,GLOBAL_VIEW,"LIVE VIEW"},
     {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},{GLOBAL_PICK,GLOBAL_RECALL,"RECALL SCENE"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {MIDI_SETTING,0,"MIDI"},
@@ -264,6 +271,7 @@ static void panel_home(void)
     tuning = 0;
     fm1_irq_on();
 #if COMPUTE_M7
+    live_target=0;
     fx_from_chain=in_setup=0;
     save_then_load=-1;
     direct_key=BUTTON_NONE;
@@ -538,7 +546,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     }
 #if COMPUTE_M5
 #if COMPUTE_M7
-    if (page==PLAY) { live_bank_open(step); return; }
+    if (page==PLAY) { live_turn(step); return; }
     if (page==LIVE_BANK) {live_bank_turn(step); panel_dirty=1; return;}
     if (page==CONFIRM_VIEW) {
         confirm_choice=wrapped(confirm_choice,step,confirm_save ? 3 : 2);
@@ -647,7 +655,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-    else if (page==PLAY) live_bank_open(0);
+    else if (page==PLAY) { if (live_target) live_commit(); else live_bank_open(); }
     else if (page==CONFIRM_VIEW) confirm_push();
     else if (page==LIVE_BANK) llp_panel_push();
 #if COMPUTE_BLE
@@ -790,6 +798,9 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         uint8_t tap_entry; // The current press opened TAP or AUTO TAP.
         uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode.
     } foot;
+    // A foot or HOME press owns the gesture from its first edge, before
+    // debounce or a delayed HOME single-click can race the recall timer.
+    if (keys & ~KEY_PUSH) live_target=0;
     drain_keys &= keys;
     keys &= ~drain_keys;
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US, AUTO_TAP_HOLD_TICKS=1200000u*FM1_TICKS_PER_US };
@@ -997,7 +1008,10 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
 #endif
     }
 #if COMPUTE_M7
-    if (down & KEY_PUSH) {
+    if ((down & KEY_PUSH) && live_target && page==PLAY) {
+        push_pending=0; // commit on press, do not open LIVE BANK on release
+        live_commit();
+    } else if (down & KEY_PUSH) {
         push_since=ticks;
         push_page=page;
         push_pending=1;
@@ -1137,6 +1151,8 @@ static int panel_poll(void)
 #endif
     int recovery=panel_buttons(keys, fm1_ticks());
 #if COMPUTE_M7
+    if (live_target && !(keys & KEY_PUSH) && encoder_read==encoder_write)
+        live_service(fm1_ticks());
     panel_display_state(recovery);
     recovery=recovery==PANEL_RECOVERY;
     if (!recovery && saved_reference_offset!=tuner.reference_offset) tuner_prefs_service();
