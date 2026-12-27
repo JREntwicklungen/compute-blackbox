@@ -77,11 +77,59 @@ def snapshot_size(spec):
     return size
 
 
+def editor_metadata(editor, names, hidden, only):
+    """Compile the opt-in browser layout. No strings are interpreted as markup."""
+    def obj(value, keys):
+        if not isinstance(value, dict) or set(value)-set(keys):
+            raise ValueError("invalid editor keys")
+    def integer(value, low, high):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError("invalid editor dimension or color")
+        return value
+    obj(editor, ("columns", "blocks"))
+    cols = integer(editor["columns"], 1, 8)
+    if not isinstance(editor["blocks"], list) or not 1 <= len(editor["blocks"]) <= 64:
+        raise ValueError("expected 1..64 editor blocks")
+    seen, blocks = set(), []
+    for block in editor["blocks"]:
+        obj(block, ("title", "span", "accent", "fold", "rows", "table"))
+        title = block["title"]
+        if not isinstance(title, str) or not re.fullmatch(r"[^<>\x00-\x1f]{1,48}", title):
+            raise ValueError("invalid editor title")
+        key = "table" if "table" in block else "rows"
+        rows = block[key]
+        if ("rows" in block and "table" in block) or not isinstance(rows, list) or not rows:
+            raise ValueError("expected rows or table")
+        out = dict(title=title, span=integer(block.get("span", 1), 1, cols))
+        if "accent" in block:
+            out["accent"] = integer(block["accent"], 0, 7)
+        if "fold" in block:
+            if type(block["fold"]) is not bool:
+                raise ValueError("invalid fold state")
+            out["fold"] = block["fold"]
+        out[key] = []
+        for row in rows:
+            if not isinstance(row, list) or not 1 <= len(row) <= 16 or (key == "table" and len(row) != len(rows[0])):
+                raise ValueError("invalid editor row")
+            for name in row:
+                if name in seen or name in hidden or name not in names:
+                    raise ValueError("duplicate, hidden or unknown editor control")
+                seen.add(name)
+            out[key].append([names.index(name) for name in row])
+        blocks.append(out)
+    if set(only)-seen:
+        raise ValueError("missing editor-only control")
+    data = json.dumps(dict(columns=cols, blocks=blocks), ensure_ascii=False, separators=(",", ":")).encode()
+    if len(data) > 8192:
+        raise ValueError("editor layout exceeds 8192 bytes")
+    return data + struct.pack("<H4s", len(data), b"UI4\0")
+
+
 def presentation(spec, ui, names, meta):
     """Expand UI 2/3 once. Reuse LMD1 ranks and predicates on both hosts."""
     if ui is None or ui.get("version", 1) == 1:
         return meta, ui
-    if ui["version"] not in (2, 3) or "primary" not in ui:
+    if ui["version"] not in (2, 3, 4) or "primary" not in ui:
         raise ValueError("expected UI version 2 or 3 and primary")
     visible = dict(meta.get("visible", {}))
     for field, options in ui.get("controls", {}).items():
@@ -96,7 +144,7 @@ def presentation(spec, ui, names, meta):
         for item in items:
             if isinstance(item, str):
                 fields = [item]
-            elif ui["version"] == 3 and isinstance(item, dict) and set(item) == {"ref"}:
+            elif ui["version"] >= 3 and isinstance(item, dict) and set(item) == {"ref"}:
                 if conditions or not isinstance(item["ref"], str):
                     raise ValueError("a reference inherits only its field's visibility")
                 placements.append((item["ref"], parent, len(order)))
@@ -142,10 +190,11 @@ def presentation(spec, ui, names, meta):
     hidden = meta.get("hidden", [])
     if set(hidden).intersection(settings) or "sections" in ui:
         raise ValueError("hidden setup or duplicate UI structure")
+    order.extend(ui.get("editor_only", []))
     order.extend(hidden)
     if sorted(order) != sorted(names):
         raise ValueError("UI must cover each active field exactly once: " + str(set(names)^set(order)))
-    if ui["version"] == 3 and (len(names)+len(placements)>255 or
+    if len(names)+len(placements)>255 or (ui["version"] == 3 and
             not (placements or any("alternate" in c for c in ui.get("controls", {}).values()))):
         raise ValueError("UI 3 needs references or alternate choices and at most 255 total placements")
     if "placements" in ui:
@@ -159,7 +208,7 @@ def ui_metadata(spec, ui, names, condition):
     def keys(obj, allowed):
         if not isinstance(obj, dict) or set(obj) - set(allowed):
             raise ValueError(f"unknown UI keys in {obj!r}")
-    tree = ui.get("version") in (2, 3)
+    tree = ui.get("version") in (2, 3, 4)
     keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup", "primary_setup", "placements") if tree else ()))
     controls = ui.get("controls", {})
     if set(controls) - set(names):
@@ -249,7 +298,7 @@ def ui_metadata(spec, ui, names, condition):
     fields = bytearray()
     for i, name in enumerate(names):
         ctl = controls.get(name, {})
-        keys(ctl, (("alternate",) if ui.get("version")==3 else ()) + ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
+        keys(ctl, (("alternate",) if ui.get("version") in (3, 4) else ()) + ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
         widget = ("auto", "slider", "select", "semitones",
                   "knob", "bipolar", "toggle", "segmented").index(ctl.get("widget", "auto"))
         p = spec["parameters"][i]
@@ -385,6 +434,12 @@ def module_metadata(spec, ui=None):
     params = spec["parameters"]
     names = [p["name"] for p in params]
     meta, ui = presentation(spec, ui, names, meta)
+    editor, only = b"", []
+    if ui and ui.get("version") == 4:
+        if spec["abi_minor"] != 6:
+            raise ValueError("UI 4 requires ABI 1.6")
+        only = ui.pop("editor_only", [])
+        editor = editor_metadata(ui.pop("editor"), names, meta.get("hidden", []), only)
     order = meta.get("order", names)
     if spec["abi_minor"] not in (4, 5, 6) or len(set(names)) != len(names) or sorted(names) != sorted(order):
         raise ValueError("metadata requires packed controls and a unique display order")
@@ -440,7 +495,7 @@ def module_metadata(spec, ui=None):
                          or (promoted-p["min"]) % p["step"]):
             raise ValueError("promoted value must be a selectable choice after minimum")
         result += struct.pack("<4B2H4BH", *coordinate(offset, width), order.index(name), a, avalue, promoted,
-                              name in meta.get("hidden", []), amask, b, bmask, bvalue)
+                              2 if name in only else name in meta.get("hidden", []), amask, b, bmask, bvalue)
     if wide:
         since = meta.get("stable_since", {})
         schema = meta.get("stable_schema", 1 if stable else 0)
@@ -489,7 +544,7 @@ def module_metadata(spec, ui=None):
             result += bytes(coordinate(offset, width))
     if ui is not None:
         result[9] |= 16
-        result += ui_metadata(spec, ui, names, condition)
+        result += editor + ui_metadata(spec, ui, names, condition)
     return result + struct.pack("<H",len(result)+2)
 
 
@@ -886,7 +941,7 @@ def build(module, source, output, defines, version):
     ui_path = module.with_suffix(".ui.json")
     ui = json.loads(ui_path.read_text()) if ui_path.exists() else None
     if foot:
-        if not ui or ui.get("version") not in (2, 3) or not (host or patterns):
+        if not ui or ui.get("version") not in (2, 3, 4) or not (host or patterns):
             raise ValueError("foot_midi requires host controls and a UI 2 SETUP")
         ui.setdefault("setup", {}).setdefault("fields", []).extend(p["name"] for p in foot)
     metadata = module_metadata(spec, ui)

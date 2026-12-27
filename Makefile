@@ -700,7 +700,8 @@ spl2-test: m7-test
 	node tests/minimum_dma.mjs
 
 .PHONY: lib6-store-test
-lib6-store-test:
+lib6-store-test: $(SNAPSHOT32_FIXTURE)
+	python3 tests/abi16.py
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc

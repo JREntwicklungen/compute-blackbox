@@ -125,11 +125,13 @@ export async function makeBackup(link,status) {
   if (content.format===3) {
     const rows=await readBanks(link);
     content.activeBank=rows[0].active;
+    if(firmware?.abi!=="1.6" && !files.some(f=>f.kind==="working") && (await editorState(link,true,true,true,true)).dirty)
+      content.dirtyWithoutWork=true;
     content.banks=[];
     for(const row of rows.filter(r=>r.uid)) {
       status("Backing up "+row.name);
       const positions=await exportPositions(link,row);
-      content.banks.push({index:row.index,selected:row.wide && !positions[row.selected] ? 40 : row.selected,document:await makeLLB(row.name,positions)});
+      content.banks.push({index:row.index,selected:row.wide && row.index===content.activeBank && bank.active!==null ? bank.active-1 : row.wide && !positions[row.selected] ? 40 : row.selected,document:await makeLLB(row.name,positions)});
     }
     const after=await readBanks(link);
     if(after[0].rev!==rows[0].rev || (await info(link)).revision!==device.revision ||
@@ -261,12 +263,18 @@ async function checkArchiveLayout(link,archive) {
 export function planUpgrade(source) {
   if(source.format!==3 || source.layout!=="LIB6") throw Error("Expected a complete LIB6 backup.");
   const banks=source.banks.map(b=>({...b,positions:b.positions.map(p=>p&&expandPreset(p))}));
+  if(source.dirtyWithoutWork) throw Error("Save your edited preset before installing. This firmware does not export unsaved changes with Keep Last State off.");
   const active=banks.find(b=>b.index===source.activeBank);
   if(!active) throw Error("Missing active bank.");
   const files=source.files.map(f=>{
     if(f.kind==="fx") checkModule(f.bytes);
     if(!["preset","working"].includes(f.kind)) return f;
     let bytes=upgradeLLP(f.bytes);
+    if(f.kind==="working" && f.version!==6 && !f.dirty && active.positions[f.origin]) {
+      const row=bytes.slice(8,-4);
+      row[432]|=active.positions[f.origin][432]&48;
+      bytes=presetFile(row);
+    }
     if(f.kind==="preset") {
       const row=active.positions[f.id-1];
       if(!row) throw Error("Missing active bank position.");

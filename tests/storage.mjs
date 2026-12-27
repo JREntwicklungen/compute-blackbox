@@ -6,7 +6,7 @@ import {spawn} from "node:child_process";
 import {readFile,writeFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {planUpgrade,verifyRestore,checkRefresh,basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
+import {editorDefinition,editorValues,upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 import {crc32} from "../web/stock-assets.js";
@@ -30,8 +30,10 @@ const model=spawn(process.env.CAPTURE_089 || (six ? "build/host/lib6-store" : "b
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
 const operations=[];
+let traffic=0;
 const link={
   send(frame) {
+    traffic+=frame.length;
     const body=unpack7(frame.slice(1,-1)).slice(6,-1);
     operations.push(body[0]);
     const size=Buffer.alloc(2);
@@ -48,7 +50,9 @@ const link={
     const length=pending.readUInt16LE();
     const body=pending.subarray(2,2+length);
     pending=pending.subarray(2+length);
-    return [240,...pack7([0,89,73,length,0,0,...body,~body.reduce((a,b)=>a+b,0)&255]),247];
+    const reply=[240,...pack7([0,89,73,length,0,0,...body,~body.reduce((a,b)=>a+b,0)&255]),247];
+    traffic+=reply.length;
+    return reply;
   }
 };
 const status=()=>{};
@@ -528,6 +532,44 @@ try {
   assert.equal((await midi()).maps[0].field,5);
   await apply(edit.param,[0,4,1,0]);
   assert.equal((await slot()).params[5].value,32);
+  if(six) for(const [fixture,count] of [["UI4",64],["MAX255",255]]) {
+    await clear(link,status);
+    const image=new Uint8Array(await readFile("build/host/fixtures/"+fixture+".llfx"));
+    await upload(link,image,1,false,true);
+    await upload(link,image,1,false);
+    const rev=await revision();
+    operations.length=traffic=0;
+    const old=await editorSlot(link,0,rev,true,true,true);
+    const before=[operations.length,traffic];
+    operations.length=traffic=0;
+    const def=await editorDefinition(link,0,rev);
+    console.log(fixture,"definition requests / SysEx bytes",before,"=>",[operations.length,traffic]);
+    assert.deepEqual(def.params.map(p=>p.choices),old.params.map(p=>p.choices));
+    assert.equal(def.params.length,count);
+    if(count===64) {
+      assert.equal(def.layout.editor.blocks[1].table.length,4);
+      assert(def.params[33].editorOnly && operations.length<before[0]);
+    }
+    await action(2,0);
+    await apply(edit.map,[0,0,count-1,58,0,0,0,0,0]);
+    await apply(edit.save,[0]);
+    const maximum=def.params.map(p=>p.max);
+    const live=async()=>await editorValues(link,0,await revision());
+    assert.deepEqual((await live()).values.map(p=>p.value),maximum);
+    assert(!(await live()).values.at(-1).hidden);
+    await action(3,0,name);
+    assert.equal((await action(1,128)).length,96);
+    await apply(edit.param,[0,count-1,0,0]);
+    await apply(edit.load,[0]);
+    assert.deepEqual((await live()).values.map(p=>p.value),maximum);
+    assert.equal((await midi()).maps[0].field,count-1);
+    const saved=await snapshot();
+    await prepareRestore(link,saved,status);
+    await restore(link,saved,status);
+    await verifyRestore(link,saved,status);
+    assert.deepEqual((await live()).values.map(p=>p.value),maximum);
+    assert.equal((await midi()).maps[0].field,count-1);
+  }
   console.log("PASS DI CONSOLE Sound Editor install, widget hints, hidden frequency, scene, mapping and recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");

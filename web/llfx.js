@@ -785,6 +785,28 @@ export async function editorNamModels(link,revision) {
   }
 }
 
+// Read shared binary tables once on a cache miss. Values still use ED_SLOT 3.
+export async function editorDefinition(link,slot,rev) {
+  let bytes,ir,longIR;
+  for(let off=0;!bytes || off<bytes.length;off+=128) {
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),off&255,6,off>>8]);
+    if(!off && !b.length) return editorSlot(link,slot,rev,true,true,true);
+    const len=b[0]+256*b[1];
+    if(len<68 || b.length!==4+Math.min(128,len-off) || (bytes && len!==bytes.length))
+      throw Error("Invalid definition page");
+    if(!bytes) {bytes=new Uint8Array(len);ir=b[2]-1;longIR=b[3]-1;}
+    bytes.set(b.subarray(4),off);
+  }
+  const {describeModule}=await import("./llfx-description.js?v=tempo-1");
+  const {name,category,features,layout,params}=describeModule(bytes,{ir,longIR});
+  return {name:name.toUpperCase(),category,features,layout,ir,longIR,
+    params:params.map(({name,min,max,step,initial,order,promoted,unit,choices,editorOnly},i)=>({
+      name,min,max,step,initial,order:order===255?undefined:order,promoted,editorOnly,
+      choices:choices.length?choices:undefined,nativeSync:unit===6,ms:unit===1,physical:[9,10].includes(unit),
+      percent:unit===11,pitch:unit===5,level:unit===2 || unit===3,semitones:layout?.fields[i].widget===3
+    }))};
+}
+
 export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
   const params = [];
   let name, category, count, features;

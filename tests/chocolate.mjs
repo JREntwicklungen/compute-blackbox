@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {midiDefaults} from "../web/midi-defaults.js";
 import {ID,SIZE,ADV,END,Draft,actions,at,slot,payload,assigned,sequence,loadSettings,parseSysEx} from "../web/chocolate/settings.js";
 import {encode,decode,identify,readDevice,writeDevice,plan} from "../web/chocolate/protocol.js";
+assert.deepEqual(bankMessages(15,7,39),[[1,15,1,0,0],[1,15,1,32,7],[1,15,0,39,0]]);
+assert.throws(()=>bankMessages(0,8,0));
 import {openUSB} from "../web/chocolate/usb.js";
 
 // Observed CoreMIDI channel-roundtrip.json vectors, Chocolate Studio 2b21211

@@ -206,7 +206,7 @@ static __attribute__((noinline)) unsigned editor_slot_values(unsigned index,unsi
         FxControl c=fx_view_control(inst,i);
         unsigned value=fx_display_value(inst,i);
         memcpy(d,&value,2); memcpy(d+2,&c.max,2);
-        d[4]=(!fx_field_visible(inst,i)) | ((!fx_writable(inst,i))<<1);
+        d[4]=(!fx_editor_visible(inst,i)) | ((!fx_writable(inst,i))<<1);
         *size+=5;
     }
     return FX_OK;
@@ -391,6 +391,22 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
         }
         return FX_OK;
     }
+    // Validated, immutable definitions only. No code, state or factory data.
+    if (p[0]==ED_SLOT && n==14 && p[12]==6 && index<FX_SLOTS) {
+        FxInstance *inst=fx_live.slot[index];
+        if (!inst) return FX_ORDER;
+        const uint8_t *image=inst->image;
+        if (image[6]<4) return FX_OK; // legacy ED_SLOT
+        unsigned len=fx_labels_end(image)-image, offset=p[11]+256u*p[13];
+        if (offset>=len || len>65535) return FX_BOUNDS;
+        unsigned bytes=len-offset>128 ? 128 : len-offset;
+        memcpy(out,&len,2);
+        out[2]=image[35]==2 ? fx_payload(image)[12]+1 : 0;
+        out[3]=image[35]==2 ? fx_payload(image)[13]+1 : 0;
+        memcpy(out+4,image+offset,bytes);
+        *size=4+bytes;
+        return FX_OK;
+    }
     if (p[0]==ED_SLOT && n==13 && p[12]==5 && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         if (!inst) return FX_ORDER;
@@ -431,7 +447,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
                 if (!fx_writable(inst,i)) d[20]|=64;
                 if (fx_signed_control(inst,i)) d[20]|=128;
             }
-            if (n==13 && !fx_field_visible(inst,i)) d[20]|=32;
+            if (n==13 && !fx_editor_visible(inst,i)) d[20]|=32;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
             if (n==13 && p[12]>=2) {

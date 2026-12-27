@@ -141,7 +141,14 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     }
     unsigned end=base+row*m[8];
     if (end+2>size) return FX_FORMAT;
+    unsigned editor=0;
     if (m[9]&16) {
+        unsigned panel=fx_u16(m+size-4);
+        if (p[6]==6 && size>=end+panel+8 && fx_u32(m+size-panel-6)==0x00344955) {
+            editor=fx_u16(m+size-panel-8);
+            if (!editor || editor>8192 || end+editor+8+panel!=size) return FX_FORMAT;
+            end+=editor+6;
+        }
         if (fx_ui_validate(p,m+end,size-2-end) || !!m[end+2]!=!!(m[9]&1)) return FX_FORMAT;
     } else if (end+2!=size) return FX_FORMAT;
     if (m[9]&8) {
@@ -169,7 +176,7 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
         FxControl c=fx_control(p,i);
         if (fx_width(d)>16 || (d[1] && !fx_width(d)) || fx_bit(d)+fx_width(d)>limit || (d[1] && c.max+!fx_wide(p)>=(1u<<fx_width(d))) ||
             !!d[1]!=!!m[META_HEADER+1] || d[2]>=p[32] || order[d[2]]++ ||
-            d[3]>p[32] || d[8]>1 || d[9]>1 || d[10]>p[32] || d[11]>1) return FX_FORMAT;
+            d[3]>p[32] || d[8]>(editor ? 2 : 1) || d[9]>1 || d[10]>p[32] || d[11]>1) return FX_FORMAT;
         if (fx_wide(p) && (schema ? !m[schema_offset+1+i] || m[schema_offset+1+i]>schema : m[schema_offset+1+i])) return FX_FORMAT;
         for (unsigned bit=fx_bit(d);bit<fx_bit(d)+fx_width(d);++bit) {
             unsigned mask=1u<<(bit%8);
@@ -193,10 +200,10 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     return FX_OK;
 }
 
-static __attribute__((noinline,minsize)) int fx_meta_visible(const FxInstance *inst,unsigned field)
+static __attribute__((noinline,minsize)) int fx_meta_visible(const FxInstance *inst,unsigned field,int editor)
 {
     const uint8_t *d=fx_metadata_control(inst->image,field);
-    return !d || (!d[8] && fx_meta_condition(inst,d[3],d[9],fx_u16(d+4)) &&
+    return !d || ((!d[8] || (editor && d[8]==2)) && fx_meta_condition(inst,d[3],d[9],fx_u16(d+4)) &&
                          fx_meta_condition(inst,d[10],d[11],fx_u16(d+12)));
 }
 
@@ -223,8 +230,13 @@ static unsigned fx_field_order(const FxInstance *inst,unsigned rank)
 
 static int fx_field_visible(const FxInstance *inst,unsigned field)
 {
-    if (fx_metadata(inst->image)) return fx_meta_visible(inst,field);
+    if (fx_metadata(inst->image)) return fx_meta_visible(inst,field,0);
     return !fx_pitsch(inst) || ps_visible(inst,field);
+}
+
+static int fx_editor_visible(const FxInstance *inst,unsigned field)
+{
+    return fx_metadata(inst->image) ? fx_meta_visible(inst,field,1) : fx_field_visible(inst,field);
 }
 
 static __attribute__((noinline,minsize)) unsigned fx_meta_promoted(const FxInstance *inst,unsigned field)

@@ -154,7 +154,7 @@ export function bankControls($,transact,modules,catalog=()=>[]) {
     const file=$("bank-file").files[0];$("bank-file").value="";
     if(!file) return;
     transact(async link=>{
-      if(file.size>65536) throw Error("The .llb file exceeds 64 KiB.");
+      if(file.size>73728) throw Error("The .llb file exceeds 72 KiB.");
       const bank=await parseLLB(JSON.parse(await file.text()));
       const available=(rows,id)=>rows.some(e=>e.id===id && !e.damaged && !e.incompatible);
       const missing=bank.ids.filter(id=>!available(modules(),id)).map(id=>{

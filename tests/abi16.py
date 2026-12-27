@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Internal ABI/UI fixtures. The existing pass-through process has no DSP."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+
+out = Path("build/host/fixtures")
+out.mkdir(parents=True, exist_ok=True)
+
+
+def fixture(name, widths, layout):
+    names = [f"P{i:03}" for i in range(len(widths))]
+    params, stable, offset = [], {}, 0
+    for i, width in enumerate(widths):
+        top = (1 << width) - 1
+        p = dict(name=names[i], min=0, max=top, step=1, default=0, bits=width)
+        if layout and i in (0, 1, 3, 4, 5, *range(32, 44)):
+            labels = ["A", "B", "C"] if i in (3, 4) else [str(j-50) for j in range(101)]
+            p.update(max=len(labels)-1, choices=labels, default=0 if i in (3, 4) else 50)
+        if layout and i == 2:
+            p.update(max=1)
+        stable[names[i]] = (offset, width)
+        offset += width
+        params.append(p)
+    assert offset == 512
+    spec = dict(name=name, id="0x36344955" if layout else "0x36344956", category="SFX",
+                abi_minor=6, version=1, snapshot_bytes=64, state_bytes=16, latency_frames=0,
+                parameters=params, metadata=dict(stable=stable),
+                micro_presets=[dict(name="Maximum", values=[p["max"] for p in params])])
+    if layout:
+        assert stable[names[32]] == (255, 8)
+        controls = {names[i]: dict(widget=w) for i, w in enumerate(
+            ["knob", "bipolar", "toggle", "segmented", "select", "slider"])}
+        controls.update({field: dict(widget="bipolar") for field in names[32:44]})
+        blocks = [dict(title="Controls", span=2, accent=2, rows=[names[:3],names[3:6]]),
+                  dict(title="Matrix", accent=5, table=[names[i:i+3] for i in range(32,44,3)]),
+                  dict(title="Boundary", accent=3, rows=[names[30:32],names[62:]]),
+                  dict(title="Fields", fold=True, span=2, rows=[names[i:i+2] for i in (*range(6,30,2),*range(44,62,2))])]
+        ui = dict(version=4, primary=names[:6], editor_only=names[6:], controls=controls,
+                  editor=dict(columns=2, blocks=blocks))
+        (out / (name+".ui.json")).write_text(json.dumps(ui))
+    path = out / (name+".json")
+    path.write_text(json.dumps(spec))
+    subprocess.run([sys.executable, "sdk/llfx/build.py", path, "tests/fixtures/minimum-dma/pass.c",
+                    path.with_suffix(".llfx")], check=True)
+
+
+fixture("UI4", [7]+[8]*62+[9], True)
+fixture("MAX255", [2]*254+[4], False)

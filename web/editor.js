@@ -5,7 +5,7 @@ import {auto,mixBytes,sections as routeSections,insert,before,destination,insert
 import {controlCache} from "./control-cache.js?v=editor-081";
 import {midiDefaults} from "./midi-defaults.js";
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
-import {midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
+import {editorDefinition,midiState,syncChoice,quickEdit,editorValues,instanceLimits,microList,microRequest,edit,liveState as readLive,editorColors,editorNames,editorSlot,editorEdit,editorNamModels,executionCapabilities,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=dma-082";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=ui-081";
 import {usePedal} from "./pedal-session.js?v=editor-081";
 import {selectTone} from "./tone3000.js?v=demo-tone-1";
@@ -1591,7 +1591,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const context=device.demo ? [] : [...le32(id),s.active,s.scene];
       const live=await editorValues(link,i,s.rev,previous,context);
       if (!current()) return;
-      const schema=await definitions.resolve(device,id,live,()=>editorSlot(link,i,s.rev,true,true,true));
+      const schema=await definitions.resolve(device,id,live,()=>supports16() ? editorDefinition(link,i,s.rev) : editorSlot(link,i,s.rev,true,true,true));
       if (!current()) return;
       sample={id,library:s.library,active:s.active,scene:s.scene,revision:s.rev,
         crc:live.crc,signature:live.signature,values:live.values,schema};

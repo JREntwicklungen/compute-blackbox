@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Validated LLFX image. No device, browser state or transport dependencies.
 import {checkModule,compactScale} from "./module-library.js?v=ui-081";
-import {decodeModuleUI} from "./module-ui.js?v=ui-081";
+import {editorLayout,decodeModuleUI} from "./module-ui.js?v=ui-081";
 
 const empty=new Uint8Array(), dec=new TextDecoder();
 const text=b=>dec.decode(b).split("\0")[0];
@@ -10,11 +10,12 @@ const get32=(b,i=0)=>(get16(b,i)+65536*get16(b,i+2))>>>0;
 const grid=["1/1","1/2","1/4","1/8","1/16","1/32"];
 const syncLabels=["OFF",...grid,...grid.map(x=>x+"T"),...grid.map(x=>x+"D")];
 
-export function describeModule(bytes) {
-  const b=Uint8Array.from(bytes), {id,version}=checkModule(b);
+export function describeModule(bytes,definition=null) {
+  const b=Uint8Array.from(bytes), {id,version}=definition ? {id:get32(b,12),version:get32(b,16)} : checkModule(b);
   const packed=b[6]>=4, wide=b[6]>=2, count=b[32];
   const start=packed?68:64, stride=packed?24:16, labels=start+stride*count;
   const end=packed?labels+get32(b,64):labels;
+  if(definition && (!packed || b[6]>6 || end!==b.length || text(b.slice(0,4))!=="LLFX")) throw Error("Invalid LLFX definition");
   const meta=(b[4]&128)?end-get16(b,end-2):0;
   const flags=meta?b[meta+9]:0;
   const sequence=b[33]===4 || b[33]===6;
@@ -26,6 +27,7 @@ export function describeModule(bytes) {
     const min=wide?get16(b,v):b[v], max=wide?get16(b,v+2):b[v+1];
     const value=wide?get16(b,v+4):b[v+2], step=wide?b[v+6]:b[v+3];
     const unit=wide?b[v+7]:0, table=packed?get16(b,at+22):0, size=1+(max-min)/step;
+    if(definition && (!step || !Number.isInteger(size) || size<1 || table && size>255)) throw Error("Invalid LLFX control range");
     const m=meta?meta+10+14*i:0;
     const word=wide?2:1;
     hash(b.subarray(at,v+2*word));
@@ -52,7 +54,7 @@ export function describeModule(bytes) {
     else if(unit===6) choices=syncLabels.slice(min,max+1);
     params.push({name:b[33]===7 && i===2 ? "Volume" : text(b.subarray(at,at+width)),min,max,value,step,unit,choices,
       order:m?b[m+2]:255,promoted:m&&get16(b,m+6)?1+(get16(b,m+6)-min)/step:0,
-      hidden:!!(m&&b[m+8]),rules:m?[[b[m+3],b[m+9],get16(b,m+4)],[b[m+10],b[m+11],get16(b,m+12)]]:[],
+      hidden:!!(m&&b[m+8]===1),editorOnly:!!(m&&b[m+8]===2),initial:value,rules:m?[[b[m+3],b[m+9],get16(b,m+4)],[b[m+10],b[m+11],get16(b,m+12)]]:[],
       offset:packed?b[at+20]|((b[at+21]&224)<<3):i*(wide?16:8),bits:packed?b[at+21]&31:wide?16:8});
   }
   let ui=empty, layout=null, rules=[], limit=0;
@@ -70,6 +72,8 @@ export function describeModule(bytes) {
     const size=get16(b,end-4);
     ui=b.slice(end-2-size,end-4);
     layout=decodeModuleUI(ui,count);
+    const extension=editorLayout(b,end-2-size,meta,count);
+    if(extension) layout.editor=extension.editor;
     const first=(ui[0]&128)?9+ui[7]:22;
     let at=first+2*count+17*(ui[0]&63);
     for(let i=0;i<ui[1];i++,at+=8) if(ui[at+1]<3)
@@ -77,11 +81,11 @@ export function describeModule(bytes) {
   }
   if(flags&8) limit=b[meta+10+14*count+((b[4]&64)?1+count:0)+(flags&4?7:0)];
   const payload=packed?Math.ceil(end/16)*16:end, cab=b[35]===2;
-  const ir=cab?b[payload+12]:-1, longIR=cab?b[payload+13]:-1;
+  const ir=cab?(definition?.ir??b[payload+12]):-1, longIR=cab?(definition?.longIR??b[payload+13]):-1;
   const nam=b[33]===5 || b[33]===7;
   const factoryPatterns=(flags&1)?b.slice(payload+get16(b,28),payload+get16(b,28)+64):empty;
   const factory=[];
-  if((b[4]&31)===2) {
+  if(!definition && (b[4]&31)===2) {
     const bank=b.length-4-get16(b,b.length-6), width=b[bank+6];
     for(let k=0;k<b[bank+5];k++) {
       const at=bank+8+k*(16+width), bits=b.subarray(at+16,at+16+width);

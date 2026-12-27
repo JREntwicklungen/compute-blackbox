@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js?v=ui-081";
+import {editorLayout,decodeModuleUI} from "./module-ui.js?v=ui-081";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -286,11 +286,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
   if (hasMetadata) {
     const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
-    const extra=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    const panel=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    const editor=panel && editorLayout(b,end-2-panel,start,b[32]);
+    const extra=panel+(editor?.size??0);
+    for(let i=0;i<b[32];i++) if(b[start+18+14*i]>(editor?2:1)) throw Error("Invalid control visibility");
     if (b[start+9]&16) {
       if (!moduleUI) throw Error("Module requires M12 declarative controls");
       if (extra<13 || extra>size-2) throw Error("Invalid LLFX UI length");
-      const ui=b.subarray(end-2-extra,end-4);
+      const ui=b.subarray(end-2-panel,end-4);
       if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
       const {sequence:seq,fields,version,placements=[]}=decodeModuleUI(ui,b[32]);
       let sync=0;
