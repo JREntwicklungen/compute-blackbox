@@ -321,6 +321,16 @@ static STORE_COLD unsigned store_mount(void)
 }
 #endif
 
+// Drop any loan before the first destructive command, including transactions
+// that fail before the new owner can be published in the directory.
+static int store_recycle(unsigned addr)
+{
+#if COMPUTE_LIB6
+    if (hint_log.sector && addr==store_addr(hint_log.sector)) hint_log.sector=0;
+#endif
+    return store_erase(addr);
+}
+
 static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
 {
     uint8_t page[256];
@@ -608,7 +618,7 @@ static STORE_COLD unsigned store_write_tail(const StoreDirectory *next,unsigned 
 {
     const StoreEntry *e=next->entries+slot;
     unsigned addr=store_addr(e->tail_sector);
-    if (store_erase(addr)) return FX_IO;
+    if (store_recycle(addr)) return FX_IO;
     uint8_t page[256];
     for (unsigned off=0;off<end;off+=sizeof page) {
         memset(page,255,sizeof page);
@@ -709,7 +719,7 @@ static STORE_COLD unsigned store_change_kind(uint32_t id, const uint8_t *file, u
 #if !COMPUTE_UNIFIED
         if (n>size-pos) n=size-pos;
 #endif
-        if (store_erase(addr) || store_program(addr,file+pos,n) ||
+        if (store_recycle(addr) || store_program(addr,file+pos,n) ||
             store_verify(addr,file+pos,n)) return FX_IO;
         pos+=n;
     }

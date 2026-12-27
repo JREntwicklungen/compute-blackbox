@@ -4,7 +4,7 @@ import {sectorBytes,tailBytes,reserveSectors} from "./lib5-space.js";
 import {categoryColor,categoryName} from "./module-library.js?v=ui-081";
 
 const headerBytes=7, entryBytes=37;
-const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",bank:"Preset bank",free:"Free space"};
+const kindNames={llfx:"LLFX",ir:"IR",nam:"NAM",micro:"Micro Presets",bank:"Preset bank",cache:"System cache",free:"Free space"};
 const decoder=new TextDecoder();
 const kb=bytes=>bytes===undefined ? "—" : (bytes/1024).toFixed(2).replace(/(\.\d)0$/,"$1")+" KiB";
 const key=e=>[e.kind,e.id,e.generation].join("/");
@@ -148,6 +148,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       kindNames[entry.kind],
       entry.kind==="ir" ? "Slot "+entry.id : entry.version ? "Version "+entry.version : "",
       entry.kind==="bank" ? entry.count+"/40 presets · "+kb(entry.allocated)+(entry.active ? " · Active" : "") :
+        entry.kind==="cache" ? "4 KiB NOR · The 3.75 KiB payload is available for presets and effects. The pedal reclaims it automatically." :
         entry.kind==="free" ? kb(entry.allocated) : kb(entry.allocated)+" allocated · "+kb(entry.size)+" file",
       usage && entry.id && ["llfx","nam","ir"].includes(entry.kind) ?
         `A replacement of this size needs ${Math.ceil(entry.size/sectorBytes)} free sectors · ${usage.free/sectorBytes} physically free` : "",
@@ -185,7 +186,14 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
     const focused=entries.find(e=>e.tile===document.activeElement);
     const previous=selected && key(selected);
     entries=snapshot?.entries.slice() ?? [];
-    if (snapshot?.free>snapshot?.reserve) entries.push({kind:"free",name:"Free space",allocated:snapshot.free-snapshot.reserve});
+    // The map uses payload bytes. The headline includes the reclaimable
+    // page, just like the library allocator. The tile shows physical NOR.
+    let available=snapshot?.free-snapshot?.reserve;
+    if (snapshot?.dmaCache && available>=sectorBytes) {
+      entries.push({kind:"cache",name:"DMA CACHE",allocated:sectorBytes});
+      available-=sectorBytes;
+    }
+    if (available>0) entries.push({kind:"free",name:"Free space",allocated:available});
     entries.sort((a,b)=>b.allocated-a.allocated || a.name.localeCompare(b.name));
     for (const e of entries) {
       const button=document.createElement("button");
@@ -198,7 +206,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
         const label=categoryName(category(e));
         button.style.setProperty("--memory-color",categoryColor(label));
       }
-      const info=e.kind==="bank" ? e.count+"/40 · "+kb(e.allocated) : kb(e.allocated);
+      const info=e.kind==="cache" ? "4 KiB NOR · Reclaimable" : e.kind==="bank" ? e.count+"/40 · "+kb(e.allocated) : kb(e.allocated);
       button.title=e.name+" · "+info;
       button.setAttribute("aria-label",kindNames[e.kind]+" · "+button.title);
       button.setAttribute("aria-haspopup","dialog");
@@ -263,8 +271,8 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
   }
   async function sync(link,current,s,interrupted,banks) {
     if (device!==current || !visible()) return;
-    if (attempt?.revision===s.library && attempt.free===s.free && attempt.banks===banks) return;
-    const request=attempt={revision:s.library,free:s.free,banks};
+    if (attempt?.revision===s.library && attempt.free===s.free && attempt.banks===banks && attempt.dmaCache===s.dmaCache) return;
+    const request=attempt={revision:s.library,free:s.free,banks,dmaCache:s.dmaCache};
     const valid=()=>device===current && attempt===request && visible();
     map.ariaBusy="true";
     controls();
@@ -275,6 +283,7 @@ export function startMemory({refresh,remove,canAdd,add,library,category}) {
       if (banks && (snapshot.revision!==s.library || snapshot.free!==s.free))
         throw Error("USERSPACE changed during refresh.");
       splitBanks(snapshot,banks);
+      snapshot.dmaCache=s.dmaCache;
       request.revision=snapshot.revision;
       request.free=snapshot.free;
       totals(snapshot);

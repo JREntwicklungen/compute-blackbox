@@ -55,6 +55,10 @@ SECTIONS {
         *m12-unified-*/mode.o(.text*)
         *m12-unified-*/scale_probe.o(.text*)
         *m12-unified-*/asrc.o(.text*)
+        /* Keep snapshot and timing helpers outside the XIP sets shared
+           by panel sampling, the ALNK handler and the start of m3_slice. */
+        *m12-unified/*.o(.text.llp_capture .text.worst_pair .text.fm1_irq_*)
+        *m12-modern/*.o(.text.llp_capture .text.worst_pair .text.fm1_irq_*)
         /* Group panel polling and foreground service outside the ALNK and USB cache lines. */
         *m12-unified/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
         *m12-modern/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)

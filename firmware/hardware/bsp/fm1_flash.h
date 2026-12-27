@@ -72,7 +72,15 @@ RAMINL void fl_csync(void) { __asm__ volatile("csync" ::: "memory"); }
 RAMINL void fl_cache_idle(void) { while (!(CACHE_CON & 0x4000u)) ; }
 RAMINL void fl_delay(uint32_t n) { volatile uint32_t i = n; while (i--) ; }
 
-RAMINL void fl_cs(int high)
+// The LIB6 application also reads the NOR UID. Share the SPI command
+// sequences inside RAMTEXT to preserve the contiguous executable LLFX pool.
+// Never branch to XIP while SFC is off. Leave the byte loops inline.
+#ifdef COMPUTE_HINT_UID
+#define FL_COMMAND static RAMFN
+#else
+#define FL_COMMAND RAMINL
+#endif
+FL_COMMAND void fl_cs(int high)
 {
     PORTD_DIR &= ~1u;
     if (high) PORTD_OUT |= 1u; else PORTD_OUT &= ~1u;
@@ -87,13 +95,13 @@ RAMINL int fl_spi_wait(void)
     SPI0_CON |= 0x4000u;
     return n ? 0 : -1;
 }
-RAMINL void fl_tx(uint8_t b)
+RAMINL void fl_send_byte(uint8_t b)
 {
     SPI0_CON |= 8u; SPI0_CON &= ~0x1000u;
     SPI0_BUF = b; fl_spi_wait();
     SPI0_CON &= ~8u;
 }
-RAMINL uint8_t fl_rx(void)
+RAMINL uint8_t fl_receive_byte(void)
 {
     uint8_t v;
     SPI0_CON |= 8u; SPI0_CON |= 0x1000u;
@@ -102,11 +110,13 @@ RAMINL uint8_t fl_rx(void)
     SPI0_CON &= ~8u;
     return v;
 }
-RAMINL void fl_addr(uint32_t a) { fl_tx((uint8_t)(a >> 16)); fl_tx((uint8_t)(a >> 8)); fl_tx((uint8_t)a); }
-RAMINL uint8_t fl_rdsr(uint8_t cmd) { uint8_t v; fl_cs(0); fl_tx(cmd); v = fl_rx(); fl_cs(1); return v; }
-RAMINL void fl_wren(void) { fl_cs(0); fl_tx(0x06); fl_cs(1); }
+FL_COMMAND void fl_tx(uint8_t b) { fl_send_byte(b); }
+FL_COMMAND uint8_t fl_rx(void) { return fl_receive_byte(); }
+FL_COMMAND void fl_addr(uint32_t a) { fl_tx((uint8_t)(a >> 16)); fl_tx((uint8_t)(a >> 8)); fl_tx((uint8_t)a); }
+FL_COMMAND uint8_t fl_rdsr(uint8_t cmd) { uint8_t v; fl_cs(0); fl_tx(cmd); v = fl_rx(); fl_cs(1); return v; }
+FL_COMMAND void fl_wren(void) { fl_cs(0); fl_tx(0x06); fl_cs(1); }
 
-RAMINL int fl_enter(fl_saved_t *s)
+FL_COMMAND int fl_enter(fl_saved_t *s)
 {
     uint32_t mode;
     fl_cache_idle();
@@ -124,7 +134,7 @@ RAMINL int fl_enter(fl_saved_t *s)
     fl_csync();
     return 0;
 }
-RAMINL void fl_exit(const fl_saved_t *s)
+FL_COMMAND void fl_exit(const fl_saved_t *s)
 {
     SPI0_CON = s->spi_con;
     IOMAP_CON0 |= 0x20u;
@@ -133,7 +143,7 @@ RAMINL void fl_exit(const fl_saved_t *s)
     SFC_CON = s->sfc_con;                         /* XIP back on */
     fl_csync();
 }
-RAMINL void fl_inval(uint32_t off, uint32_t len)
+FL_COMMAND void fl_inval(uint32_t off, uint32_t len)
 {
     uint32_t a = FL_XIP(off) & ~31u, e = FL_XIP(off) + len;
     fl_cache_idle();
@@ -144,7 +154,7 @@ RAMINL void fl_inval(uint32_t off, uint32_t len)
         fl_cache_idle();
     }
 }
-RAMINL int fl_wait_ready(uint32_t max_us, uint32_t *took_us)
+FL_COMMAND int fl_wait_ready(uint32_t max_us, uint32_t *took_us)
 {
     uint32_t t0 = T4_CNT, dt;
     for (;;) {
@@ -224,7 +234,7 @@ static RAMFN int fl_prog_ram(uint32_t off, const uint8_t *src, uint32_t n, uint3
     if (!(fl_rdsr(0x05) & 2u)) rc = -3;
     else {
         fl_cs(0); fl_tx(0x02); fl_addr(off);
-        for (i = 0; i < n; i++) fl_tx(src[i]);
+        for (i = 0; i < n; i++) fl_send_byte(src[i]);
         fl_cs(1);
         fl_inval(off, n);
         rc = fl_wait_ready(10000u, took_us);      /* generic NOR max 3 ms */
@@ -238,7 +248,7 @@ static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B f
     fl_saved_t s; uint32_t i;
     if (fl_enter(&s)) return -2;
     fl_cs(0); fl_tx(0x0B); fl_addr(off); fl_tx(0xFF);
-    for (i = 0; i < n; i++) dst[i] = fl_rx();
+    for (i = 0; i < n; i++) dst[i] = fl_receive_byte();
     fl_cs(1);
     fl_exit(&s);
     return 0;

@@ -27,6 +27,11 @@ static void nor_request(uint8_t *ota_dec, unsigned length)
                         !uac.alt && !uo.alt && !usb.ota_req && !usb.uboot_req)
                         parked=store_pause_audio();
                     if (parked>=0) {
+#if COMPUTE_LIB6
+                        // Full backups compare the entire chip again after
+                        // NOR_CLOSE. Freeze background writes until reboot.
+                        hint_log.scope=0;
+#endif
                         ota_wr32(reply+8,nor_jedec);
                         ota_wr32(reply+12,NOR_PAGE*NOR_PAGES);
                         count=16;

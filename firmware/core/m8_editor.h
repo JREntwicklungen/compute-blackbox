@@ -305,6 +305,9 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
                     ((fx_live.mode ? fx_live.manual : b!=50)<<3);
                 // Free bytes are a whole number of 3840-byte LIB6 pages.
                 out[12]=free_bytes/STORE_PAYLOAD;
+#if COMPUTE_LIB6
+                if (hint_available() && hint_log.pages) out[18]|=16; // reclaimable inside free
+#endif
                 const uint8_t *mix=fx_live.mode ? fx_live.mix : (const uint8_t[]){100-b,100,b,100};
                 memcpy(out+13,mix,3);
                 out[52]=mix[3];

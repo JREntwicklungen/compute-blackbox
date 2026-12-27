@@ -314,8 +314,9 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   let packageControls=[], refreshing=false, libraryRevision=null;
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
+  let refreshUsage=false;
   const memory=startMemory({
-    refresh:()=>poll(),
+    refresh:()=>{refreshUsage=true;poll();},
     category:entry=>installed.find(item=>item.id===entry.id && item.generation===entry.generation)?.category ||
       online.find(item=>item.id===entry.id && item.version===entry.version)?.category,
     canAdd:entry=>!!state && !locked && !working && room(state) &&
@@ -1714,7 +1715,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   }
   const syncBanks=bankControls($,transact,()=>installed,()=>online);
   async function sync(link,device,fast=false) {
-    let snapshot=await readState(link,state);
+    let snapshot=await readState(link,refreshUsage ? null : state);
+    refreshUsage=false;
     for (let retry=0;;++retry) {
       try {
         await applySnapshot(link,device,snapshot,fast);
@@ -1751,6 +1753,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
     } else if (!fast) $("ir-timing").textContent="";
     if (state && s.rev===state.rev && s.dma===state.dma) {
+      state.dmaCache=s.dmaCache;
       if (detailDue) return loadDetail(link,device,state);
       if (!fast) return updateReadouts(link,device,s);
       return;

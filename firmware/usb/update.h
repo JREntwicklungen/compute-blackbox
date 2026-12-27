@@ -45,6 +45,10 @@ static const volatile char modern_product[32] __attribute__((used,aligned(4)))="
 #define FELUCCA_ID_PTR ((const char *)product + 11)
 #endif
 #include "fm1_timer.h"
+#if COMPUTE_LIB6
+#define COMPUTE_HINT_UID 1
+#define FL_UID 1
+#endif
 #include "fm1_flash.h"
 static volatile uint32_t usb_ms;
 #define MIDI_RX_MS usb_ms
@@ -440,6 +444,13 @@ static void update_init(void)
 #endif
     flash_ok = (id & 0xff) == 0x14;
 #if COMPUTE_LIB6
+    // Interrupts are still off. A missing UID just disables persistence.
+    uint8_t uid[16];
+    if (flash_ok && !FL_FAR(fl_uid_ram)(uid)) {
+        uint32_t part=fx_u32(uid);
+        if (part && part!=UINT32_MAX)
+            hint_log.scope=preset_hash(fm1_cpu1_bar.build ^ M6_APP_LO,uid,sizeof uid);
+    }
     if (flash_ok && ota_boot_cleanup()<0) flash_ok=0;
 #else
     if (flash_ok) ota_boot_cleanup();

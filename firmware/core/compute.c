@@ -672,7 +672,13 @@ void fm1_cstart(void)
 #if COMPUTE_M7
     extern uint32_t _cpu1_diag_start[], _cpu1_diag_end[];
     for (dest=_cpu1_diag_start; dest<_cpu1_diag_end;) *dest++=0;
+#if COMPUTE_LIB6
+    // Share one build identity with DMA hints. Avoid data-dependent
+    // cold XIP table fetches before starting the second core.
+    fm1_cpu1_bar_build(preset_hash(2166136261u,BUILD_ID,sizeof BUILD_ID-1));
+#else
     fm1_cpu1_bar_build(fx_crc32((const uint8_t *)BUILD_ID,sizeof BUILD_ID-1));
+#endif
 #else
     fm1_cpu1_bar_build(0x57455431u);
 #endif

@@ -195,7 +195,7 @@ static __attribute__((noinline)) unsigned bank_program(unsigned dst,unsigned src
     uint8_t page[256],head[256];
     BankHeader before=*h;
     unsigned n=0,base=store_addr(dst),offset=sizeof *h;
-    if (store_erase(base)) return FX_IO;
+    if (store_recycle(base)) return FX_IO;
     for (unsigned i=0;i<before.count+(replacement && change==before.count);++i) {
         if (i==omit) continue;
         LlpPreset data;

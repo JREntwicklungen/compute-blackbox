@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m7_store.h"
+#if COMPUTE_LIB6
+#include "dma_cache.h"
+#endif
 enum { MIDI_RX_CHANNEL, MIDI_SELECT, MIDI_SCENE_PREV, MIDI_SCENE_NEXT, MIDI_PRESET_PREV,
        MIDI_PRESET_NEXT, MIDI_TAP, MIDI_TUNER, MIDI_BANK_PREV, MIDI_BANK_NEXT, MIDI_GLOBALS, MIDI_OFF=128, MIDI_LEARN=129 };
 typedef struct { uint8_t value[MIDI_GLOBALS]; } MidiGlobal;
@@ -339,11 +342,18 @@ static unsigned llp_flush_scene(void)
 }
 
 static void llp_work_idle(void);
+static int llp_work_usb_active(void);
+#if COMPUTE_LIB6
+static void hint_idle(void);
+#endif
 static void llp_idle_service(void)
 {
     if (live_target) return;
+#if COMPUTE_LIB6
+    if (hint_log.dirty || hint_log.observing) hint_idle();
+#endif
     if (keep_last_state) {llp_work_idle(); return;}
-    if (!recall_last || llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
+    if (!llp_scene_pending || !recall_last || llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
         usb_audio.capture.enabled || usb_audio.playback.enabled) return;
     FxInstance *owner=wet.owner;
     if (owner && (!wet.active || llp_quiet_frames < (int)(48*fx_u16(owner->image+62) + 2*wet.frames))) return;
@@ -1097,6 +1107,13 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,LlpPreset *p,int ol
                   llp_has_working();
         rc=llp_recall_limits(p,&next);
         if (!rc && remember) rc=llp_write_cursor(slot,cursor_scene,create_empty ? p : NULL,force);
+#if COMPUTE_LIB6
+        // At most one page in an existing parked transaction. Coalesce
+        // small edits and never contend with a USB Audio stream.
+        if (!rc && remember && hint_log.dirty>=(hint_log.pages ? 12 : 4) &&
+            !llp_work_usb_active())
+            hint_flush();
+#endif
         if (!rc) {
             llp_settings(p);
             unsigned previous_clock=clock_domain;
@@ -1281,6 +1298,34 @@ static void llp_work_observe(int on)
     fm1_irq_on();
 }
 
+#if COMPUTE_LIB6
+// Single effects and edits may never be followed by another recall. Use
+// the checkpoint silence detector without altering its threshold or
+// consuming the observation belonging to a scene or working snapshot.
+static __attribute__((noinline,minsize,section(".xip_cold"))) void hint_idle(void)
+{
+    if (!llp_scene_pending && !llp_work_quiet_limit && hint_log.dirty && hint_log.scope && hint_available() && hint_log.pages<HINT_PAGES &&
+        usb_ms-hint_log.written>=WORK_WRITE_MS && !llp_work_usb_active() && active_mode>=0 &&
+        !wet.owner && !sync_tails.ringing && !spl.candidates && !spl.owner && !nam_lane.owner) {
+        if (llp_quiet_frames<0) {
+            hint_log.observing=1;
+            llp_quiet_frames=0;
+        }
+        if (!llp_work_can_park()) return;
+        llp_work_parking=1;
+        int mode=park_audio(llp_work_can_park);
+        if (mode>=0) {
+            hint_flush();
+            if (!store_resume_audio(mode)) adaptive_notice(audio_stop_reason);
+            else fade_from_silence();
+        }
+        llp_work_parking=0;
+    }
+    if (hint_log.observing && !llp_scene_pending && !llp_work_quiet_limit) llp_quiet_frames=-1;
+    hint_log.observing=0;
+}
+#endif
+
 // Reuse a foreground Flash pause when one is already in effect. Otherwise
 // wait for measured idle audio, then park and resume the same I2S stream.
 static __attribute__((noinline,minsize)) void llp_work_checkpoint(int flash_ready)
@@ -1420,8 +1465,9 @@ static unsigned llp_scene(unsigned scene)
     return FX_OK;
 }
 
-static int llp_boot(void)
+static int llp_start(int startup)
 {
+    (void)startup;
     memset(&auto_tap,0,sizeof auto_tap);
     preset_bpm=LLFX_DEFAULT_BPM;
     fx_set_tempo(preset_bpm);
@@ -1445,6 +1491,9 @@ static int llp_boot(void)
     llp_work_quiet_limit=0;
     llp_work_reset();
     if (!store_supported || llp_mount()) return 0;
+#if COMPUTE_LIB6
+    if (startup) hint_mount();
+#endif
     if (keep_last_state && !llp_recover_work()) return 1;
     if (!llp_exists(llp_selected)) {
 #if COMPUTE_LIB6
@@ -1457,9 +1506,10 @@ static int llp_boot(void)
     return 1;
 }
 
+static int llp_boot(void) { return llp_start(0); }
 static int llp_boot_chain(void)
 {
-    int restored=llp_boot();
+    int restored=llp_start(1);
     if (!midi_saved && llp_ready && (!restored || llp_has_working())) {
         // Pre-global firmware stored channel and Scene Select in the preset.
         // Keep its other commands off, even if the old scene CC is now a default.

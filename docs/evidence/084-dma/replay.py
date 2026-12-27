@@ -34,6 +34,10 @@ p.add_argument("--align", type=int, default=0, help="Match silent slot 0 frames"
 p.add_argument("--read", action="store_true")
 p.add_argument("--history", action="store_true")
 p.add_argument("--scenes", action="store_true")
+p.add_argument("--flash-in", type=Path)
+p.add_argument("--save-flash", action="store_true")
+p.add_argument("--trace-flash", action="store_true")
+p.add_argument("--boot-slot", type=int, default=0)
 a = p.parse_args()
 out = a.out.resolve()
 out.mkdir(parents=True, exist_ok=False)
@@ -125,7 +129,7 @@ def expect(frame, slot):
     )
 
 
-expect(128, 0)
+expect(128, a.boot_slot)
 t = a.first
 if a.order == "rpq":
     events.append(dict(frame=t - 3400, scene=1))
@@ -203,6 +207,8 @@ if a.align:
     spec["slot0_warmup_frames"] = a.align
 if a.usb:
     spec["usb_attach_ms"] = 2200
+if a.flash_in:
+    del spec["dsp_limit"]
 (out / "scenario.json").write_text(json.dumps(spec, indent=2))
 sys.argv = [
     "compumulator",
@@ -222,6 +228,13 @@ sys.argv = [
     "--warmup-ms",
     "3200" if a.usb else "1800",
 ]
+if a.flash_in:
+    del sys.argv[sys.argv.index("--mhz"):sys.argv.index("--mhz")+2]
+    sys.argv += ["--flash-in", str(a.flash_in)]
+if a.save_flash:
+    sys.argv.append("--save-flash")
+if a.trace_flash:
+    sys.argv.append("--trace-flash")
 if a.usb:
     sys.argv += ["--usb-capture", "--usb-playback", "--usb-rate", str(a.usb_rate)]
 rc = cli.main()

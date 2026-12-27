@@ -1632,6 +1632,29 @@ static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst,u
     return 1;
 }
 
+#if COMPUTE_M7
+// CPU0 foreground only. One FIFO for parked recalls and live chain edits.
+// Costs are raw TIMER4 ticks, before the 396 MHz normalization below.
+typedef struct { uint32_t crc, key; uint16_t t8, t16; } FxHint;
+#if COMPUTE_LIB6
+enum { HINT_COUNT=60 };
+static struct {
+    uint32_t scope, written;
+    uint8_t sector, pages, dirty, observing;
+} hint_log;
+#else
+enum { HINT_COUNT=8 };
+#endif
+static FxHint hints[HINT_COUNT];
+static unsigned hint_cursor;
+
+static void fx_hint_push(FxHint h)
+{
+    hints[hint_cursor]=h;
+    if (++hint_cursor==HINT_COUNT) hint_cursor=0;
+}
+#endif
+
 static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
     unsigned ports=0;
@@ -1671,17 +1694,9 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
     // Reuse only the cold estimate for identical code, initial controls,
     // tempo and clock. Never cache DSP state, a live measurement,
     // a graph qualification or a decision. Normalization happens below.
-    typedef struct { uint32_t crc, key; uint16_t t8, t16; } Hint;
-#if COMPUTE_LIB6
-    enum { HINT_COUNT = 64 }; // 768 bytes, cleared at boot. FIFO, no writes on hits.
-#else
-    enum { HINT_COUNT = 8 };
-#endif
-    static Hint hints[HINT_COUNT];
-    static unsigned cursor;
     uint32_t key=fx_profile_key(fresh);
-    for (unsigned i=0;active_mode<0 && i<HINT_COUNT;++i) {
-        const Hint *h=hints+i;
+    for (unsigned i=0;i<HINT_COUNT;++i) {
+        const FxHint *h=hints+i;
         if (h->crc==fresh->crc && h->key==key && h->crc) {
             fresh->ticks8=h->t8;
             fresh->ticks16=h->t16;
@@ -1716,7 +1731,10 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         else fresh->ticks16 = peak;
     }
 #if COMPUTE_M7
-    if (active_mode<0) hints[cursor++ % HINT_COUNT]=(Hint){fresh->crc,key,fresh->ticks8,fresh->ticks16};
+    fx_hint_push((FxHint){fresh->crc,key,fresh->ticks8,fresh->ticks16});
+#if COMPUTE_LIB6
+    if (hint_log.sector && hint_log.scope && hint_log.dirty<HINT_COUNT) ++hint_log.dirty;
+#endif
 #endif
 }
 #endif
