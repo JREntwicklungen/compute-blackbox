@@ -236,7 +236,9 @@ def host_fixtures(groups):
     # The effect menu, UI references and DMA tests share the SPL2 model.
     targets = set()
     if "editor" in groups:
-        targets.update(("unified-store-test", "lib6-store-test"))
+        targets.add("unified-store-test")
+    if "editor" in groups or "native-installer" in groups:
+        targets.add("lib6-store-test")
     if "editor" in groups or "browser" in groups:
         targets.add("spl2-test")
     return targets

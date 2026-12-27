@@ -25,6 +25,7 @@ class Selection(unittest.TestCase):
             self.assertIn(f'. == "{group}"', workflow)
             self.assertIn("spl2-test", runner.host_fixtures([group]))
         self.assertTrue({"unified-store-test", "lib6-store-test"} <= runner.host_fixtures(["editor"]))
+        self.assertIn("lib6-store-test", runner.host_fixtures(["native-installer"]))
         self.assertFalse(runner.host_fixtures(["installer"]))
 
     def test_native_profiles(self):
