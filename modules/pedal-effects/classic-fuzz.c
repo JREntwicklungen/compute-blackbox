@@ -84,17 +84,17 @@ typedef struct {
     EqHistory guitar;
     LlfxVolume level, shelf;
     uint8_t knobs[KNOBS];
-    unsigned init, fade, slew, collect, quiet, attack_cooldown, window;
+    unsigned init, fade, slew, collect, attack_cooldown, window;
     uint8_t attack_armed;
     float cutoff, source_lp, coupling, charge, previous, blocking;
     float full1, full2, half1, output_dc, tone;
-    float held, attack_peak, rms, clean_amount;
+    float held, clean_amount;
     float attack_fast, attack_slow, last, from, peak, prev_peak;
     float fuzz, bias1, bias2;
 } Classic;
 
 #ifndef CLASSIC_HOST_FIT
-_Static_assert(sizeof(Classic) == 312, "manifest state_bytes");
+_Static_assert(sizeof(Classic) == 300, "manifest state_bytes");
 #endif
 
 INL float clamp(float x, float lo, float hi)
@@ -234,7 +234,8 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     c->output_hp = pole(CAL(V80_HP_HZ) + (CAL(V100_HP_HZ)-CAL(V80_HP_HZ))*sweep, 48000.f);
     c->output_gain *= volume*(1.f + (CAL(V80_TAPER)-1.f)*(1.f-sweep));
     c->shelf = control_exp2(.01993f*((float)p[TONE]-50.f))-1.f;
-    c->cleanup = .01f*p[CLEAN_UP];
+    float depth = .01f*p[CLEAN_UP];
+    c->cleanup = depth*(1.8f-.8f*depth);
 
     // Bilinear coefficients for 8.6k, 4 H and 570 pF with each load.
     // DC is normalized because the input stage already models its load.
@@ -298,10 +299,13 @@ INL float pickup(Classic *s, float x, unsigned transistor, float amount)
     float recovered = loaded + amount*(x-loaded);
     // The buffer HP and this shelf never run together. Their shared
     // integrator is reset at every BUFFER transition.
-    // At full recovery, drive the pair 4.5 dB less at DC and 2 dB
-    // harder at the top. One pole supplies both sides of the tilt.
-    float low_band = low(recovered, &s->cutoff, pole(1300.f, 48000.f));
-    return recovered + amount*(.25892541f*recovered - .66326327f*low_band);
+    // At full recovery the tilt runs from -12 dB to +4 dB.
+    float low_band = low(recovered, &s->cutoff, pole(2200.f, 48000.f));
+    float tilted = recovered + amount*(.58489319f*recovered - 1.33370455f*low_band);
+    // At high FUZZ the pair clips through the tilt alone. Model extra
+    // loading as the guitar rolls back, before the nonlinear stages.
+    float drive = 1.f - .007f*amount*s->fuzz;
+    return tilted*drive*drive*drive;
 }
 
 INL float buffer(Classic *s, float x, const float *f)
@@ -330,32 +334,32 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
         s->attack_armed = 0;
         s->attack_cooldown = LLFX_ATTACK_COOLDOWN;
         s->collect = 672;
-        s->attack_peak = level;
+        s->held = level;
         s->peak = s->prev_peak = 0.f;
         s->window = 0;
     }
-    s->rms += .00065f*(level-s->rms);
     if (s->collect) {
-        if (level > s->attack_peak) s->attack_peak = level;
-        if (!--s->collect) s->held = s->attack_peak;
+        // Follow the rising peak immediately, then hold after 14 ms.
+        if (level > s->held) s->held = level;
+        if (!--s->collect) s->prev_peak = s->held;
     } else {
         if (level > s->peak) s->peak = level;
         if (++s->window == 2160) {
-            // Slow legato and knob adaptation on plateaus. A falling
-            // peak train retains the original note's estimate.
-            if (s->peak > .004f && s->peak > s->prev_peak*.988f)
-                s->held += .065f*(s->peak-s->held);
+            // Hold through a falling note. A quiet plateau prepares
+            // for a soft pick without bringing up the previous tail.
+            if (s->peak >= s->prev_peak*.988f) {
+                if (s->peak < .001f) s->held = .09f;
+                else if (s->peak > .004f) s->held += .16f*(s->peak-s->held);
+            }
             s->prev_peak = s->peak;
             s->peak = 0.f;
             s->window = 0;
         }
     }
-    if (s->rms < .0018f) {
-        if (s->quiet < 14400) ++s->quiet;
-        else if (!s->collect) s->held += .00010f*(.20f-s->held);
-    } else s->quiet = 0;
-    float depth = clamp((.20f-s->held)*5.5f, 0.f, 1.f);
-    s->clean_amount += .00052f*(s->c.cleanup*depth - s->clean_amount);
+    // Full depth up to 90 mV, static loading from 250 mV.
+    float depth = s->c.cleanup*clamp((.25f-s->held)*6.25f, 0.f, 1.f);
+    float target = depth*(2.f-depth);
+    s->clean_amount += (s->collect ? .05f : .001f)*(target-s->clean_amount);
     return s->clean_amount;
 }
 
@@ -482,9 +486,11 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
             s->cutoff = s->clean_amount = 0.f;
         }
         if (cleaning && (!s->init || s->knobs[BUFFER] || !s->knobs[CLEAN_UP])) {
-            s->collect = s->quiet = s->window = 0;
-            s->held = .20f;
-            s->attack_peak = s->rms = s->peak = s->prev_peak = 0.f;
+            s->collect = s->window = 0;
+            s->held = .09f;
+            if (!s->init || s->knobs[BUFFER])
+                s->clean_amount = s->c.cleanup*(2.f-s->c.cleanup);
+            s->peak = s->prev_peak = 0.f;
             s->attack_fast = s->attack_slow = 0.f;
             s->attack_cooldown = 0;
             s->attack_armed = 1;
