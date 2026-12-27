@@ -29,7 +29,9 @@ Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. S
 
 [**CHORUS BBD**](modules/pedal-effects/chorus-bbd.c) reproduces the uneven sweep of a hand-built bucket-brigade chorus. As the delay gets longer, the top end softens. The original pedal runs in mono. The model adds optional stereo expansion.
 
-Circuit Profiling combines schematics with measurements of real pedals. The models run directly on the Black Box, with controls that respond in real time. [Circuit models](#more-circuit-models) · [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
+Hardware-based amp models cover clean, crunch and high-gain tones. [**PLATFORM**](modules/pedal-effects/platform.c) offers three tone stacks for clean sounds and the edge of breakup. [**CRUNCH 88 AMP**](modules/pedal-effects/crunch88.c) models the X88R crunch channel. [**RECTO AMP**](modules/pedal-effects/blackmesa.c) and [**PV52 AMP**](modules/pedal-effects/pv52.c) capture the high-gain character of the Mesa/Boogie Dual Rectifier and Peavey 5150 heads.
+
+Circuit Profiling combines schematics with measurements of real pedals and amplifiers. The models run directly on the Black Box, with controls that respond in real time. [Circuit models](#more-circuit-models) · [Black Box voltage calibration](sdk/llfx/GAIN-STAGING.md#black-box-voltage-calibration)
 
 ## Audio engine & latency
 
@@ -42,8 +44,6 @@ In a preliminary hardware test with three effects active and an eight-frame buff
 ## Build a signal chain
 
 Start with the optional [Basic Pack](https://alexknip-volgastimme.github.io/compute.html#basic-pack) or install individual effects from the [Library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library). Each LLFX effect installs and updates independently of the firmware.
-
-For guitar, run **AMPERE DISTORTION** into a clean **PLATFORM** amp, pick a close-mic sound in **CABINET** and add **CHORUS BBD** in stereo.
 
 For bass, put **MUFF PRO** on one branch and leave the other clean. Blend both at **MERGE** to keep the attack and low end alongside the fuzz. A chain holds up to 16 effects in series or 14 with **SPLIT** and **MERGE**, depending on processing power and memory. [Parallel routing](docs/LLP.md#splitmerge)
 
