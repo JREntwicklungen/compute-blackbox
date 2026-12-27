@@ -16,7 +16,8 @@ typedef struct {
 
 typedef struct {
     Controls c;
-    LlfxVolume volume, mode;
+    LlfxVolume volume, mode, mix;
+    int32_t dry[2];
     unsigned key, transition;
     float gain, bass, treble;
     float input, roll, previous, rc, coupling, charge, dc;
@@ -48,20 +49,30 @@ INL float soft(float x)
     return x * inverse_root(1.f + x*x);
 }
 
-// 50k audio pots, 20% at noon. Keep the end stops exact.
-INL float audio_pot(float x)
+// Share the control-rate exponential between both pots and the extension.
+static __attribute__((noinline)) float gain_exp2(float x)
 {
-    return (eq_exp2(.04f*x)-1.f)*(1.f/15.f);
+    return eq_exp2(x);
+}
+
+// 50k audio pots, 20% at noon. Keep the end stops exact.
+static __attribute__((noinline)) float audio_pot(float x)
+{
+    return (gain_exp2(.04f*x)-1.f)*(1.f/15.f);
 }
 
 static void configure(Hyper *s)
 {
     Controls *c = &s->c;
-    float w = audio_pot(s->gain);
+    // Above the original stop add 1 dB per step before the nonlinearity.
+    // Hold both filter poles at G10 and leave all existing presets unchanged.
+    float extra = s->gain > 100.f ? s->gain - 100.f : 0.f;
+    float w = audio_pot(s->gain - extra);
     // Q2..Q4. Feedback gain proportional to R7 + R8 + pot resistance.
     // The two fitted operating points are at G5 and G10.
     float hi = w > .2f ? (w-.2f)*1.25f : 0.f;
     c->drive = 3.44969f*((3.7f + 50.f*w)/13.7f);
+    if (extra > 0.f) c->drive *= gain_exp2(extra / 6.020599913f);
     c->bandwidth = pole(3405.f - 2505.f*hi, 48000.f);
     c->rc = pole(1138.f + 2062.f*hi, RATE);
 
@@ -77,7 +88,7 @@ static void configure(Hyper *s)
     c->shelf = (20.f*t-10.f)/rt;
 }
 
-INL void ramp(LlfxVolume *v, float target)
+static void ramp(LlfxVolume *v, float target)
 {
     if (!v->phase) {
         v->gain = v->target = target;
@@ -135,7 +146,7 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
     Hyper *s = state;
     const uint8_t *p = llfx_parameter_data(parameters);
     unsigned key = 0x80000000u | p[0] | ((unsigned)p[1]<<7) |
-                   ((unsigned)p[2]<<14) | ((unsigned)p[3]<<21) | ((unsigned)p[4]<<28);
+                   ((unsigned)p[2]<<14) | ((unsigned)p[3]<<21);
     unsigned changes = key ^ s->key;
     if (changes & 0x801fffffu) {
         if (!s->key) {
@@ -144,7 +155,8 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
         } else s->transition = 64;
     }
     if (changes & 0x8fe00000u) ramp(&s->volume, audio_pot(p[3])*.67f);
-    if (changes & 0x90000000u) ramp(&s->mode, (float)p[4]);
+    ramp(&s->mode, (float)p[4]);
+    ramp(&s->mix, .01f*p[5]);
     s->key = key;
     for (; frames; --frames, pcm+=2) {
         if (s->transition) {
@@ -176,7 +188,20 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
 #endif
         y -= low(y, &s->dc, pole(7.79f, 48000.f));
         y = color(s,y)*llfx_volume_tick(&s->volume);
-        pcm[0] = pcm[1] = llfx_audio_sample(y*LLFX_FS);
+        // Like TOMMY OD, add an independent stereo DI after wet volume.
+        // Match the FIR delay even when DRY MIX was zero on the last frame.
+        int32_t left = s->dry[0], right = s->dry[1];
+        s->dry[0] = pcm[0]; s->dry[1] = pcm[1];
+        float mix = llfx_volume_tick(&s->mix);
+        float wet = y*LLFX_FS;
+        if (mix == 0.f) {
+            pcm[0] = pcm[1] = llfx_audio_sample(wet);
+        } else if (wet == 0.f && mix == 1.f) {
+            pcm[0] = left; pcm[1] = right;
+        } else {
+            pcm[0] = llfx_audio_sample(wet + mix*left);
+            pcm[1] = llfx_audio_sample(wet + mix*right);
+        }
     }
 }
-_Static_assert(sizeof(Hyper)==144, "manifest state_bytes");
+_Static_assert(sizeof(Hyper)==168, "manifest state_bytes");

@@ -1,18 +1,28 @@
 {
   "id": "0x48465A32",
   "name": "HYPER FUZZ",
-  "version": 2,
+  "version": 3,
   "category": "DRV",
   "abi_minor": 6,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 144,
+  "state_bytes": 168,
   "latency_frames": 1,
+  "metadata": {
+    "legacy": [{
+      "tag": "P", "count": 5, "schema": "0xa2f705c5",
+      "fields": {
+        "GAIN": [0,8], "BASS": [8,8], "TREBLE": [16,8],
+        "VOLUME": [24,8], "MODE": [32,8]
+      }
+    }]
+  },
   "parameters": [
-    {"name":"GAIN",   "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"GAIN",   "bits":8,"min":0,"max":112,"default":50,"step":1},
     {"name":"BASS",   "bits":8,"min":0,"max":100,"default":50,"step":1},
     {"name":"TREBLE", "bits":8,"min":0,"max":100,"default":50,"step":1},
     {"name":"VOLUME", "bits":8,"min":0,"max":100,"default":50,"step":1},
-    {"name":"MODE",   "bits":8,"min":0,"max":1,"default":0,"step":1,"choices":["FUZZ I","FUZZ II"]}
+    {"name":"MODE",   "bits":8,"min":0,"max":1,"default":0,"step":1,"choices":["FUZZ I","FUZZ II"]},
+    {"name":"DRY MIX","bits":8,"min":0,"max":200,"default":0,"step":1}
   ]
 }
