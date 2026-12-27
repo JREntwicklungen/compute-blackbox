@@ -228,9 +228,8 @@ def main():
                 list(pool.map(duplex, [(8,360),(8,396),(16,360),(16,396)]))
 
         heavy = dest / "six-duplex.json"
-        # Keep the pre-1.5 heavy load as a separate refusal fixture. The
-        # smaller LLFX can now finish loading before one or both SET_INTERFACEs.
-        def refused(spec, rate):
+        # Both endpoints must be refused while the graph is still loading.
+        def refused(spec, rate, gate):
             heavy.write_text(json.dumps(spec))
             early = cab_run(dest / f"boot-{rate}", "--scenario", heavy, "--mode", "strict",
                             "--usb-playback", "--usb-capture", "--usb-rate", rate, status=1)
@@ -243,6 +242,7 @@ def main():
             assert not early["after"]["usb_audio.capture.enabled"]
             assert not early["after"]["usb_audio.playback.enabled"]
             assert early["usb"]["packets"] == early["usb"]["out_packets"] == 0
+            assert early["after"]["slot6.crc"] == int.from_bytes(gate.read_bytes()[-4:], "little")
 
         pitch = dsp_scenario("full-pitch", "minimal")
         heavy.write_text(json.dumps(pitch))
@@ -266,17 +266,22 @@ def main():
         legacy = six["modules"][:-2] + [
             str(ROOT / "web/compat/abi14" / Path(name).name) for name in six["modules"][-2:]
         ]
-        refused(dict(six, modules=legacy), 48000)
-        heavy.write_text(json.dumps(six))
-        early = cab_run(dest / "harm-48000", "--scenario", heavy, "--mode", "strict",
-                        "--usb-playback", "--usb-capture", "--usb-rate", 48000, status=1)
-        assert [d["reason"] for d in early["diagnostics"]] == [
-            "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
-        assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
-        assert early["after"]["fx_live.enabled"] == 63 and early["after"]["adaptive_services"] == 8
-        assert not early["after"]["usb_audio.capture.enabled"] and early["after"]["usb_audio.playback.enabled"]
-        assert early["usb"]["packets"] == early["usb"]["out_lost"] == 0
-        assert early["usb"]["out_packets"] == 250 and early["after"]["usb_audio.playback.rate"] == 48000
+        # On 0.9.4 both six-effect graphs finish before OUT opens. Add
+        # one bypassed cold image to reach the original double-refusal
+        # condition without changing the six active effects or DMA size.
+        gate = library / "HARD-GATE.llfx"
+        refused(dict(six, modules=[*legacy, str(gate)], scenes=[63]*4), 48000, gate)
+        for label, modules in (("legacy", legacy), ("harm", six["modules"])):
+            heavy.write_text(json.dumps(dict(six, modules=modules)))
+            early = cab_run(dest / f"{label}-48000", "--scenario", heavy, "--mode", "strict",
+                            "--usb-playback", "--usb-capture", "--usb-rate", 48000, status=1)
+            assert [d["reason"] for d in early["diagnostics"]] == [
+                "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
+            assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
+            assert early["after"]["fx_live.enabled"] == 63 and early["after"]["adaptive_services"] == 8
+            assert not early["after"]["usb_audio.capture.enabled"] and early["after"]["usb_audio.playback.enabled"]
+            assert early["usb"]["packets"] == early["usb"]["out_lost"] == 0
+            assert early["usb"]["out_packets"] == 250 and early["after"]["usb_audio.playback.rate"] == 48000
         r = cold_cab(CAB_FW, dest)
         after = r["after"]
         images = {m["image_address"]: m for m in r["module_ranges"]}
