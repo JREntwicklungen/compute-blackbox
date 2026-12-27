@@ -50,7 +50,16 @@ static int test_poly(const char *file)
     assert(midi_room(&g));
     midi_graph_commit(&g,1,3,1);
     assert(midi_members[0]==63 && midi_members[1]==4032);
-    for (unsigned i=0;i<6;++i) poly_event(0x90+i,50+i,81+i);
+    // A foreground USB batch may straddle an audio IRQ. Both readers
+    // must keep their cursors until the complete chord is visible.
+    midi_voice_batch=1;
+    for (unsigned i=0;i<3;++i) poly_event(0x90+i,50+i,81+i);
+    poly_run(a,&midi_sync_job,0);
+    poly_run(b,&midi_wet_job,0);
+    midi_service_output(9);
+    assert(!poly_sent && !poly_wireless);
+    for (unsigned i=3;i<6;++i) poly_event(0x90+i,50+i,81+i);
+    midi_voice_batch=0;
     poly_run(a,&midi_sync_job,6);
     poly_run(b,&midi_wet_job,6);
     midi_service_output(10);
