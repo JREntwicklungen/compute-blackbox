@@ -95,7 +95,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #if COMPUTE_LIB6
             "|LIB6|" COMPUTE_LLFX_ABI "|" BUILD_ID;
 #else
-            "|LIB5|" COMPUTE_LLFX_ABI "|" BUILD_ID;
+            "|LIB5|1.5|" BUILD_ID;
 #endif
         _Static_assert(sizeof identity-1<=STORE_REPLY_BYTES-8,"firmware identity reply");
         reply[7]=FX_OK;

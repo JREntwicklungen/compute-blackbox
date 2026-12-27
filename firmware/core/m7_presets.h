@@ -214,6 +214,14 @@ static void llp_capture(LlpPreset *p)
             llp_missing &= ~bit;
             mask=(mask&~bit) | (fx_live.enabled&bit);
         }
+        if (s->id!=id) for (unsigned j=0;j<8;++j) {
+            LlpMapping *m=&p->midi[j];
+            if (m->slot==i && (m->used>=2 || m->control!=LLP_BYPASS_CONTROL)) {
+                *m=(LlpMapping){0};
+                p->custom&=~(1u<<j);
+                p->range[j].lo=p->range[j].hi=0;
+            }
+        }
         if (inst && s->id==id && !stable && !layout &&
             (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) continue;
         if (inst && s->id==id && stable) {
@@ -409,6 +417,7 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
 {
     uint32_t id=slot->id;
     // Packed snapshots require their schema. An older installed module cannot decode them.
+    if ((slot->reserved[0]=='X' || slot->reserved[0]=='Z') && slot->count>image[32]) return FX_ABI;
     if (slot->reserved[0]=='W' && fx_wide(image) && fx_sequence(image) && fx_foot_fields(image)) return FX_OK;
     if ((slot->reserved[0]=='Z') != !!fx_service_shift(image) ||
         (slot->reserved[0]=='X' || slot->reserved[0]=='Z') != fx_wide(image) ||

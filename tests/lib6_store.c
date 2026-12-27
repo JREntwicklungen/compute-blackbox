@@ -698,6 +698,19 @@ int main(int argc,char **argv)
     assert(!store_change_kind(id,file,n,0,STORE_FX));
     reboot();
     assert(!store_file(0,NULL,file));
+    // An incompatible 0.8.9 directory can coexist with stale pages.
+    StoreDirectory legacy=library;
+    legacy.bank[0].version=1;
+    legacy.checksum=store_checksum(&legacy);
+    memcpy(nor+store_addr(0),&legacy,sizeof legacy);
+    memcpy(nor+store_addr(1),&legacy,sizeof legacy);
+    memset(nor+store_addr(149),0,4096);
+    llp_ready=store_ready=0;
+    assert(!bank_initialize());
+    reboot();
+    for (unsigned i=0;i<4096;++i) assert(nor[store_addr(149)+i]==255);
+    assert(!store_change_kind(id,file,n,0,STORE_FX));
+    reboot();
     resident_recall(n);
     retained_directory();
     assert(!store_change_kind(id,NULL,0,library.entries[0].generation,STORE_FX));

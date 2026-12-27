@@ -112,7 +112,7 @@ static __attribute__((noinline)) unsigned bank_initialize(void)
     }
     if (valid<0) return FX_DAMAGED;
     bank_invalidate();
-    if (llp_erase(LLP_WORK_LO) || llp_erase(LLP_WORK_LO+M6_SECTOR)) return FX_IO;
+    if (llp_erase(store_addr(STORE_SECTORS-1)) || llp_erase(LLP_WORK_LO) || llp_erase(LLP_WORK_LO+M6_SECTOR)) return FX_IO;
     // Keep at least one CRC-valid directory for UFS7/8 throughout a retry.
     directory_bank=valid;
     library.revision=0;
