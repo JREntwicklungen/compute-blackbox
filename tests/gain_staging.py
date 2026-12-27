@@ -216,6 +216,10 @@ def main():
 
     if args.only == "catalog":
         return
+    # Retain the original unity and headroom probes after catalog retirement.
+    archive = ROOT / "archive/llfx/legacy"
+    for row in json.loads((archive / "catalog.json").read_bytes())["modules"]:
+        paths.setdefault(row["name"], archive / row["file"])
     # The current firmware boots with the Master knob at its midpoint.
     # Set unity and let the gain ramp settle before the route probes.
     master_settle = 16000

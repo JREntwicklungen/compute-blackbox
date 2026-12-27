@@ -15,6 +15,18 @@ assert.equal(new Set(modules.map(row => row.id)).size, modules.length, "duplicat
 const published = (await readdir(root, {recursive: true})).filter(path => path.endsWith(".llfx"));
 assert.deepEqual(files.toSorted(), published.sort(), "catalog and distributed LLFX paths differ");
 
+// Archived binaries remain usable as regression fixtures, outside both catalogs.
+const archive = new URL("../../archive/llfx/legacy/", root);
+const retired = JSON.parse(await readFile(new URL("catalog.json", archive))).modules;
+const compat = JSON.parse(await readFile(new URL("../compat/abi14/catalog.json", root))).modules;
+const available = new Set([...modules, ...compat].map(row => row.id));
+for (const row of retired) {
+  assert(!available.has(row.id), row.name);
+  const bytes = await readFile(new URL(row.file, archive));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
+  assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
+}
+
 // A short pedal LCD label may differ from the full name in the editor.
 const source = new URL("../modules/", import.meta.url);
 const labels = new Map();
@@ -28,8 +40,8 @@ for (const row of modules) {
   const bytes = await readFile(new URL(row.file, root));
   assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
   assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
-  // Authorship/provenance is independent of the installed UI capability.
-  assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
+  assert.equal(row.origin, "COMPUTE", row.file);
+  assert.ok(Number.isFinite(Date.parse(row.addedAt)), row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
   if(row.uiVersion!==4) assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
   else assert.equal(bytes[6],6,row.file);

@@ -435,15 +435,16 @@ static unsigned object_faults(unsigned id,unsigned size,unsigned kind,unsigned g
     return commands*4;
 }
 
+#define SQUASH_FIXTURE "archive/llfx/legacy/pedal-effects-v1/squash.llfx"
 static void objects(void)
 {
     provision();
-    const char *names[]={"KENTAUR.llfx","NAM-DUAL.llfx","ir/Atlanta.llir","squash.llfx"};
+    const char *paths[]={"web/modules/pedal-effects-v1/KENTAUR.llfx",
+                         "web/modules/pedal-effects-v1/NAM-DUAL.llfx",
+                         "web/modules/pedal-effects-v1/ir/Atlanta.llir",SQUASH_FIXTURE};
     unsigned ops=0;
     for (unsigned i=0;i<4;++i) {
-        char path[128];
-        snprintf(path,sizeof path,"web/modules/pedal-effects-v1/%s",names[i]);
-        unsigned n=read_file(path,file,sizeof file);
+        unsigned n=read_file(paths[i],file,sizeof file);
         unsigned id=i==2 ? fx_u16(file+6)+1u : fx_u32(file+12);
         ops+=object_faults(id,n,i==2 ? STORE_IR : STORE_FX,0);
         assert(!store_file(i,fx_transfer,NULL) && !memcmp(fx_transfer,file,n));
@@ -462,7 +463,7 @@ static void objects(void)
         ops+=object_faults(e.id,0,e.kind,e.generation);
     }
     assert(store_free_sectors(&library)==147);
-    unsigned n=read_file("web/modules/pedal-effects-v1/squash.llfx",file,sizeof file);
+    unsigned n=read_file(SQUASH_FIXTURE,file,sizeof file);
     for (unsigned i=0;i<144;++i) {
         uint32_t id=0x74000000+i;
         memcpy(file+12,&id,4);
@@ -608,7 +609,7 @@ static void mixed(LlpPreset p)
 {
     provision();
     uint8_t expected[8][40]={0},name[]="Tour 1";
-    unsigned versions[32]={0},n=read_file("web/modules/pedal-effects-v1/squash.llfx",file,sizeof file);
+    unsigned versions[32]={0},n=read_file(SQUASH_FIXTURE,file,sizeof file);
     for (unsigned b=1;b<8;++b) {
         name[5]='0'+b;
         assert(!bank_edit(BANK_CREATE,b,name,6,0));

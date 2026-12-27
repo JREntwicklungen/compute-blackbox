@@ -10,6 +10,8 @@ import {encodeCab} from "../web/cab-wav.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
+const archive=new URL("../../archive/llfx/legacy/",root);
+const retired=JSON.parse(await readFile(new URL("catalog.json",archive))).modules;
 const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","POLY24","QUADRAMASCHINE","REPEAT","JVM AMP","SPEKTRALMASCHINE","CABINET","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
 const pedal=new DemoPedal(), link=pedal.link();
 const caps=await effectCapabilities(link);
@@ -20,9 +22,10 @@ const command=async (op,data)=>editorEdit(link,(await state()).rev,op,data);
 const modules=[];
 globalThis.fetch=()=>{throw Error("Demo installation must not call network or telemetry");};
 for(const name of names) {
-  const row=catalog.find(m=>m.name===name);
+  const legacy=["OPTO LA-2","ANALOG BBD"].includes(name);
+  const row=(legacy ? retired : catalog).find(m=>m.name===name);
   assert(row,"Catalog module missing: "+name);
-  const bytes=new Uint8Array(await readFile(new URL(row.file,root)));
+  const bytes=new Uint8Array(await readFile(new URL(row.file,legacy ? archive : root)));
   const definition=describeModule(bytes);
   assert.equal(definition.id,row.id);
   // Demo-only virtual installation; real editor read and edit clients.
@@ -44,6 +47,20 @@ for(const name of names) {
   }
   await command(edit.remove,[0]);
   modules.push(m);
+}
+// Changing factory defaults must preserve saved and working v1 settings.
+{
+  const demo=new DemoPedal();
+  const prior=await readFile(new URL("../../archive/llfx/rockman-dist/rockman-dist-v1.llfx",root));
+  demo.seed([demo.install(prior)]);
+  demo.working.slots[0].values=[2,18,72,0,45];
+  const row=catalog.find(m=>m.name==="ROCKMAN DIST");
+  const current=demo.install(await readFile(new URL(row.file,root)));
+  assert.deepEqual(demo.presets[0].slots[0].values,[0,50,50,1,50]);
+  assert.deepEqual(demo.working.slots[0].values,[2,18,72,0,45]);
+  demo.seed([current]);
+  assert.deepEqual(demo.working.slots[0].values,[3,50,50,1,30]);
+  assert.equal(current.params[0].choices[3],"DIST");
 }
 const [a,b]=modules;
 const extended=()=>editorState(pedal.link(),true,true,true,true,null,true,false,true);

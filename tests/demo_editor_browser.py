@@ -223,7 +223,23 @@ def run():
           new Set(tiles.map(tile => tile.style.getPropertyValue('--memory-color'))).size >= 3
         """)
         page.locator("#tab-library").click()
-        expect(page.locator("#library-online")).to_contain_text("SCHWARZLOCH")
+        library = page.locator("#library-online")
+        expect(library).to_contain_text("SCHWARZLOCH")
+        inventory = page.locator("#library-filter")
+        expect(inventory.locator('[value="legacy"]')).to_have_count(0)
+        categories = library.locator("h3").all_text_contents()
+        inventory.select_option("new")
+        catalog = json.loads((WEB / "modules/catalog.json").read_bytes())["modules"]
+        dates = [row["addedAt"] for row in catalog]
+        by_name = {row["name"]: row["addedAt"] for row in catalog}
+        names = library.locator(".package-name strong").all_text_contents()
+        assert [by_name[name] for name in names] == sorted(dates, reverse=True)
+        assert library.locator("h3").all_text_contents() == sorted({d[:10] for d in dates}, reverse=True)
+        page.locator("#library-search").fill("rockman")
+        expect(library.locator(".package-row:visible strong")).to_have_text("ROCKMAN DIST")
+        page.locator("#library-search").fill("")
+        inventory.select_option("compute")
+        assert library.locator("h3").all_text_contents() == categories
         page.locator("#tab-sound").click()
         page.locator("#preset-save").click()
         expect(page.locator("#live-status")).not_to_contain_text("*")

@@ -17,6 +17,8 @@ const dsp=b=>{
 };
 let count=0,labels=0;
 for (const row of previous) {
+  assert.equal(row.origin,"COMPUTE");
+  assert.ok(Number.isFinite(Date.parse(row.addedAt)));
   const prior=read((row.archived?archive:dir)+row.file);
   assert.equal(createHash("sha256").update(prior).digest("hex"),row.sha256);
   assert(prior[6]<5 && row.name!=="MIDIMASCHINE");

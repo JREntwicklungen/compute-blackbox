@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import subprocess
 import sys
 import tempfile
@@ -195,7 +196,7 @@ def main():
         for reverb in (None, "hall", "schwarzloch"):
             modules = [library / "CAB-IR.llfx"]
             if reverb:
-                modules.append(library / (reverb + ".llfx"))
+                modules.append(pedal_fixture(reverb))
             scenario = dest / "cab-duplex.json"
             scenario.write_text(json.dumps({
                 "modules": [str(path) for path in modules],
