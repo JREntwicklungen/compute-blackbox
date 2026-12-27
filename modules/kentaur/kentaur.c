@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Circuit adapted from ChowCentaur Traditional / TeensyCentaur.
 // Copyright (c) 2020, jatinchowdhury18. See LICENSES/ChowCentaur-BSD.txt.
-#include "llfx.h"
-
+#include "calibration.h"
 
 // kOhm, microfarad, volt and milliampere. Trapezoidal capacitor companion
 // voltage e has series resistance RC(c). After a solve, e += 2*RC(c)*current.
@@ -12,12 +11,12 @@
 typedef struct {
     float input, c3, c5, c16, amp_current, feedback;
     float c4, c6, c11, c12, c9, c10, sum, tone, output;
+    float d1, d2, d3, d4, phase;
 } Channel;
 
 typedef struct {
-    float pre_g, pre_r, pot_a, amp_hi, amp_lo, amp_lp;
-    float feed_g, wiper_r, link_g, junction_r, clip_g, diode_r;
-    float port_scale, diode_slope, tone_hi, tone_lp, out_lp, volume, dry_volume;
+    float pre_g, pre_r, amp_hi, amp_lo, amp_lp;
+    float feed_g, wiper_r, tone_hi, tone_lp, volume, dry_volume;
 } Coeff;
 
 typedef struct {
@@ -28,7 +27,7 @@ typedef struct {
     uint32_t controls;
     float target_gain, target_treble, target_level, target_mix;
 } Kentaur;
-_Static_assert(sizeof(Kentaur) == 176, "update declared LLFX state size");
+_Static_assert(sizeof(Kentaur) == 164, "update declared LLFX state size");
 
 INLINE float parallel(float a, float b) { return a*b/(a+b); }
 
@@ -45,9 +44,9 @@ INLINE void configure(Coeff *k, float gain, float treble)
 {
     const float r5 = parallel(5.1f, RC(.068f));
     const float feed_r = 1.f / (1.f/r5 + 1.f/1.5f + 1.f/(1.f+RC(.39f)));
-    k->pot_a = 100.f * gain;
+    float top = 100.f * gain;
     float bottom = 100.f * (1.f-gain);
-    k->pre_g = 1.f/(parallel(10.f, RC(.068f)) + k->pot_a);
+    k->pre_g = 1.f/(parallel(10.f, RC(.068f)) + top);
     k->pre_r = 1.f/(1.f/RC(.1f) + k->pre_g + 1.f/(1.5f+parallel(15.f,RC(1.f))));
 
     // Non-inverting op amp: 1 + (R12 || C8) / (R10b + (R11 || C7)).
@@ -56,59 +55,55 @@ INLINE void configure(Coeff *k, float gain, float treble)
     k->amp_lo = 1.f/(rb+15.f);
     k->amp_lp = RC(.082f)/(RC(.082f)+parallel(rb,15.f));
 
-    // Collapse the linear FF2 network towards the C10/R16 junction.
-    // This form also handles a wiper at either end without an epsilon resistor.
-    k->feed_g = 1.f/(feed_r+k->pot_a);
-    k->wiper_r = bottom / (1.f+bottom*(k->feed_g + 1.f/27.f + 1.f/(12.f+RC(.027f))));
-    k->link_g = 1.f/(k->wiper_r + 22.f + RC(.0022f));
-    k->junction_r = 47.f/(1.f+47.f*k->link_g);
-    k->clip_g = 1.f/(RC(1.f)+k->junction_r);
-    k->diode_r = 1.f/(1.f/(1.f+RC(1.f))+k->clip_g);
+    // Second gang. In Traditional, R17 and C12/R18 load the wiper,
+    // but only the R15/C11/R16 branch current reaches the summer.
+    k->feed_g = 1.f/(feed_r+top);
+    k->wiper_r = bottom / (1.f+bottom*(k->feed_g + 1.f/27.f + 1.f/(12.f+RC(.027f))
+                                      + 1.f/(69.f+RC(.0022f))));
 
-    k->port_scale = .950f/k->diode_r;
-    k->diode_slope = 1.f + k->diode_r*(.030f/.02585f);
-
-    // At the inverting treble stage the wiper sees R21 on the input side
-    // and R23 on the feedback side. DC gain magnitude is R24/R22 = 1.
+    // Stable reflected pole of the Traditional active shelf (DC magnitude 1).
     float gi = 1.f/(1.8f+10.f*(1.f-treble));
     float gf = 1.f/(4.7f+10.f*treble);
-    k->tone_hi = (.01f+gi)/(.01f+gf);
-    float pole_r = (.01f+gf)/(.01f*(gi+gf));
+    k->tone_hi = (.01f+gi)/(gf-.01f);
+    float pole_r = (gf-.01f)/(.01f*(gi+gf));
     k->tone_lp = RC(.0039f)/(RC(.0039f)+pole_r);
 }
 
-// C15 and R25 feed a 10k level pot with the 100k output pull-down at its wiper.
+// C15 and R25 feed the 10k level pot. Preserve exact mute and dry unity.
 INLINE void configure_level(Coeff *k, float level)
 {
+    k->volume = (10.f/10.56f)*level;
+    // Retain the v8 loaded level taper on the stereo dry path.
     float bottom = 10.f*level;
     float loaded = parallel(bottom,100.f);
-    float total = 10.56f-bottom+loaded;
-    k->volume = loaded/total;
-    // Normalize the clean branch to unity at the original Level 50 setting.
-    const float half_loaded=500.f/105.f;
-    const float half_gain=half_loaded/(10.56f-5.f+half_loaded);
-    k->dry_volume=k->volume/half_gain;
-    k->out_lp = RC(4.7f)/(total+RC(4.7f));
+    const float half_loaded = 500.f/105.f;
+    const float half_gain = half_loaded/(10.56f-5.f+half_loaded);
+    k->dry_volume = (loaded/(10.56f-bottom+loaded))/half_gain;
 }
 
-// Invert e = v + 2 R Is sinh(v/Vt), Is = 15 uA, Vt = 25.85 mV.
-// Rational fit at R = 950 ohms. Transform the Thevenin excitation to
-// this reference port using an inexpensive preliminary voltage estimate.
-INLINE float diode(float e, const Coeff *k)
+// Symmetric germanium pair, Is=15 uA, Vt=25.85 mV. Relative-error
+// rational fit to Traditional's approximate Wright-Omega port voltage
+// (10 uV to 10 V, 96 kHz). Preserve the small-signal slope at zero.
+INLINE float diode(float e)
 {
-    float abs_e = __builtin_fabsf(e);
-    float guess = e / (k->diode_slope + 8.f*abs_e);
-    float ref = guess + k->port_scale*(e-guess);
-    float a = __builtin_fabsf(ref);
-    float num = 1.f/(1.f+.950f*.030f/.02585f) + a*(4.624399f+a*(15.924003f+a*2.708678f));
-    float den = 1.f+a*(9.425680f+a*(76.040565f+a*(122.563766f+a*12.724964f)));
-    return ref*num/den;
+    float a = __builtin_fabsf(e);
+    float num = .02585f/(.02585f+.01476243f) + a*(21.682129f+a*14.184885f);
+    float den = 1.f+a*(38.145684f+a*(226.506349f+a*96.394019f));
+    return e*num/den;
+}
+
+INLINE float rail(float x, float lo, float hi)
+{
+    if (x > hi) return hi;
+    if (x < lo) return lo;
+    return x;
 }
 
 INLINE float wet_sample(Channel *s, const Coeff *k, float dry)
 {
-    // 1 normalized full-scale peak represents 1 V peak at the input jack.
     float x = (1000.f/1010.f)*(dry-lowpass(dry, RC(.1f)/(1010.f+RC(.1f)), &s->input));
+
+    x = rail(x,-4.5f,4.5f);
 
     // C3 feeds both the non-inverting input and FF1. The first gang's
     // grounded wiper splits its track between the input and feedback networks.
@@ -122,40 +117,49 @@ INLINE float wet_sample(Channel *s, const Coeff *k, float dry)
     float ff1 = e16+r19c*ib;
     s->c16 = 2.f*ff1-s->c16;
 
-    float plus = ia*k->pot_a;
+    // Traditional senses R6 || C5 plus the upper track, i.e. the whole node.
+    float plus = node;
     float current = plus*k->amp_hi + (k->amp_lo-k->amp_hi)*lowpass(plus,k->amp_lp,&s->amp_current);
     float amp = plus + lowpass(422.f*current,RC(.000390f)/(422.f+RC(.000390f)),&s->feedback);
-    if (amp > 4.5f) amp = 4.5f;
-    if (amp < -4.5f) amp = -4.5f;
+    amp = rail(amp,-4.5f,4.5f);
 
-    // FF2 and diode currents meet through C11/R15 as well as at the
-    // virtual-earth summer. Solve the loaded junction before updating any cap.
+    // Approximate the preamp readout and 2x IIR round trip in the
+    // distorted branch only. Both feed-forward currents stay immediate.
+    float delay = s->d4;
+    s->d4 = s->d3;
+    s->d3 = s->d2;
+    s->d2 = s->d1;
+    s->d1 = amp;
+    const float g9 = 1.f/(1.f+RC(1.f)), g10 = 1.f/(47.f+RC(1.f));
+    // All-pass adds ~0.2 sample at low frequencies without a gain tilt.
+    float shifted = s->phase + .66f*delay;
+    s->phase = delay-.66f*shifted;
+    float drive = shifted - s->c9;
+    float vd = diode((drive*g9 + s->c10*g10)/(g9+g10));
+    float i10 = (vd-s->c10)*g10;
+    s->c9 += (2.f*RC(1.f)*g9)*(drive-vd);
+    s->c10 += 2.f*RC(1.f)*i10;
+
     const float r4 = parallel(5.1f,RC(.068f));
     const float rf = 1.f/(1.f/r4 + 1.f/1.5f + 1.f/(1.f+RC(.39f)));
     float vf = rf*((x-s->c4*(5.1f/(5.1f+RC(.068f))))*(1.f/r4) + s->c6*(1.f/(1.f+RC(.39f))));
-    float vw = k->wiper_r*(vf*k->feed_g+s->c12*(1.f/(12.f+RC(.027f))));
-    float vj = k->junction_r*(vw-s->c11)*k->link_g;
-    float drive = amp-s->c9;
-    float excitation = k->diode_r*(drive*(1.f/(1.f+RC(1.f)))+(vj+s->c10)*k->clip_g);
-    float vd = diode(excitation,k);
-    float i10 = (vd-s->c10-vj)*k->clip_g;
-    float junction = vj+k->junction_r*i10;
-    float i11 = (vw-s->c11-junction)*k->link_g;
-    float wiper = vw-k->wiper_r*i11;
+    const float g11 = 1.f/(69.f+RC(.0022f)), g12 = 1.f/(12.f+RC(.027f));
+    float wiper = k->wiper_r*(vf*k->feed_g+s->c12*g12+s->c11*g11);
+    float i11 = (wiper-s->c11)*g11;
     float feed = vf-rf*(vf-wiper)*k->feed_g;
-    float i12 = (wiper-s->c12)*(1.f/(12.f+RC(.027f)));
+    float i12 = (wiper-s->c12)*g12;
     s->c4 = 2.f*(x-feed)-s->c4;
     s->c6 += (2.f*RC(.39f)/(1.f+RC(.39f)))*(feed-s->c6);
-    s->c9 += (2.f*RC(1.f)/(1.f+RC(1.f)))*(drive-vd);
-    s->c10 += 2.f*RC(1.f)*i10;
     s->c11 += 2.f*RC(.0022f)*i11;
     s->c12 += 2.f*RC(.027f)*i12;
 
-    // Inverting summer followed by inverting active treble: positive net polarity.
-    float sum = lowpass(392.f*(ff1*(1.f/15.f)+junction*(1.f/47.f)+wiper*(1.f/27.f)+i12),
+    // Carry the inverted summer with reversed sign until the tone stage.
+    float sum = lowpass(392.f*(ff1*(1.f/15.f)+i10+i11),
                         RC(.000820f)/(392.f+RC(.000820f)),&s->sum);
+    sum = rail(sum,-11.7f,13.1f);
     float tone = k->tone_hi*sum + (1.f-k->tone_hi)*lowpass(sum,k->tone_lp,&s->tone);
-    return k->volume*(tone-lowpass(tone,k->out_lp,&s->output));
+    tone = rail(tone,-13.1f,11.7f);
+    return k->volume*(tone-lowpass(tone,RC(4.7f)/(10.56f+RC(4.7f)),&s->output));
 }
 
 INLINE float approach(float cur, float goal, float step)
@@ -181,9 +185,7 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->treble = s->target_treble;
             s->level = s->target_level;
             s->mix = s->target_mix;
-            configure(&s->coeff, s->gain, s->treble);
             configure_level(&s->coeff, s->level);
-            s->ready = 1;
         }
     }
     const float step = 1.f/(.020f*LLFX_SAMPLE_RATE);
@@ -191,10 +193,11 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         // The coefficient slew has a four-frame cadence shared by both ABI
         // lengths. With stationary pots the entire buffer uses one set.
         unsigned run = frames;
-        if (s->gain != s->target_gain || s->treble != s->target_treble) {
+        if (!s->ready || s->gain != s->target_gain || s->treble != s->target_treble) {
             s->gain = approach(s->gain, s->target_gain, 4.f*step);
             s->treble = approach(s->treble, s->target_treble, 4.f*step);
             configure(&s->coeff, s->gain, s->treble);
+            s->ready = 1;
             if (run > 4) run = 4;
         }
         frames -= run;
@@ -204,14 +207,17 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
                 configure_level(&s->coeff, s->level);
             }
             if (s->mix != s->target_mix) s->mix = approach(s->mix, s->target_mix, step);
-            float input = llfx_mono(pcm)*(1.f/8388608.f);
+            float input = llfx_pcm_to_volts(llfx_mono(pcm));
             float wet = wet_sample(&s->channel,&s->coeff,input);
+            if (s->mix == 1.f) {
+                pcm[0] = pcm[1] = llfx_volts_to_pcm(wet);
+                continue;
+            }
             if (s->mix == 0.f && s->coeff.dry_volume == 1.f) continue;
             for (unsigned ch = 0; ch < 2; ++ch) {
-                float dry = pcm[ch]*(s->coeff.dry_volume*(1.f/8388608.f));
-                float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
-                float out = mixed*8388608.f;
-                pcm[ch] = llfx_audio_sample(out);
+                float dry = llfx_pcm_to_volts(pcm[ch])*s->coeff.dry_volume;
+                float mixed = dry + s->mix*(wet-dry);
+                pcm[ch] = llfx_volts_to_pcm(mixed);
             }
         }
     }
