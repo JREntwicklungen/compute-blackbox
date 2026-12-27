@@ -87,7 +87,7 @@ static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_SAVE, LLP_LOAD, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_NAME, LLP_COLOR, LLP_SCENE, LLP_COPY_SCENE, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
-enum { PRESET_GROUP, GLOBAL_GROUP,
+enum { PRESET_GROUP, GLOBAL_GROUP, MASTER_EQ_ENTRY,
 #if COMPUTE_BLE
        BT_ENTRY,
 #endif
@@ -98,7 +98,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MASTER_EQ_SETTING=-5, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8 };
 #ifndef external_midi_ready
 #if COMPUTE_BLE
 static int external_midi_ready(void);
@@ -113,31 +113,32 @@ static int live_preset_feet(void)
 }
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
-    {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
-    {GATE_SERVICE,0,"Smart Gate"},{BUTTON_SERVICE,0,"Panel buttons"},
+    {LLP_SETTING,LLP_COLOR,"Color"},
+    {BUTTON_SERVICE,0,"Panel buttons"},
     {MIDI_SETTING,0,"MIDI Assignments"},
+    {GATE_SERVICE,0,"Smart Gate"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
-    {USB_SERVICE,USB_SEND,"USB send"},
-    {USB_SERVICE,OUTPUT,"USB return"},
+    {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
+    {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
-    {LLP_SETTING,LLP_COLOR,"Color"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
 static const SetupItem global_items[]={
-    {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},{GLOBAL_PICK,GLOBAL_RECALL,"RECALL SCENE"},
-    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
+    {CPU_SERVICE,0,"CPU usage"},
 #if COMPUTE_LIB6
     {GLOBAL_PICK,GLOBAL_BANK,"PRESET BANK"},
 #endif
-    {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
-    {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {GLOBAL_PICK,4,"MASTER RANGE"},{GLOBAL_PICK,5,"LATENCY OVERRIDE"},
-    {MASTER_EQ_SETTING,0,"Master EQ"},{MIDI_SETTING,0,"MIDI"}
+    {GLOBAL_PICK,GLOBAL_FSW,"LIVE FSW"},{GLOBAL_PICK,GLOBAL_RECALL,"RECALL SCENE"},
+    {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
+    {MIDI_SETTING,0,"MIDI"},
+    {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
+    {TUNER_SERVICE,0,"Tuner"},
+    {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"}
 };
 static unsigned setup_group;
-static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
+static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","MASTER EQ",
 #if COMPUTE_BLE
                                       "BLUETOOTH",
 #endif
@@ -161,6 +162,7 @@ static void setup_pick_turn(int step,int shifted);
 static void setup_pick_apply(void);
 static void master_eq_turn(int step);
 static void master_eq_push(void);
+static void master_eq_open(void);
 static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
@@ -652,6 +654,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==SETTINGS_HUB && setup_group==BT_ENTRY) bt_open_menu();
     else if (page==BT_VIEW) bt_menu_apply();
 #endif
+    else if (page==SETTINGS_HUB && setup_group==MASTER_EQ_ENTRY) master_eq_open();
     else if (page==SETTINGS_HUB) {setup_cursor=0; page=setup_group==ABOUT_ENTRY ? ABOUT_VIEW : SETTINGS_GROUP;}
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();

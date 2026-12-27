@@ -149,7 +149,7 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
 // The final 256 bytes are outside the Bluetooth journal. Keep the legacy
 // Global word at its original address and retain both journals on compaction.
-enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3151454d, MIDI_TAG_OLD=0x3144494d, MIDI_TAG=0x3244494d };
+enum { MASTER_EQ_FLASH_FIRST = PANEL_PREFS_HI-256, MASTER_EQ_TAG = 0x3251454d, MIDI_TAG_OLD=0x3144494d, MIDI_TAG=0x3244494d };
 typedef struct {
     uint32_t tag;
     // Legacy MIDI records have zero-filled padding. Keep their size and CRC.

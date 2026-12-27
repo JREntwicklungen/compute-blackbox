@@ -21,18 +21,15 @@ static void panel_lights(unsigned now)
     static unsigned last;
     if (!panel_dirty && now-last<50) return;
     last=now;
-    // Resolve all six LEDs in one pass. The lowest slot wins, with
-    // manual assignments taking precedence over the browsed instance.
+    // Resolve all six LEDs in one pass. Automatic groups OR enabled instances.
+    // Manual assignments still outrank the browsed instance.
     unsigned automatic=0,assigned=0,overrides=0;
     for (unsigned i=fx_live.enabled ? FX_SLOTS : 0;i--;) {
         unsigned mask=slot_buttons(&llp_edit.slot[i]);
         overrides|=mask;
         int on=fx_live.slot[i] && (fx_live.enabled & (1u<<i));
         assigned=on ? assigned|mask : assigned&~mask;
-        if (fx_live.slot[i]) {
-            unsigned bit=1u<<llfx_categories[fx_live.slot[i]->category].button;
-            automatic=on ? automatic|bit : automatic&~bit;
-        }
+        if (on) automatic|=1u<<llfx_categories[fx_live.slot[i]->category].button;
     }
     if ((page==FX_VIEW || page==FX_EDIT) && direct_key<BUTTON_NONE && shortcut_match(fx_selected,direct_key)) {
         unsigned bit=1u<<direct_key;

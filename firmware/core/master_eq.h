@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "three_band_eq.h"
 
-enum { MASTER_EQ_SLOTS = 3 };
+enum { MASTER_EQ_SLOTS = 3, MASTER_GAIN_ZERO = 12, MASTER_GAIN_MAX = 2*MASTER_GAIN_ZERO };
 typedef struct {
     ThreeBandControls slot[MASTER_EQ_SLOTS];
     uint8_t selected;
@@ -9,7 +9,8 @@ typedef struct {
 _Static_assert(sizeof(MasterEqPrefs)==16, "Master EQ preferences layout");
 
 static const MasterEqPrefs master_eq_defaults = {
-    .slot = {THREE_BAND_DEFAULTS, THREE_BAND_DEFAULTS, THREE_BAND_DEFAULTS}
+    .slot = {[0 ... MASTER_EQ_SLOTS-1] = {
+        MASTER_GAIN_ZERO, MASTER_GAIN_ZERO, MASTER_GAIN_ZERO, EQ_FREQ_DEFAULT, EQ_Q_DEFAULT}}
 };
 static MasterEqPrefs master_eq_prefs, master_eq_saved;
 // These buffers share the fixed DSP descriptor region. Startup explicitly
@@ -41,7 +42,7 @@ static int master_eq_valid(const MasterEqPrefs *prefs)
     if (prefs->selected > MASTER_EQ_SLOTS) return 0;
     for (unsigned i = 0; i < MASTER_EQ_SLOTS; ++i) {
         const ThreeBandControls *p = prefs->slot+i;
-        if (p->low > EQ_GAIN_MAX || p->mid > EQ_GAIN_MAX || p->high > EQ_GAIN_MAX ||
+        if (p->low > MASTER_GAIN_MAX || p->mid > MASTER_GAIN_MAX || p->high > MASTER_GAIN_MAX ||
             p->freq > EQ_FREQ_MAX || p->q < EQ_Q_MIN || p->q > EQ_Q_MAX) return 0;
     }
     return 1;
@@ -55,7 +56,7 @@ static void master_eq_publish(void)
     ThreeBandCoeffs *next = &master_eq_prepared[(request+1)&1];
     memset(next,0,sizeof *next);
     if (master_eq_prefs.selected)
-        eq_prepare(next, &master_eq_prefs.slot[master_eq_prefs.selected-1]);
+        eq_prepare_with_center(next, &master_eq_prefs.slot[master_eq_prefs.selected-1], MASTER_GAIN_ZERO);
     if (!memcmp(next, &master_eq_prepared[request&1], sizeof *next)) return;
     __asm__ volatile("" ::: "memory");
     master_eq_request = request+1;

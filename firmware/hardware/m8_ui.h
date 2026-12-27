@@ -921,7 +921,6 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
 
 static const char *setting_summary(const SetupItem *item,char buf[32])
 {
-    if (item->service==MASTER_EQ_SETTING) return master_eq_label(MEQ_SLOT,buf);
     if (item->service==GLOBAL_PICK) return global_label(item->field,global_value(item->field));
     if (item->service==LLP_SETTING) {
         if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
@@ -1005,6 +1004,7 @@ static __attribute__((noinline,minsize)) void settings_view(void)
 #endif
         for (unsigned i=0;i<HUB_COUNT;++i)
             line(i+first,group_names[i],MEDIUM,i==setup_group?BLK:WHT,i==setup_group?YEL:UI_CARD);
+        return;
     } else if (group) {
         char scope[16]="Preset ";
         slot_number(scope+7,llp_active);
@@ -1235,9 +1235,8 @@ static __attribute__((noinline,minsize)) void about_view(void)
         {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
         {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
         {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD " COMPUTE_LLFX_ABI,119,SMALL,YEL},
-        {"Native 48 kHz",134,SMALL,WHT},{"Elements from",150,SMALL,UI_DIM},
-        {"Open Black Box / EttoreBox",165,SMALL,WHT},{"GNU GPL V3",186,SMALL,WHT},
-        {"2026 Volgastimme",210,SMALL,WHT},{"/ Alex Knip",225,SMALL,WHT}
+        {"Native 48 kHz",134,SMALL,WHT},{"GNU GPL V3",178,SMALL,WHT},{"2026",194,SMALL,WHT},
+        {"VOLGASTIMME",210,SMALL,WHT},{"ALEX KNIP",225,SMALL,WHT}
     };
     static unsigned row;
     if (ui_screen!=ABOUT_SCREEN) {row=0; ui_screen=ABOUT_SCREEN;}
@@ -1245,7 +1244,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
     unsigned y=lines[row].y;
     const op_font *font=faces[lines[row].face];
     unsigned end=row+1<sizeof lines/sizeof *lines ? lines[row+1].y : 240;
-    unsigned mark=y==210 ? 12 : 0;
+    unsigned mark=y==194 ? 12 : 0;
     ft_box(mark,y,240-mark,lines[row].text,font,lines[row].color,BLK,1);
     if (mark) {
         // The panel font is ASCII. Draw the copyright glyph before the credit.

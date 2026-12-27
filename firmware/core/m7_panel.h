@@ -980,7 +980,7 @@ static void master_eq_turn(int step)
     } else {
         ThreeBandControls *p=&master_eq_prefs.slot[master_eq_prefs.selected-1];
         uint8_t *value;
-        int min=0, max=EQ_GAIN_MAX;
+        int min=0, max=MASTER_GAIN_MAX;
         switch (master_eq_field) {
         case MEQ_LOW: value=&p->low; break;
         case MEQ_MID: value=&p->mid; break;
@@ -1007,9 +1007,17 @@ static int master_eq_save(void)
     return !rc;
 }
 
+static void master_eq_open(void)
+{
+    llp_message=0;
+    master_eq_field=MEQ_SLOT;
+    master_eq_edit=1;
+    page=MASTER_EQ_VIEW;
+}
+
 static void master_eq_back(void)
 {
-    if (master_eq_save()) {page=SETTINGS_GROUP; llp_message=0;}
+    if (master_eq_save()) {page=SETTINGS_HUB; llp_message=0;}
     panel_dirty=1;
 }
 
@@ -1031,7 +1039,7 @@ static const char *master_eq_label(unsigned field,char *buf)
         *end++='0'+p->q%10;
         *end=0;
     } else {
-        int db=(int)(field==MEQ_LOW ? p->low : field==MEQ_MID ? p->mid : p->high)-EQ_GAIN_ZERO;
+        int db=(int)(field==MEQ_LOW ? p->low : field==MEQ_MID ? p->mid : p->high)-MASTER_GAIN_ZERO;
         char *end=buf;
         if (db) *end++=db<0 ? '-' : '+';
         memcpy(number(end,db<0 ? -db : db)," dB",4);
@@ -1051,12 +1059,6 @@ static void setup_open_item(void)
     if (item->service==MIDI_SETTING) {
         page=MIDI_VIEW;
         midi_panel_open();
-        return;
-    }
-    if (item->service==MASTER_EQ_SETTING) {
-        master_eq_field=MEQ_SLOT;
-        master_eq_edit=1;
-        page=MASTER_EQ_VIEW;
         return;
     }
     if (item->service==GLOBAL_PICK) {
