@@ -32,6 +32,11 @@ static uint32_t fl_jedec_ram(void) { return model_jedec; }
 #include "../firmware/loader/backup.h"
 #endif
 #if COMPUTE_STOCK == 2
+#if COMPUTE_DUAL
+// This model links both stages in one TU. The RAM loader owns its
+// own decoded frame, while the paired application uses local storage.
+static uint8_t ota_dec[OTA_FRAME_MAX];
+#endif
 #include "../firmware/loader/stock_usb.h"
 #endif
 

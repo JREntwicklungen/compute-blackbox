@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Run the supplied LLP2/LLP4 pair through the production LIB5 reader and PI32."""
+"""Run the supplied LLP2/LLP4 pair through the production preset reader and PI32."""
 import argparse
 from binascii import crc_hqx
 import hashlib
@@ -29,6 +29,7 @@ p.add_argument("--first", type=int, default=6000)
 p.add_argument("--tail", type=int, default=24000)
 p.add_argument("--signal", choices=["silence", "di", "attack"], default="di")
 p.add_argument("--usb", action="store_true")
+p.add_argument("--usb-rate", type=int, choices=[44100,48000], default=48000)
 p.add_argument("--align", type=int, default=0, help="Match silent slot 0 frames")
 p.add_argument("--read", action="store_true")
 p.add_argument("--history", action="store_true")
@@ -77,7 +78,10 @@ keys = [a.order[0], *"qple"]
 
 
 def make_bank(*args, **kw):
-    flash = bytearray(prepare(*args, **kw))
+    raw = prepare(*args, **kw)
+    wide = kw.get("llp6", False)
+    flash = raw[0] if wide else bytearray(raw)
+    entries = []
     bank = bytearray(20 + 8 * 700)
     struct.pack_into("<4I", bank, 0, 0x1345842, 2, (1 << len(keys)) - 1, 0)
     for i, k in enumerate(keys):
@@ -87,7 +91,16 @@ def make_bank(*args, **kw):
             data[426] = (data[426] & 248) | (PROFILES.index(fixed) + 1)
         if a.mhz == 396:
             data[434] = (data[434] & 63) | 128
-        bank[16 + i * 700 : 16 + (i + 1) * 700] = data
+        if wide:
+            # LLP4 extension bytes occupy the prefix of each LLP6 extension.
+            preset = data[:444] + b"".join(
+                data[j:j+16] + bytes(32) for j in range(444, 700, 16)
+            ) + bytes(36)
+            entries.append((i, preset))
+        else:
+            bank[16 + i * 700 : 16 + (i + 1) * 700] = data
+    if wide:
+        return flash, entries
     struct.pack_into("<I", bank, len(bank) - 4, crc_hqx(bank[4:-4], 0))
     offset = PRESETS - LIBRARY
     flash[offset : offset + 4096] = bank[:3572] + bytes([255]) * 524
@@ -210,7 +223,7 @@ sys.argv = [
     "3200" if a.usb else "1800",
 ]
 if a.usb:
-    sys.argv += ["--usb-capture", "--usb-playback"]
+    sys.argv += ["--usb-capture", "--usb-playback", "--usb-rate", str(a.usb_rate)]
 rc = cli.main()
 r = json.loads((out / "run/report.json").read_bytes())
 for e in r["events"]:

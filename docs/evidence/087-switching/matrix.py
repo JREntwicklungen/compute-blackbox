@@ -69,6 +69,7 @@ walk = [
 ]
 cases = {
     "self": [[A, C]],
+    "multi16": [[G] * 16, [G] * 16],
     "room": [["ROOM"], [], ["ROOM"]],
     "model": [[], ["NAM", C], [], ["NAM", C]],
     "light": [[], [], [G], ["MULTIGATE"], [D], [T], [D], [T]],
@@ -158,7 +159,11 @@ def bench(root, profile, label):
 
     def prepare(*args, **kw):
         raw = fixture.prepare(*args, **kw)
-        raw.extend(bytes([255]) * (0x61000 - len(raw)))
+        wide = kw.get("llp6", False)
+        if wide:
+            raw, entries = raw[0], []
+        else:
+            raw.extend(bytes([255]) * (0x61000 - len(raw)))
         for g in range((len(slots) + 7) // 8):
             bank = bytearray(20 + 8 * 736)
             n = min(len(slots) - g * 8, 8)
@@ -192,7 +197,11 @@ def bench(root, profile, label):
                     overclock="on" if case == "clock" and i == 1 else "off",
                     parameters=params,
                     dsp_limit=80,
+                    llp6=wide,
                 )
+                if wide:
+                    entries.append((i, src[1][0][1]))
+                    continue
                 magic = int.from_bytes(src[0x50000:0x50004], "little") & 0xFFFFFF
                 length = {0x504C4C: 444, 0x335842: 572, 0x345842: 700}[magic]
                 body = src[0x50010 : 0x50010 + length]
@@ -201,12 +210,14 @@ def bench(root, profile, label):
                         body[j : j + 8] + bytes(8) for j in range(444, 572, 8)
                     )
                 bank[16 + k * 736 : 16 + k * 736 + len(body)] = body
+            if wide:
+                continue
             struct.pack_into("<I", bank, len(bank) - 4, crc_hqx(bank[4:-4], 0))
             off = 0x50000 + 8192 * g
             raw[off : off + 3572] = bank[:3572]
             off = 0x5B000 + 4096 * g
             raw[off : off + len(bank) - 3572] = bank[3572:]
-        return raw
+        return (raw, entries) if wide else raw
 
     cli.prepare = prepare
     machine = root / ("machine" if profile == "unified" else "machine-modern")

@@ -11,11 +11,13 @@ from dma_recovery_matrix import PARAMS
 import master_eq_compumulator as eq
 
 
-def check(report):
+def check(report, *, recall=False):
     assert report["mode"] == "strict" and not report["failure"] and not report["diagnostics"]
     assert report["clock_mhz"] == report["capture_clock_mhz"] == 360
     assert not report["dma_gap_frames"] and not report["late_blocks"]
-    assert not report["overwritten_blocks"] and not report["masked_blocks"]
+    assert not report["overwritten_blocks"]
+    if not recall:
+        assert not report["masked_blocks"]
     assert report["minimum_slack_us"] > 0
     for key in ("runtime_deadline_misses", "fm1_cpu1_fault.count", "fm1_cpu1_mb.rejected",
                 *(f"dma{i}.faults" for i in range(8))):
@@ -59,18 +61,43 @@ def usb_scenes():
     }
 
 
-def duplex(fw, out, di, name, scenario):
+def usb_recall(path):
+    # Force cold profiling. A hot same-image switch can be shorter than
+    # a USB frame and fail to exercise the parked endpoint path.
+    drive = MODULES / "KENTAUR.llfx"
+    flash, entries = eq.prepare([], 8, library_modules=[drive], llp6=True)
+    _, loaded = eq.prepare([drive], 8, llp6=True)
+    entries.append((1, loaded[0][1]))
+    path.write_bytes(eq.lib6_fixture((flash, entries), llp6=True))
+    return {
+        "usb_attach_ms": 2200,
+        "events": [
+            {"frame": 128, "expect": {"llp_active": 0, "fx_live.enabled": 0}},
+            {"frame": 6000, "preset": 1},
+            {"frame": 9600, "expect": {"llp_active": 1, "fx_live.enabled": 1, "llp_missing": 0,
+                                       "slot0.crc": int.from_bytes(drive.read_bytes()[-4:], "little")}},
+        ],
+        "transitions": [{"start": 6000, "end": 9600, "allow": ["masked"]}],
+    }
+
+
+def duplex(fw, out, di, name, scenario, rate=48000, nor=None):
     spec = out / (name + ".json")
     spec.write_text(json.dumps(scenario))
     subprocess.run([ROOT / "tools/compumulator.sh", "run", "--mode", "strict", "--firmware", fw,
                     "--input", di, "--scenario", spec, "--out", out / name,
-                    "--usb-capture", "--usb-playback", "--warmup-ms", "3200"], check=True)
+                    "--usb-capture", "--usb-playback", "--usb-rate", str(rate), "--warmup-ms", "3200"]
+                   + (["--nor", nor] if nor else []), check=True)
     report = json.loads((out / name / "report.json").read_bytes())
-    check(report)
-    assert report["last_dma_frames"] == report["peak_dma_frames"] == scenario["dma"]
+    recall = nor is not None
+    check(report, recall=recall)
+    if recall:
+        assert report["after"]["preset_epoch"] == report["before"]["preset_epoch"] + 1
+        assert report["masked_blocks"] * 8 > 48
+    assert report["last_dma_frames"] == report["peak_dma_frames"] == (8 if recall else scenario["dma"])
     assert report["after"]["adaptive_services"] == 12
     usb = report["usb"]
-    assert usb["rate"] == 48000 and usb["packets"] == usb["out_packets"] > 0
+    assert usb["rate"] == rate and usb["packets"] == usb["out_packets"] > 0
     assert not usb["out_lost"] and not usb["underruns"]
 
 
@@ -89,3 +116,7 @@ if __name__ == "__main__":
         "events": [{"frame": 128, "expect": {"fx_live.enabled": 1, "llp_missing": 0}}],
     })
     duplex(args.firmware, args.out, args.di, "usb", usb_scenes())
+    nor = args.out / "recall.nor"
+    scenario = usb_recall(nor)
+    for rate in (44100, 48000):
+        duplex(args.firmware, args.out, args.di, f"recall-{rate}", scenario, rate, nor)
