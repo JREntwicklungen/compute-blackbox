@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "primary": ["TIME", "DIVISION", "PITCH", "REVERSE", "FEEDBACK", "WET", "DRY"],
+  "controls": {
+    "TIME": {"widget": "slider"},
+    "PITCH": {"widget": "semitones"},
+    "FEEDBACK": {"widget": "slider"},
+    "WET": {"widget": "slider"},
+    "DRY": {"widget": "slider"}
+  },
+  "setup": {"fields": ["RETRIG"]}
+}
