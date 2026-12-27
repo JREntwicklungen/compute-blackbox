@@ -316,7 +316,7 @@ async function restore({selected,updater,file,original,backup,progress,version,s
     if (switching && !continuing)
       state.remember({archive,version,serviceID,action:snapshot ? "backup" : "stock"});
     if (!await approveStock()) return false;
-    if (!continuing && serviceID===readerID)
+    if (!continuing && serviceRole(serviceID)===readerID)
       await revalidateStaged(service,archive,progress);
   }
   const next=handoff(updater,service);

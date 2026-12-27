@@ -3,7 +3,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-a8f7a78f36be";
+import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-908bcd87606c";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";

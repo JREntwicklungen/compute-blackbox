@@ -32,7 +32,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
         headers = {"Access-Control-Allow-Origin": ORIGIN}
         page.route("https://*.aliyuncs.com/**/BlackBox.fwsc", lambda r: r.fulfill(path=fw, headers=headers))
         page.route("https://*.aliyuncs.com/**/M-EFCS.zip", lambda r: r.fulfill(body=sounds, headers=headers))
-    for name in ("direct20","direct20stage","direct20service","direct20plan","lay23","lay23.tr","lay20","lay20.tr","layout-ufw","input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup"):
+    for name in ("direct20","direct20stage","direct20service","direct20plan","lay23","lay23.tr","lay20","lay20.tr","layout-ufw","input","service","service-stage","transfer","reader-stage","reader","source.compute-device", "usb-test-stage", "usb", "usb-tr", "usb-backup", "backup", "current-usb", "current-stage", "current-tr", "current-backup"):
         page.route(ORIGIN + "/test-" + name,
                    lambda route: route.fulfill(body=(work/route.request.url.split("/test-",1)[1]).read_bytes()))
     page.add_init_script("""window.midi={inputs:new Map(),outputs:new Map()};
@@ -53,7 +53,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
       const {Updater,pack7,unpack7,TIMING}=standard;
       TIMING.afterUpgrade=TIMING.afterStep1=TIMING.afterWrite=0;
       const load=async path=>new Uint8Array(await (await fetch("./test-"+path)).arrayBuffer());
-      const [source,raw,service,transfer,backup,original]=await Promise.all((direct?["direct20","direct20stage","direct20service","direct20plan"]:bench?["input","lay"+src,"layout-ufw","lay"+src+".tr"]:isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","usb-test-stage","usb","usb-tr","usb-backup","backup"]).map(load));
+      const [source,raw,service,transfer,backup,original]=await Promise.all((direct?["direct20","direct20stage","direct20service","direct20plan"]:bench?["input","lay"+src,"layout-ufw","lay"+src+".tr"]:isBackup?["input","service-stage","service","transfer","reader-stage","source.compute-device"]:["input","current-stage","current-usb","current-tr","current-backup","backup"]).map(load));
       const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
       const check=(v,msg)=>{if(!v) throw Error(msg)};
       window.model={id:"BlackBox_972",captures:0,upgrades:0,reads:0,interrupt:true};
@@ -61,7 +61,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
       if (bench) Object.assign(m,{id:"BlackBox_0"+src,interrupt:false});
       if (direct) Object.assign(m,{id:"BlackBox_974",direct:true});
       if (!isBackup) m.clearScratch=()=>source.fill(255,0xe0000,0xe5000);
-      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_009":"ota-COMPUTE-USB_004";
+      const writer="ota-COMPUTE-Backup_004", reader=direct?"ota-COMPUTE-Legacy_008":bench?"ota-COMPUTE-Factory_009":isBackup?"ota-COMPUTE-USB_004":"ota-COMPUTE-USB_005";
       const inService=()=>m.id===writer || m.id===reader;
       const readService=isBackup && await load("reader");
       const port=(id,name)=>({id,name,state:"connected",open:async()=>{}});
@@ -254,7 +254,8 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(page.locator("#d-fw")).to_have_text("COMPUTE · Version unknown")
     expect(go).to_be_enabled()
     assert page.evaluate("!model.storageRead")
-    expect(page.locator("#install")).to_be_enabled()
+    # BlackBox_972 has no direct route to LIB6. Stock recovery remains available.
+    expect(page.locator("#install")).to_be_disabled()
     page.locator("#action-stock").click()
     expect(message).to_contain_text("No compatible editor")
     expect(go).to_be_enabled()
@@ -262,6 +263,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.locator("#connect").click()
     expect(page.locator("#stock-verify")).to_be_visible()
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + "0.8.9")
+    expect(page.locator("#install")).to_be_enabled()
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()
@@ -296,13 +298,14 @@ def run(browser, fw=None, zipfile=None, mode=None):
     expect(message).to_contain_text("Transfer stopped", timeout=60000)
     expect(go).to_have_text("Resume restore")
     assert len(dialogs) == 1 and page.evaluate("model.saved && model.upgrades===2")
-    page.locator("#stock-backup").set_input_files(work/"usb-backup")
+    page.locator("#stock-backup").set_input_files(work/"current-backup")
     expect(page.locator("#stock-leave")).to_be_visible()
     page.evaluate("model.interrupt=false")
     go.click()
     expect(message).to_contain_text("All 120", timeout=30000)
     expect(page.locator("#stock-verify")).to_be_visible()
-    assert len(dialogs)==1 and page.evaluate("model.captures===2 && model.reads===560")
+    assert len(dialogs)==1, dialogs
+    assert page.evaluate("[model.captures,model.reads]")==[2,560], page.evaluate("[model.captures,model.reads]")
     page.evaluate("model.badSound=true")
     page.locator("#stock-verify").click()
     expect(message).to_contain_text("differs")

@@ -6,7 +6,7 @@ import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import {stageGuard} from "../web/stock.js";
 import {Updater} from "../web/pxota.js";
-import {officialImage,serviceImage,stockPlan,readerID as usbID,targets,targetFor} from "../web/stock-plan.js";
+import {officialImage,serviceImage,stockPlan,currentService,revisionPaths,readerID as usbID,targets,targetFor} from "../web/stock-plan.js";
 import {factoryBank} from "../web/stock-assets.js";
 import {deviceArchive} from "../web/recovery.js";
 import {enc,crc16,logicalImage,sha256hex,ufwEntries} from "../web/pxpkg.js";
@@ -100,6 +100,16 @@ test(2,"input","usb","stage","usb-test-stage");
 const staged=read(work+"usb-test-stage"), usbBackup=await archive(staged);
 const usbTransfer=await stockPlan(usbBackup,image,bank,usb);
 write("usb-backup",usbBackup); write("usb-tr",usbTransfer);
+// Browser starts the current reader. Retain the previous staged image for resume tests.
+const reader=currentService(usbID);
+const latest=await serviceImage(read("web/"+revisionPaths[reader]),reader);
+write("current-usb",latest);
+test(2,"input","current-usb","stage","current-stage");
+const currentBackup=await archive(read(work+"current-stage"));
+write("current-backup",currentBackup);
+write("current-tr",await stockPlan(currentBackup,image,bank,latest));
+test(2,"input","current-usb","current-tr","current-out");
+assert.deepEqual(read(work+"current-out"),want);
 assert.deepEqual(usbTransfer,await stockPlan(backup,image,bank,usb));
 // V20 is larger than COMPUTE. A non-stock tail used to block the restore.
 const short=seed.slice();
