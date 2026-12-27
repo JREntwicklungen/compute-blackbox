@@ -28,6 +28,7 @@ static int fx_phased(const uint8_t *p) { return p[35]==2 || fx_exchange(p); }
 #include "midi.h"
 #include "attack.h"
 #include "llfx_category.h"
+_Static_assert(LLFX_CAT_COUNT<=64,"category shares a byte with DMA evidence");
 static unsigned clock_actual_mhz, clock_domain=360;
 static const char *clock_notice;
 static void preset_clock_set(unsigned target);
@@ -87,7 +88,7 @@ typedef struct {
     union { uint16_t peak_skip, blocked_mode; };
     uint8_t dynamic_latency, foot_cc; // one-based CC field
     uint32_t midi_read, midi_reset;
-    uint8_t midi_flags, category;
+    uint8_t midi_flags, category:6, hint_hit:1;
     uint8_t free_rate_field;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
@@ -1088,6 +1089,8 @@ static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
 #endif
 
 enum { DMA_EDIT, DMA_HOLD, DMA_TOGGLE, DMA_TOPOLOGY, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK, DMA_RECOVER };
+// Foreground provenance only. MIDI CC also uses DMA_TOGGLE.
+enum { DMA_USER_ENABLE=8 };
 #if COMPUTE_ADAPTIVE
 static unsigned fx_publish_route(const FxSetup *next,int transition);
 static unsigned fx_publish(const FxSetup *next);
@@ -1307,7 +1310,22 @@ static unsigned fx_publish_route(const FxSetup *next, int transition)
     FxInstance *nam=nam_requested(next);
     if (nam) nam_trace_attempt(nam->image,nam);
 #endif
+#if DMA_EVIDENCE
+    unsigned serial=dma_serial;
+#endif
     unsigned rc=fx_apply_route(next,transition);
+#if DMA_EVIDENCE
+    // Lane ownership and workspace checks can reject the edit before
+    // plan_graph_for. Keep these separate from a measured DMA failure.
+    if (rc && serial==dma_serial && rc!=FX_PARALLEL && rc!=FX_BOUNDS) {
+        GraphKey key=graph_key(next,requested_services());
+        DmaEvent event={0};
+        for (unsigned j=0;j<5;++j) event.row[j].reason=EV_RESOURCE;
+        dma_record(&event,&key,transition==DMA_USER_ENABLE ? DMA_TOGGLE : transition,
+                   active_mode,0,-1,0,0,PROBE_RESOURCES,0,dma_source());
+        dma_last()->status=rc;
+    }
+#endif
 #if FM1_CPU1_RECORD
     if (nam) {
         fm1_irq_off();
@@ -1698,6 +1716,7 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
     for (unsigned i=0;i<HINT_COUNT;++i) {
         const FxHint *h=hints+i;
         if (h->crc==fresh->crc && h->key==key && h->crc) {
+            fresh->hint_hit=1;
             fresh->ticks8=h->t8;
             fresh->ticks16=h->t16;
             return;
@@ -2100,5 +2119,8 @@ static unsigned fx_toggle(unsigned slot)
 {
     FxSetup next = fx_live;
     next.enabled ^= 1u << slot;
+#if COMPUTE_M7
+    if (!fx_live.enabled) return fx_publish_route(&next,DMA_USER_ENABLE);
+#endif
     return fx_publish_route(&next,DMA_TOGGLE);
 }
