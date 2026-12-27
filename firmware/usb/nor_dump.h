@@ -3,8 +3,9 @@
 // Polling TIMER5, watchdog and the USB MIDI endpoints continue independently.
 enum { NOR_DUMP=61, NOR_OPEN=65535, NOR_CLOSE=65534, NOR_PAGE=128, NOR_PAGES=8192 };
 
-static void nor_request(const uint8_t *first, unsigned length)
+static void nor_request(uint8_t *ota_dec, unsigned length)
 {
+    const uint8_t *first=ota_dec+6;
     uint8_t reply[8+NOR_PAGE];
     uint32_t owner=fx_u32(first+1), reset=usb.resets, touched=usb_ms;
     unsigned next=0;
@@ -46,7 +47,7 @@ static void nor_request(const uint8_t *first, unsigned length)
         fm1_wdt_feed();
         usb.ota_req=usb.uboot_req=0;
         if (!usb.config || usb.suspended || usb.resets!=reset || usb_ms-touched>=10000u) break;
-        unsigned decoded=ota_take();
+        unsigned decoded=ota_take_into(ota_dec);
         p=decoded>=14 && ota_dec[2]==FX_COMMAND && ota_dec[6]==NOR_DUMP ? ota_dec+6 : NULL;
         if (p) length=decoded-7;
     }

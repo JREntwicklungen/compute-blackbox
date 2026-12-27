@@ -353,6 +353,9 @@ static __attribute__((minsize)) void run(void)
 #endif
 #if COMPUTE_M7
         split_service();
+        // A successful warm recall can ramp before the next 10 ms panel
+        // poll. A second park to bind an IR replaces the restart marker.
+        if (store_audio_restarted==STORE_AUDIO_RECALLED) fade_from_silence();
         llp_idle_service();
 #endif
         uint32_t now = usb_ms;

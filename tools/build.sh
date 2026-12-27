@@ -147,7 +147,9 @@ build_id=$id
 if [ "$expanded" = 1 ]; then
     # The embedded identity follows application inputs. Repackaging or
     # changing a standalone RAM service does not create a new application.
-    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware sdk/llfx third_party tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py ":(exclude)firmware/loader" 2>/dev/null || echo unknown)
+    # The firmware includes SDK headers. Changes to the host LLFX packer
+    # and its documentation alone must not relabel an already built pair.
+    build_id=$(git log -1 --format=%h --abbrev=12 -- firmware 'sdk/llfx/*.h' third_party tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py ":(exclude)firmware/loader" 2>/dev/null || echo unknown)
 fi
 cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$build_id"

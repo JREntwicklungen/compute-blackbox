@@ -60,9 +60,12 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
 #if COMPUTE_NOR_DUMP
 #include "nor_dump.h"
 #endif
-static void fx_service(void)
+static __attribute__((noinline)) void fx_service(void)
 {
-    unsigned decoded = ota_service();
+    // The IRQ keeps the packed frame until ota_take_into releases it.
+    // Only this foreground request (including a NOR session) needs the copy.
+    uint8_t ota_dec[OTA_FRAME_MAX];
+    unsigned decoded = ota_service_into(ota_dec);
     if (decoded >= 14 && ota_dec[2] == FX_COMMAND) {
 #if COMPUTE_M6
 #if COMPUTE_BLE
@@ -78,7 +81,7 @@ static void fx_service(void)
         }
 #endif
 #if COMPUTE_NOR_DUMP
-        if (p[0]==NOR_DUMP) { nor_request(p,decoded-7); return; }
+        if (p[0]==NOR_DUMP) { nor_request(ota_dec,decoded-7); return; }
 #endif
         unsigned status=usb_transfer_request(p);
         if (status) {

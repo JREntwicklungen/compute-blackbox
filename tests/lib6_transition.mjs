@@ -8,7 +8,7 @@ import {readFileSync as file,writeFileSync,mkdirSync} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import {crc16,sha256hex,ufwEntries,verifyPackage} from "../web/pxpkg.js";
 import {deviceArchive,inspectDevice} from "../web/recovery.js";
-import {currentService,revisionPaths,checkNativeBackup,up6,down6,transitionPlan,serviceImage} from "../web/stock-plan.js";
+import {currentService,revisionPaths,checkNativeBackup,up6,down6,transitionPlan,serviceImage} from "../web/stock-plan.js?v=backup-089-pono";
 import {encodeLibrary,readLibrary} from "../web/lib6.js";
 const path="build/lib6-test/";
 mkdirSync(path,{recursive:true});
@@ -105,6 +105,7 @@ for(const modern of [0,1]) {
     assert.equal(await checkNativeBackup(await archive(wide.target),lookup),candidate.version);
     await assert.rejects(transitionPlan(await archive(wide.target),await archive(wide.target),down,a),/pre-upgrade/);
     await check("up",old,up,wide,candidate);
+    save("llp6-"+suffix,wide.target);
   }
   // Leave the original 0.8.5 source for the exhaustive and ROM fixtures.
   await check("up",old,up,next,e);

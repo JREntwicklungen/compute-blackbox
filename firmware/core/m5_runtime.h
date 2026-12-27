@@ -610,19 +610,22 @@ static int fx_label(const uint8_t *p, unsigned n)
 static uint32_t fx_crc_update(uint32_t crc,const uint8_t *p,unsigned n)
 {
 #if COMPUTE_LIB6
-    // Same reflected CRC32, four bits per step. A 64-byte read-only table
-    // avoids a byte table in SRAM. Also works on unaligned tail fragments.
-    static const uint32_t nibble[16]={
-        0x00000000u,0x1db71064u,0x3b6e20c8u,0x26d930acu,
-        0x76dc4190u,0x6b6b51f4u,0x4db26158u,0x5005713cu,
-        0xedb88320u,0xf00f9344u,0xd6d6a3e8u,0xcb61b38cu,
-        0x9b64c2b0u,0x86d3d2d4u,0xa00ae278u,0xbdbdf21cu,
+    // Reflected CRC32. Expand each row at compile time in XIP. The
+    // low and high nibble contributions combine linearly, even for
+    // unaligned fragments and incremental NOR reads.
+#define CRC_ROW(x) \
+    (x)^0x00000000u,(x)^0x77073096u,(x)^0xee0e612cu,(x)^0x990951bau, \
+    (x)^0x076dc419u,(x)^0x706af48fu,(x)^0xe963a535u,(x)^0x9e6495a3u, \
+    (x)^0x0edb8832u,(x)^0x79dcb8a4u,(x)^0xe0d5e91eu,(x)^0x97d2d988u, \
+    (x)^0x09b64c2bu,(x)^0x7eb17cbdu,(x)^0xe7b82d07u,(x)^0x90bf1d91u
+    static const uint32_t table[256]={
+        CRC_ROW(0x00000000u),CRC_ROW(0x1db71064u),CRC_ROW(0x3b6e20c8u),CRC_ROW(0x26d930acu),
+        CRC_ROW(0x76dc4190u),CRC_ROW(0x6b6b51f4u),CRC_ROW(0x4db26158u),CRC_ROW(0x5005713cu),
+        CRC_ROW(0xedb88320u),CRC_ROW(0xf00f9344u),CRC_ROW(0xd6d6a3e8u),CRC_ROW(0xcb61b38cu),
+        CRC_ROW(0x9b64c2b0u),CRC_ROW(0x86d3d2d4u),CRC_ROW(0xa00ae278u),CRC_ROW(0xbdbdf21cu),
     };
-    while (n--) {
-        crc^=*p++;
-        crc=(crc>>4)^nibble[crc&15];
-        crc=(crc>>4)^nibble[crc&15];
-    }
+#undef CRC_ROW
+    while (n--) crc=(crc>>8)^table[(crc^*p++)&255];
 #else
     for (unsigned i = 0; i < n; ++i) {
         crc ^= p[i];
@@ -1405,7 +1408,28 @@ static int fx_overlap(uintptr_t pos, unsigned size, const void *ptr, unsigned le
     return length && pos<at+length && at<pos+size;
 }
 
-static __attribute__((noinline,minsize)) uint8_t *fx_find_room_except(const FxSetup *next, unsigned size, int state, int high, const void *ignore)
+#if COMPUTE_LIB6
+// A verified code image may outlive its graph. Never pin an idle image or
+// resurrect its DSP state. All code-arena leases (including high-end SPL
+// and admission scratch) invalidate overlapping descriptors before use.
+static uint32_t fx_generation[FX_BANKS];
+#endif
+static uint8_t *fx_lease(uintptr_t pos,unsigned size,int state)
+{
+#if COMPUTE_LIB6
+    if (!state) for (unsigned i=0;i<FX_BANKS;++i) {
+        if (!fx_generation[i]) continue;
+        const uint8_t *image=fx_instances[i].image;
+        if (fx_overlap(pos,size,image,fx_u32(image+8)))
+            fx_generation[i]=0;
+    }
+#else
+    (void)size; (void)state;
+#endif
+    return (uint8_t *)pos;
+}
+
+static __attribute__((noinline,minsize)) uint8_t *fx_scan_room(const FxSetup *next, unsigned size, int state, int high, const void *ignore)
 {
     uintptr_t base=(uintptr_t)(state ? fx_state_pool : _llfx_banks);
     uintptr_t end=base+(state ? sizeof fx_state_pool : FX_POOL_BYTES);
@@ -1468,6 +1492,12 @@ static __attribute__((noinline,minsize)) uint8_t *fx_find_room_except(const FxSe
     }
     return 0;
 }
+static uint8_t *fx_find_room_except(const FxSetup *next,unsigned size,int state,int high,const void *ignore)
+{
+    uint8_t *room=fx_scan_room(next,size,state,high,ignore);
+    return room ? fx_lease((uintptr_t)room,size,state) : NULL;
+}
+
 static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
 {
     return fx_find_room_except(next,size,state,high,NULL);
@@ -1691,15 +1721,32 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 }
 #endif
 
-#if COMPUTE_LIB6
-// Foreground provenance lives outside .fx_states (executable bank capacity).
-// Zero means unverified, including temporary uploads and recycled instances.
-static uint32_t fx_generation[FX_BANKS];
+#if COMPUTE_M7
+static void fx_bind_patterns(FxInstance *fresh)
+{
+    const uint8_t *image=fresh->image;
+    const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
+    memcpy(fresh->value+(fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS+fx_service_shift(image) : LLFX_SEQUENCE_PATTERNS),&bank,sizeof bank);
+}
 #endif
+
+static unsigned fx_assign(FxSetup *next,FxInstance *fresh,unsigned slot,unsigned parallel)
+{
+    next->slot[slot] = fresh;
+    next->enabled |= 1u << slot;
+    next->parallel = parallel;
+    if (!parallel) {
+        next->pre=next->mid=next->end=next->mix_code=0;
+#if COMPUTE_M7
+        next->mode=next->manual=0;
+#endif
+    }
+    return FX_OK;
+}
 
 // Internal hand-off from fx_validate or store_file in the same foreground
 // transaction. Never hold this view across writes to the transfer buffer.
-typedef struct { const uint8_t *bytes; } FxCheckedImage;
+typedef struct { const uint8_t *bytes; unsigned resident; } FxCheckedImage;
 
 static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxCheckedImage checked,
                                                        unsigned slot, unsigned parallel)
@@ -1739,19 +1786,10 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
         unsigned other = 0;
         while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
         if (other < FX_SLOTS) continue;
-        next->slot[slot] = current;
-        next->enabled |= 1u << slot;
-        next->parallel = parallel;
-        if (!parallel) {
-            next->pre=next->mid=next->end=next->mix_code=0;
-#if COMPUTE_M7
-            next->mode=next->manual=0;
-#endif
-        }
-        return FX_OK;
+        return fx_assign(next,current,slot,parallel);
     }
 #endif
-    const uint8_t *image = 0;
+    const uint8_t *image = NULL;
     uint8_t *free_bank = 0;
     FxInstance *fresh = 0;
 #if COMPUTE_ADAPTIVE
@@ -1822,8 +1860,19 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
     }
 #endif
     if (!image) {
-        memcpy(free_bank, file, len);
-        FX_CODE_SYNC();
+        // Preserve first-fit packing even when the previous placement
+        // is idle. Source and destination may partially overlap.
+        if (free_bank!=file) {
+#if COMPUTE_LIB6
+            if (checked.resident) {
+                if (len>MICRO_START) micro_cached=0;
+                memcpy(fx_transfer,file,len);
+                file=fx_transfer;
+            }
+#endif
+            memcpy(free_bank,file,len);
+            FX_CODE_SYNC();
+        }
         image = free_bank;
     }
 #if COMPUTE_LIB6
@@ -1846,8 +1895,7 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
     if (fx_sequence(image)) {
         fresh->hold_field=fx_seq_ref(fresh,2);
         fresh->free_rate_field=fx_seq_ref(fresh,1);
-        const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
-        memcpy(fresh->value+(fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS+fx_service_shift(image) : LLFX_SEQUENCE_PATTERNS),&bank,sizeof bank);
+        fx_bind_patterns(fresh);
     }
     if (image[33]>=3) {
         for (unsigned i=0;i<image[32];++i) {
@@ -1981,16 +2029,7 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
     }
     memset(fresh->state, 0, fx_state_bytes(image));
 #endif
-    next->slot[slot] = fresh;
-    next->enabled |= 1u << slot;
-    next->parallel = parallel;
-    if (!parallel) {
-            next->pre=next->mid=next->end=next->mix_code=0;
-#if COMPUTE_M7
-            next->mode=next->manual=0;
-#endif
-        }
-    return FX_OK;
+    return fx_assign(next,fresh,slot,parallel);
 }
 
 // Untrusted upload, boot chain and editor inputs always validate here.
@@ -2004,7 +2043,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
 #endif
         return status;
     }
-    return fx_stage_image(next,(FxCheckedImage){file},slot,parallel);
+    return fx_stage_image(next,(FxCheckedImage){.bytes=file},slot,parallel);
 }
 
 #if COMPUTE_M7

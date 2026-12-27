@@ -60,7 +60,7 @@ static __attribute__((noinline,minsize)) unsigned chain_order(FxSetup *next,cons
     unsigned rc;
     if (entry<STORE_SLOTS) {
         // chain_add owns the checked transfer until this publication.
-        rc=fx_stage_image(next,(FxCheckedImage){fx_transfer},insert,next->parallel);
+        rc=fx_stage_image(next,(FxCheckedImage){.bytes=fx_transfer},insert,next->parallel);
         if (!rc) rc=fx_publish_loaded(next);
         if (rc) fade_from_silence();
     } else rc=fx_publish_route(next,DMA_TOPOLOGY);

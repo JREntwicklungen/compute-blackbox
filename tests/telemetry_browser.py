@@ -32,7 +32,7 @@ def run(browser):
 
     handshake = [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]
     with page.expect_request(lambda request: urlsplit(request.url).path == "/pxota.js") as pxota:
-        # The mocked 976 updater is LIB6 and has no migration or filesystem API.
+        # Use a compatible LLP6 source for this filesystem-free telemetry test.
         page.goto(ORIGIN + "/index.html?version=0.8.3-fix")
     page.evaluate("""async ([url, handshake, app, loader]) => {
         const {Updater, pack7, unpack7} = await import(url);
@@ -44,7 +44,7 @@ def run(browser):
                 const header = unpack7(frame.slice(1, -1)).slice(6, 13);
                 if (![9,43].includes(header[0])) throw Error('Unexpected MIDI command');
                 const info = header[0]===43 ? [0,0,0,0,1,0,0,0,144,65,0] : header[5] === 1
-                    ? new TextEncoder().encode('COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
+                    ? new TextEncoder().encode('COMPUTE|0.9.3|Legacy|LIB6|1.6|b7e06875a5f1')
                     : [16, 255, 1, 255, 255, 255, 128];
                 const body = [...header, 0, ...info];
                 input.onmidimessage({data: [

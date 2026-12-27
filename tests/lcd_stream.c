@@ -41,17 +41,17 @@ static void fm1_wdt_feed(void) {}
 #include "../firmware/hardware/lcd_stream.h"
 int main(void)
 {
-    _Static_assert(sizeof lbuf==2048,"LCD SRAM budget");
+    _Static_assert(sizeof lbuf==768,"LCD SRAM budget");
     for (unsigned w=1;w<=240;w++) for (unsigned h=1;h<=240;h+=11) {
         count=packets=solid=0;
         lcd_win(240-w,240-h,w,h);
         for (unsigned i=0;i<w*h;++i) lcd_px(i*71u);
         lcd_end();
-        assert(!pending && count==w*h && packets==(w*h+511)/512);
+        assert(!pending && count==w*h && packets==(w*h+191)/192);
         count=packets=0;
         solid=1;
         lcd_rect(240-w,240-h,240,240,0x7de2);
-        assert(!pending && count==w*h && packets==(w*h+1023)/1024);
+        assert(!pending && count==w*h && packets==(w*h+383)/384);
     }
     puts("PASS deferred SPI reads, double buffering, clipped solid fills and stream tails");
 }

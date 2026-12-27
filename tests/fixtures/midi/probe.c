@@ -7,8 +7,9 @@ static void probe(const uint8_t *p,unsigned output)
     LlfxMidiBlock *m=llfx_midi(p);
     if (!m) return;
     for (unsigned i=0;i<m->count;++i) {
-        const LlfxMidiEvent *event=&m->input[i];
-        llfx_midi_send(m,output,llfx_midi_offset(m,event),event->bytes,event->length);
+        // abi16_profiles builds this same probe with the compact event layout.
+        unsigned length=m->compact ? m->events[i].length : m->input[i].length;
+        llfx_midi_send(m,output,llfx_midi_event_offset(m,i),llfx_midi_bytes(m,i),length);
     }
 }
 

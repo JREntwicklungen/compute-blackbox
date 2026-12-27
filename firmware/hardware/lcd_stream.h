@@ -3,7 +3,7 @@
 // SPI before any buffer is reused. While streaming, only write the half
 // not owned by the controller. A solid rectangle owns the whole array:
 // fill it once before launch and resend immutable chunks until drained.
-enum { LBUF_PX=512, RECT_PX=2*LBUF_PX };
+enum { LBUF_PX=192, RECT_PX=2*LBUF_PX };
 static uint8_t lbuf[2][LBUF_PX * 2u] __attribute__((aligned(4)));
 static uint32_t lb_i;
 static uint32_t lb_n;

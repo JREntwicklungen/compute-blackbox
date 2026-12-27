@@ -1130,12 +1130,25 @@ static void midi_in_event(uint32_t pkt)                 /* one USB-MIDI event pa
  * 8 slots stay for TRS MIDI, which shares the ring and cannot wait (31250 baud: about 3 messages a half).
  * The update loader never drains the ring (it wants SysEx only): no back-pressure there. */
 #define EP1_ROOM (16u + 8u)
+// Only active OUT packets need the MIDI parser, not every USB poll.
+#if COMPUTE_M7 && COMPUTE_UNIFIED && FELUCCA_OTA
+__attribute__((noinline,section(".xip_cold")))
+#endif
 static int ep1_take(const uint8_t *b, uint32_t n)
 {
     uint32_t i;
 #ifndef FELUCCA_LOADER
     if (MQ - (mi_w - mi_r) < EP1_ROOM)
         return 0;
+#if COMPUTE_M7 && FELUCCA_OTA
+    // A redraw can outlast the gap between editor chunks. Leave a new
+    // service SysEx at EP1 until the foreground releases the packed frame.
+    // Check before consuming any events so a retry never duplicates notes.
+    if (sx_ready)
+        for (i = 0; i + 3u < n; i += 4u)
+            if (b[i] == 4 && b[i+1] == 0xf0 && b[i+2] == 0 && b[i+3] == 0x32)
+                return 0;
+#endif
 #endif
     for (i = 0; i + 3u < n; i += 4u)
         midi_in_event((uint32_t)b[i] | (uint32_t)b[i + 1] << 8 | (uint32_t)b[i + 2] << 16 | (uint32_t)b[i + 3] << 24);

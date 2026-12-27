@@ -19,6 +19,15 @@ spec.loader.exec_module(runner)
 
 
 class Selection(unittest.TestCase):
+    def test_clean_editor_and_browser(self):
+        workflow = (root / ".github/workflows/agent-checks.yml").read_text()
+        for group in ("editor", "browser"):
+            self.assertIn(f'. == "{group}"', workflow)
+            self.assertIn("spl2-test", runner.host_fixtures([group]))
+        self.assertTrue({"unified-store-test", "lib6-store-test"} <= runner.host_fixtures(["editor"]))
+        self.assertIn("lib6-store-test", runner.host_fixtures(["native-installer"]))
+        self.assertFalse(runner.host_fixtures(["installer"]))
+
     def test_native_profiles(self):
         workflow = (root / ".github/workflows/agent-checks.yml").read_text()
         self.assertIn("default: " + runner.PROFILE, workflow)
