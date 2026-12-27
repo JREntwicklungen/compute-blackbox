@@ -485,8 +485,13 @@ static void recall_each_bank(LlpPreset p)
     assert(bank_active==1 && llp_active==9);
     midi_command(1,0,0xb00b);
     midi_command(1,0,0x20b00b);
-    midi_command(1,0,0x05c00c); // Empty
-    assert(bank_active==1 && llp_active==9);
+    preset_change=PRESET_FOOT_CONFIRM;
+    llp_edit.scene_color[0]^=1;
+    assert(sound_changed());
+    midi_command(1,0,0x05c00c); // Empty, must not interrupt a dirty sound
+    assert(bank_active==1 && llp_active==9 && page!=CONFIRM_VIEW);
+    llp_edit.scene_color[0]^=1;
+    preset_change=PRESET_AUTO_DISCARD;
     midi_command(1,0,0x24c00c);
     assert(llp_active==36);
     midi_global.value[MIDI_BANK_NEXT]=41;

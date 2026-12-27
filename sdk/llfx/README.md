@@ -1,5 +1,7 @@
 # LLFX SDK — native DSP modules for COMPUTE
 
+[Experimental ABI 1.6, 512-bit snapshots and UI 4](ABI16.md)
+
 LLFX is COMPUTE's native, independently installable effect format for the supported AC791N Black Box. The current 48 kHz runtime loads compatible pi32v2 executable modules into SRAM, with metadata-driven controls, per-instance state and resource/deadline admission. Modules can be installed in Flash and used by saved LLP presets; compatible firmware also supports temporary RAM loads.
 
 The SDK describes ABI versions and execution profiles, synchronous processing, asynchronous CPU1 wet work, split convolution and host clock/footswitch services. LLFX 1.4 supports extended control descriptors and newer execution profiles; micro presets extend the container independently. Use the capability requirements of the module rather than assuming every historical firmware accepts it. The following sections preserve build-specific protocol details and older examples for compatibility.

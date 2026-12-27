@@ -66,3 +66,21 @@ Read `voice_count` and update `voices[i]` in the current job. Each entry starts 
 Managed producers must use targets for notes and bends. Raw output is still available for CC and other messages. Foreground sends releases before the next attacks and coalesces intermediate bends. CPU1 jobs publish only on accepted completion. Never retain the block pointer after a job. See the [six-channel example](../../tests/fixtures/midi/poly.c) and its [manifest](../../tests/fixtures/midi/poly.json).
 
 Preset control uses the same receive channel on USB and BLE. Program Change 0–39 selects preset 00–39. New presets use CC16 for scenes A–D with values 0–3. Existing presets use their stored Scene CC. See [LLP MIDI controls](../../docs/LLP.md#midi).
+
+## COMPUTE bank commands in 0.9.0
+
+Send CC0 value 0, CC32 value 0–7, then Program Change 0–39 on one
+channel and transport. Bank selection is deferred to that PC. A bare PC
+uses the active bank. A partial, invalid or claimed sequence consumes the
+next PC without changing sounds. A fresh CC0 restarts selection.
+USB and BLE each keep channel-local state even under OMNI. Disconnect or
+a receive-channel change resets pending selection.
+
+MIDI Learn, global commands, preset assignments and enabled FOOT CC
+bindings take priority over CC0/32. The normal LLFX MIDI stream remains
+available. Release both numbers on the selected channel to use Bank Select.
+The two additional global commands BANK PREV and BANK NEXT default to OFF.
+Send a press (64–127) then release (0–63). They skip missing and empty banks
+and recall the last used position, subject to the usual unsaved changes policy.
+Chocolate Advanced Custom can insert the complete three-message selection
+or a press/release pair for the CC assigned on the pedal.

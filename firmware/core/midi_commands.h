@@ -178,6 +178,7 @@ static unsigned confirm_bank_target;
 static unsigned midi_recall(unsigned b,unsigned target)
 {
     if (page==CONFIRM_VIEW || !llp_ready || !bank_counts[b]) return FX_OK;
+    if (target<LLP_SLOTS && !(bank_present[b][target/8]&(1u<<(target%8)))) return FX_OK;
     if (b==bank_active) {
         if (!llp_exists(target)) return FX_OK;
         return preset_change!=PRESET_AUTO_DISCARD && sound_changed() ? request_preset(ASK_LOAD,target) : llp_apply(target);

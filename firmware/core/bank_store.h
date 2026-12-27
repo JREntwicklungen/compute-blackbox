@@ -13,6 +13,9 @@ typedef struct {
 } BankHeader;
 _Static_assert(sizeof(BankHeader)==96 && sizeof(BankHeader)+BANK_ROWS*sizeof(LlpPreset)==STORE_PAYLOAD,"BNK7");
 static uint8_t bank_pages[BANK_COUNT][BANK_PAGES], bank_counts[BANK_COUNT], bank_pos[40], bank_spare;
+// Mount already checks these bits for duplicates. Keep them to reject a
+// cross-bank PC before asking to discard edits or parking the audio engine.
+static uint8_t bank_present[BANK_COUNT][5];
 static unsigned bank_tick(const BankHeader *h) { return h->generation; }
 static void bank_set_tick(BankHeader *h,unsigned n) { h->generation=n; }
 static unsigned bank_header(unsigned s,BankHeader *h)
@@ -114,7 +117,8 @@ static unsigned llp_mount(void)
     if (!bank_spare) return FX_DAMAGED;
 
     for (unsigned b=0;b<BANK_COUNT;++b) {
-        uint8_t seen[5]={0};
+        uint8_t *seen=bank_present[b];
+        memset(seen,0,5);
         for (unsigned g=0;g<BANK_PAGES;++g) {
             if (!(bank_mask(&library.bank[b])&(1u<<g))) continue;
             unsigned s=bank_pages[b][g];
@@ -255,6 +259,7 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
             if (rc) return rc;
             bank_pages[b][g]=0;
             --bank_counts[b];
+            bank_present[b][slot/8]&=~(1u<<(slot%8));
             ++llp_generation;
             return bank_focus(b);
         }
@@ -282,6 +287,8 @@ static unsigned bank_replace(unsigned slot,const LlpPreset *p,unsigned selected)
     } else bank_spare=src;
     bank_pages[b][g]=dst;
     bank_counts[b]+=!exists-!p;
+    if (p) bank_present[b][slot/8]|=1u<<(slot%8);
+    else bank_present[b][slot/8]&=~(1u<<(slot%8));
     ++llp_generation;
     journal.cursor[b].valid[slot/8]&=~(1u<<(slot%8));
     journal.cursor[b].uid=h.uid;

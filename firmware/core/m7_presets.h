@@ -1034,22 +1034,22 @@ static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const
 
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
-static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *preset,int old_mode,int remember,int create_empty)
+// The caller owns a private mutable working copy. Never pass the bank cache.
+static __attribute__((minsize)) unsigned llp_recall(int slot,LlpPreset *p,int old_mode,int remember,int create_empty)
 {
-    LlpPreset p=*preset;
     unsigned target_scene=remember ? llp_last_scene(slot) : 0;
     // Loading A changes only the working copy. Preserve the bank cursor's
     // scene, and never override a recovered working snapshot.
-    unsigned cursor_scene=p.scene;
-    if (remember && !recall_last) p.scene=0;
+    unsigned cursor_scene=p->scene;
+    if (remember && !recall_last) p->scene=0;
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
     FxSetup next={.enabled=0};
     unsigned missing=0,requested=0;
-    unsigned rc=llp_stage(&p,&next,&missing,&requested);
+    unsigned rc=llp_stage(p,&next,&missing,&requested);
     if (rc) llp_note_failure(slot,2,rc,&next,requested);
     if (llp_ram_error(rc) && !create_empty) {
-        rc=llp_recall_cold(slot,&p,&prior,old_mode,remember,cursor_scene,target_scene,&next,&missing);
+        rc=llp_recall_cold(slot,p,&prior,old_mode,remember,cursor_scene,target_scene,&next,&missing);
         if (rc) return rc;
         goto recalled;
     }
@@ -1059,7 +1059,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
             FxInstance *inst=next.slot[i];
             if (!inst) continue;
             memcpy(backup[i],inst->value,sizeof backup[i]);
-            llp_restore_controls(inst,&p,i);
+            llp_restore_controls(inst,p,i);
         }
         // Persist while both cores are already quiescent, then start exactly
         // one new audio epoch. A rejected route restores the previous cursor.
@@ -1072,12 +1072,12 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
                   llp_has_working();
-        rc=llp_recall_limits(&p,&next);
-        if (!rc && remember) rc=llp_write_cursor(slot,cursor_scene,create_empty ? &p : NULL,force);
+        rc=llp_recall_limits(p,&next);
+        if (!rc && remember) rc=llp_write_cursor(slot,cursor_scene,create_empty ? p : NULL,force);
         if (!rc) {
-            llp_settings(&p);
+            llp_settings(p);
             unsigned previous_clock=clock_domain;
-            preset_clock_set(recall_clock(&p,&next));
+            preset_clock_set(recall_clock(p,&next));
             rc=fx_publish(&next);
             if (rc && clock_domain==396 && active_mode<0) {
                 preset_clock_set(360);
@@ -1116,7 +1116,7 @@ recalled:
     fm1_irq_on();
     ++preset_epoch;
     llp_active=slot;
-    llp_edit=p;
+    llp_edit=*p;
     llp_track_scene();
     // Old releases saved inferred category bindings and manual choices
     // identically. Discard incomplete tables only in the working copy.
@@ -1331,7 +1331,7 @@ static void llp_work_idle(void)
 }
 
 // Apply without moving a bank cursor or committing to a user slot.
-static unsigned llp_restore_work(const LlpWorking *work,int mode)
+static unsigned llp_restore_work(LlpWorking *work,int mode)
 {
     int slot=work->origin==LLP_SLOTS ? LLP_TEMP : work->origin;
     LlpPreset baseline;
