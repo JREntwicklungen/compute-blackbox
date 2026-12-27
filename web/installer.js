@@ -11,7 +11,7 @@ import {loadBuild,defaultVersion as stableVersion} from "./catalog.js?v=dist-f47
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
 import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-f4720bc609f0";
-const experimental=new URLSearchParams(location.search).get("experiment")==="0.9.0";
+const experimental=new URLSearchParams(window.location.search).get("experiment")==="0.9.0";
 const defaultVersion=experimental ? "0.9.0" : stableVersion;
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];

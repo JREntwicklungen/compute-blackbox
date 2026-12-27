@@ -59,6 +59,17 @@ const status=()=>{};
 const snapshot=async()=>parseBackup(await makeBackup(link,status));
 const signature=b=>[b.active,b.prefs,...b.files.map(f=>[f.kind,f.id,f.sha256].join("/")).sort()];
 try {
+  if(process.env.UNMOUNTED_089) {
+    await assert.rejects(checkRefresh(link));
+    const b=planUpgrade(await parseBackup(new Blob([await readFile("build/host/089.compute-backup")])));
+    const {mounted}=await prepareRestore(link,b,status);
+    assert.equal(mounted,false);
+    await restore(link,b,status);
+    await verifyRestore(link,b,status);
+    console.log("PASS first boot with incompatible 0.8.9 directory, USB initialization and full recovery");
+    model.stdin.end();
+    process.exit(0);
+  }
   if (six) {
     await checkRefresh(link);
     assert.deepEqual(operations,[43]);

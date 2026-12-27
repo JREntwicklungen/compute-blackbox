@@ -39,6 +39,17 @@ static int storage_model(void)
     assert(!prefs_write(LIVE_LOGO_OFF));
     assert(!fx_publish(&fx_live));
     assert(!llp_apply(39));
+#if COMPUTE_LIB6
+    if (getenv("UNMOUNTED_089")) {
+        assert(park_preset_audio()!=-2);
+        StoreDirectory legacy=library;
+        legacy.bank[0].version=1;
+        legacy.checksum=store_checksum(&legacy);
+        for(unsigned i=0;i<2;++i) memcpy(nor+store_addr(i),&legacy,sizeof legacy);
+        store_ready=llp_ready=0;
+        assert(!llp_boot() && !llp_ready && !store_ready);
+    }
+#endif
     uint8_t p[640];
     uint16_t n;
     while (fread(&n,sizeof n,1,stdin)==1) {

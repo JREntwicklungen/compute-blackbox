@@ -8,7 +8,7 @@ import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {readUsage} from "./memory.js?v=editor-081";
 import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,restoreCursor,selectBank} from "./preset-banks.js";
 import {planPacking} from "./packing.js";
-import {expandPreset,presetFile,upgradeLLP} from "./lib6.js";
+import {pages6,expandPreset,presetFile,upgradeLLP} from "./lib6.js";
 import {crc32} from "./stock-assets.js?v=native-5";
 import {freePages,planPacked} from "./lib5-space.js";
 
@@ -114,7 +114,7 @@ export async function makeBackup(link,status) {
     throw Error("Pedal changed during backup. Retry.");
   const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
   const content={format:layout==="LIB6" ? 3 : layout==="LIB5" ? 2 : 1,compute:device.build,llfx:firmware?.abi??"1.4",created:new Date().toISOString(),
-    prefs:device.prefs,active:bank.active,files};
+    prefs:device.prefs,active:bank.active,scene:bank.scene,files};
   if (settingsPage(device.build)) {
     const settings=await midiState(link,(await editorState(link)).rev,settingsPage(device.build));
     content.midi=settings.global;
@@ -165,6 +165,7 @@ export async function parseBackup(file) {
   if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5") && !(b.format===3 && b.layout==="LIB6")) || !["1.4","1.5","1.6"].includes(b.llfx) || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
+  if (b.scene!==undefined && ![0,1,2,3].includes(b.scene)) throw Error("Invalid active scene.");
   if (b.recallScene!==undefined && ![0,1].includes(b.recallScene)) throw Error("Invalid Recall Scene setting");
   if (b.liveFsw!==undefined && ![0,1,2,3].includes(b.liveFsw)) throw Error("Invalid Live FSW setting");
   if (b.midi!==undefined && (!Array.isArray(b.midi) || ![8,10].includes(b.midi.length) ||
@@ -289,22 +290,48 @@ export function planUpgrade(source) {
   if(active.positions.filter(Boolean).length!==files.filter(f=>f.kind==="preset").length)
     throw Error("Inconsistent active bank.");
   const pages=banks.reduce((n,b)=>n+Math.ceil(b.positions.filter(Boolean).length/3),0);
-  let entries=[],peak=0;
-  for(const f of resources(source)) {
-    const before=1024-freePages(entries,1024);
-    peak=Math.max(peak,before+sectors(f.bytes.length));
-    entries=planPacked(entries,1024,f.bytes.length,undefined,0,144);
-    if(!entries) throw Error("Not enough storage directory slots.");
+  // Mirror the actual copy-on-write allocator, including RF-sensitive
+  // sector headers. Old and new tails coexist until directory commit.
+  const occupied=new Set([0,1,149]),tails=new Map();
+  let peak=0;
+  function allocate(data,at,lo) {
+    const rf=at+4<=data.length && word(data,at)===0x55aaaa55;
+    for(let i=lo;i<150;i++) {
+      const s=pages6[i];
+      if(occupied.has(i) || rf && (s>=163 && s<190 || s===231 || s===232)) continue;
+      occupied.add(i);
+      return i;
+    }
+    throw Error("Not enough storage for safe placement of all pages. Keep the original backup.");
   }
-  const required=Math.max(peak,pages+1024-freePages(entries,1024));
+  let simulated=[];
+  for(const f of resources(source)) {
+    const before=1024-freePages(simulated,1024);
+    peak=Math.max(peak,before+sectors(f.bytes.length));
+    simulated=planPacked(simulated,1024,f.bytes.length,undefined,0,144);
+    if(!simulated) throw Error("Not enough storage directory slots.");
+  }
+  const required=Math.max(peak,pages+1024-freePages(simulated,1024));
   if(required>147) throw Error("Not enough storage. Restore requires "+required+" pages, "+(required-147)*3840+" additional usable bytes.");
+  for(const {bytes} of resources(source)) {
+    let lo=2,at=0;
+    for(;at+3840<=bytes.length;at+=3840) lo=allocate(bytes,at,lo)+1;
+    if(at===bytes.length) continue;
+    const tail=Math.ceil((bytes.length-at)/16)*16;
+    let best=0,from=0;
+    for(const [page,n] of tails)
+      if(n+tail<=3840 && (n>best || n===best && page<from)) {best=n;from=page;}
+    const target=allocate(bytes,at,2);
+    if(from) {occupied.delete(from);tails.delete(from);}
+    tails.set(target,best+tail);
+  }
   return {...source,banks,files,llfx:"1.6",required};
 }
 export async function verifyRestore(link,expected,status) {
   status("Reading back restored data");
   const actual=await parseBackup(await makeBackup(link,status));
   const fail=what=>{throw Error("Restore verification failed for "+what+". Keep the original backup.");};
-  for(const key of ["prefs","activeBank","active","liveFsw","recallScene"])
+  for(const key of ["prefs","activeBank","active","scene","liveFsw","recallScene"])
     if(expected[key]!==undefined && expected[key]!==actual[key]) fail(key);
   if(expected.midi?.some((v,i)=>actual.midi?.[i]!==v)) fail("MIDI");
   if(actual.banks.length!==expected.banks.length) fail("banks");
@@ -424,6 +451,8 @@ export async function restore(link,b,status) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
   }
+  if(wide && b.active!==null && b.scene!==undefined && (await editorState(link)).scene!==b.scene)
+    await editorEdit(link,(await editorState(link)).rev,edit.scene,[b.scene]);
   const working=b.files.find(f=>f.kind==="working");
   if (working) {
     status("Restoring working preset");

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Load an unpublished UI4 image only into the local Demo Editor test."""
+import shutil
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import expect, sync_playwright
+from copilot_browser import ORIGIN, WEB, serve
+
+
+def run():
+    image = Path("build/host/fixtures/UI4.llfx").read_bytes()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page(has_touch=True, viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        def route(r):
+            path = urlparse(r.request.url)
+            if path.path == "/demo-page.js":
+                src = (WEB / "demo-page.js").read_text()
+                start = src.index("  const names=")
+                end = src.index("} catch", start)
+                src = src[:start] + "  pedal.seed([pedal.install(Uint8Array.from(" + str(list(image)) + "))]);\n" + src[end:]
+                return r.fulfill(body=src, content_type="text/javascript")
+            return serve(r) if r.request.url.startswith(ORIGIN+"/") else r.abort()
+
+        page.route("**/*", route)
+        page.goto(ORIGIN+"/demo.html")
+        page.locator('article[data-slot="0"] .tsel').click(timeout=6000)
+        grid = page.locator(".ui4")
+        expect(grid.locator("tr")).to_have_count(4)
+        expect(grid.locator("td")).to_have_count(12)
+        expect(grid.locator(".ui4-dial")).to_have_count(14)
+        knob = grid.locator(".ui4-dial").first
+        value = knob.locator("input")
+        knob.scroll_into_view_if_needed()
+        box = knob.bounding_box()
+        x, y = box["x"]+20, box["y"]+20
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y-38, steps=6)
+        page.mouse.up()
+        expect(value).not_to_have_value("50")
+        grid.get_by_text("P000", exact=True).click()
+        expect(value).to_have_value("50")
+        grid.get_by_role("switch").tap()
+        expect(grid.get_by_role("switch")).to_have_attribute("aria-checked","true")
+        grid.get_by_role("button", name="C", exact=True).click()
+        expect(grid.get_by_role("button", name="C", exact=True)).to_have_attribute("aria-pressed","true")
+        page.set_viewport_size({"width":390, "height":844})
+        page.locator('article[data-slot="0"] .tsel').click()
+        expect(grid.locator("table")).to_be_visible()
+        assert grid.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        grid.locator("summary").click()
+        expect(grid.get_by_text("P061", exact=True)).to_be_visible()
+        assert not errors, errors
+        print("PASS UI4 controls, pointer, touch, reset, table and mobile layout")
+        browser.close()
+
+
+if __name__ == "__main__":
+    run()

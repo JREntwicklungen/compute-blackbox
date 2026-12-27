@@ -62,7 +62,9 @@ for(const s of [0,1,2,3,154,163,165,186,187,188,189,190,223,230,238,239,253,254,
   assert.deepEqual(initial.subarray(s*4096,s*4096+4096),target.subarray(s*4096,s*4096+4096));
 const checkC=(image)=>{
   if(existsSync("build/host/lib6-store")) {
-    write("build/host/lib6.nor",image);
+    const logical=readLibrary(image,"LIB6");
+    const wide=encodeLibrary(image,logical,"LIB6",logical.active,true);
+    write("build/host/lib6.nor",wide.target);
     execFileSync("build/host/lib6-store",["build/host/lib6.nor"],{stdio:"inherit"});
   }
 };
@@ -82,7 +84,7 @@ for(let k=0;k<9;++k) {
   if(k===7) {
     const filled=encodeLibrary(initial,{...source,files:packed},"LIB6");
     assert(filled.free>=0 && filled.free<8);
-    checkC(filled.target);
+    assert.throws(()=>checkC(filled.target),/11520 bytes/);
     console.log("PASS 8 x 7 NAM, bytes each",file.length,"free pages",filled.free);
   }
 }
@@ -107,7 +109,11 @@ assert.equal(chosen.banks[0].selected,5);
 const full={...current,banks:Array.from({length:8},(_,i)=>({...source.banks[0],uid:i+1,index:i,name:i?"BANK"+i:"DEFAULT"}))};
 const all=encodeLibrary(initial,full,"LIB6");
 assert.equal(all.free,6);
-checkC(all.target);
+assert.throws(()=>checkC(all.target),/Cannot place/);
+const upgraded=encodeLibrary(initial,source,"LIB6",1,true);
+assert.equal(upgraded.free,56);
+console.log("ABI 1.6 Basic Pack + 40 positions:",upgraded.free,"free pages");
+checkC(upgraded.target);
 const priorPack=basic("web/compat/abi14/");
 assert.equal(encodeLibrary(initial,{...source,files:priorPack},"LIB6").free,41);
 assert.throws(()=>encodeLibrary(initial,{...full,files:priorPack},"LIB6"),/57600 bytes/);

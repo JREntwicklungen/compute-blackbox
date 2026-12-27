@@ -648,8 +648,8 @@ async function nativePreset(link,file) {
   return file;
 }
 export async function writePreset(link, slot, generation, file) {
-  file=await nativePreset(link,file);
   await requireRoute(link,file);
+  file=await nativePreset(link,file);
   const base = presetBase(slot, generation);
   if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
@@ -665,8 +665,8 @@ export async function requireSnapshot32(link) {
 }
 
 export async function validatePreset(link,file) {
-  file=await nativePreset(link,file);
   await requireRoute(link,file);
+  file=await nativePreset(link,file);
   if ([712,748,1260].includes(file.length)) {
     await requireSnapshot32(link);
     return transfer(link,file,1,false,53);
@@ -960,8 +960,8 @@ export async function workingPreset(link,meta) {
 }
 
 export async function writeWorkingPreset(link,file,origin,dirty) {
-  file=await nativePreset(link,file);
   await requireRoute(link,file);
+  file=await nativePreset(link,file);
   return transfer(link,file,1,false,56,[],[origin,dirty]);
 }
 

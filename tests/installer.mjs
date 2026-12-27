@@ -56,7 +56,16 @@ const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
-assert.equal(defaultBuild,header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1]);
+const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+assert.equal(defaultBuild,"0.8.9");
+assert.equal(candidate,"0.9.0");
+for(const modern of [false,true]) {
+  const experimental=await loadBuild(candidate,modern);
+  assert.equal(experimental.llfxAbi,"1.6");
+  assert.equal(experimental.profile,modern?"Modern":"Legacy");
+  assert.equal(experimental.product,modern?"BlackBox_977":"BlackBox_976");
+  assert.equal((await (await loadBuild(candidate,null)).packageFor(modern)).sha256,experimental.sha256);
+}
 await assert.rejects(loadBuild("0.7.8"),/Unknown COMPUTE build/);
 assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
