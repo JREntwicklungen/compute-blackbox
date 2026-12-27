@@ -57,10 +57,11 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-assert.equal(defaultBuild,"0.9.1");
+assert.equal(defaultBuild,"0.9.3");
 assert.equal(candidate,defaultBuild);
 for(const modern of [false,true]) {
   const active=await loadBuild(candidate,modern);
+  assert.equal((await loadBuild("0.9.1",modern)).build,"b5342d6d7c21");
   assert.equal((await loadBuild("0.9.0",modern)).build,"fdff3aca66b8");
   assert.equal(active.llfxAbi,"1.6");
   assert.equal(active.profile,modern?"Modern":"Legacy");
@@ -408,7 +409,7 @@ assert.equal(el("mode-label").hidden,true);
     delete globalThis.confirm;
   }
 }
-identity="COMPUTE|0.9.0|Legacy|LIB6|1.6|fdff3aca66b8";
+identity="COMPUTE|0.9.1|Legacy|LIB6|1.6|b5342d6d7c21";
 el("basic-modules").checked=true;
 await el("connect").onclick();
 assert.equal(el("clean-install").checked,false);
@@ -550,7 +551,7 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const version of ["",...fallbackLinks,defaultBuild,"0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+for (const version of ["",...fallbackLinks,defaultBuild,"0.9.1","0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
   window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
   url.searchParams.set("scenario",version);

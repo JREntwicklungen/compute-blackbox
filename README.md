@@ -22,9 +22,9 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-[Install COMPUTE 0.9.1](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
+[Install COMPUTE 0.9.3](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
-Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
+Updating from 0.9.1 preserves user data and settings. Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. If the buffer jumps, keep the pedal powered and open **Settings → Diagnostics → Copy Diagnostics** in [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) over USB.
 
@@ -77,6 +77,7 @@ These results establish boot and factory-bank verification on one physical Black
 - Use up to 16 effect slots in series or create a parallel branch within the chain. Hold PARA on an effect and choose **Insert before → SPLIT**; on 0.8.8 choose SUM, L/R or STEREO and tap **MERGE** to set volume and pan for each branch. Earlier versions use a single balance control. DSP and memory determine actual capacity.
 - Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
 - Recall and edit sounds without a computer. The pedal opens on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. Short taps on the six effect keys cycle through their categories. Hold the open effect's key for 0.7 s to toggle bypass and keep holding to 1.4 s to open **Replace FX**. MOD waits for release so it can also work as Shift. On CHAIN, the longer hold opens replacement directly.
+- In **Global Settings → LIVE VIEW**, choose **SCENES** (default) or **NUMBERS** (01–40 for slots 00–39). Turn PARAM in LIVE to preview occupied presets. The last choice loads after 150 ms of inactivity, subject to PRESET CHANGE. Press PARAM to load sooner or, when idle, to open LIVE BANK.
 - Choose scene or preset navigation for LIVE footswitches. Assign external MIDI commands globally, map an expression pedal to one or more parameters, and control effect-specific hold, latch and ramp functions. [MIDI guide](docs/MIDI-CONTROL.md)
 - Use master BPM, tap tempo, attack-based Auto Tap, MIDI Clock, rhythmic divisions, retrigger and module-specific momentary/hold gestures.
 - Recall individual module settings with LLFX micro presets; LLP presets store the entire rig.

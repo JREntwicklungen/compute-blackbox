@@ -102,7 +102,7 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
-    for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0"):
+    for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0", "0.9.1"):
         pedal = Pedal(modern, True, installed)
         if installed == "0.8.8":
             pedal.info = pedal.info.rsplit(b"|", 1)[0] + b"|e8e465483ed3"
