@@ -1,11 +1,19 @@
 {
   "audio_headroom": true,
   "id": "0x4b4c4f4e",
-  "version": 9,
+  "version": 10,
   "name": "KENTAUR",
   "sample_rate": 48000,
   "state_bytes": 164,
   "latency_frames": 0,
+  "metadata": {
+    "legacy": [{
+      "tag": "P", "count": 4, "schema": "0x4e41254e",
+      "fields": {
+        "GAIN": [0,8], "TREBLE": [8,8], "LEVEL": [16,8], "MIX": [24,8]
+      }
+    }]
+  },
   "parameters": [
     {
       "name": "GAIN",
@@ -33,6 +41,7 @@
     },
     {
       "name": "MIX",
+      "lcd_name": "DRY MIX",
       "min": 0,
       "max": 100,
       "default": 100,
