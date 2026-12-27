@@ -121,7 +121,9 @@ static uint8_t ota_msg[7 + OTA_REPLY_MAX], ota_wire[2 + ((7 + OTA_REPLY_MAX)*8+6
 #define OTA_REPLY_MAX 32u
 static uint8_t ota_msg[8 + 32], ota_wire[2 + 48];
 #endif
-static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
+#if !COMPUTE_DUAL || defined(FELUCCA_LOADER)
+static uint8_t ota_dec[OTA_FRAME_MAX];
+#endif
 
 static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)
 {
@@ -170,15 +172,15 @@ static void ota_reply_identity(void)
 }
 
 /* decode the pending frame; returns its decoded length (0 = not ours) */
-static uint32_t ota_take(void)
+static uint32_t ota_take_into(uint8_t *ota_dec)
 {
     const uint8_t *p;
     uint32_t n, d, s = 0, i;
     if (!ota_frame_get(&p, &n))
         return 0;
-    d = ota_unpack7(p, n, ota_dec, sizeof ota_dec);
+    d = ota_unpack7(p, n, ota_dec, OTA_FRAME_MAX);
     ota_frame_done();
-    if (d < 7u || d > sizeof ota_dec || ota_dec[0] != 0 || ota_dec[1] != 0x59 || ota_rd24(ota_dec + 3) + 7u != d)
+    if (d < 7u || d > OTA_FRAME_MAX || ota_dec[0] != 0 || ota_dec[1] != 0x59 || ota_rd24(ota_dec + 3) + 7u != d)
         return 0;
     for (i = 6; i + 1u < d; i++)
         s += ota_dec[i];
@@ -189,13 +191,17 @@ static uint32_t ota_take(void)
 
 /* main loop, outside a session: answer handshakes. Returns the frame's decoded length (0: none), the frame in
  * ota_dec, for a firmware's own commands in the same framing (cmd ota_dec[2], the body from ota_dec + 6) */
-static uint32_t ota_service(void)
+static uint32_t ota_service_into(uint8_t *ota_dec)
 {
-    uint32_t d = ota_take();
+    uint32_t d = ota_take_into(ota_dec);
     if (d == 7u && ota_dec[2] == 0x11)
         ota_reply_identity();
     return d;
 }
+
+#if !COMPUTE_DUAL || defined(FELUCCA_LOADER)
+static uint32_t ota_service(void) { return ota_service_into(ota_dec); }
+#endif
 
 /* one read request (3 tries x 5 s); data -> dst */
 static uint32_t ota_deadline;                    /* 0 = none; else ota_now_ms() limit of the session */
@@ -203,6 +209,9 @@ static uint32_t ota_try_ms = 5000u;              /* a try's wait (a firmware's o
 
 static int ota_read(uint32_t addr, uint8_t *dst, uint32_t len)
 {
+#if COMPUTE_DUAL && !defined(FELUCCA_LOADER)
+    uint8_t ota_dec[OTA_FRAME_MAX];
+#endif
     uint8_t q[8];
     uint32_t tries, t, d, i;
     if (ota_deadline && (int32_t)(ota_now_ms() - ota_deadline) > 0)
@@ -217,7 +226,7 @@ static int ota_read(uint32_t addr, uint8_t *dst, uint32_t len)
             return -1;
         for (t = ota_now_ms(); ota_now_ms() - t < ota_try_ms;) {
             ota_idle();
-            d = ota_take();
+            d = ota_take_into(ota_dec);
             if (!d)
                 continue;
             if (d == 7u && ota_dec[2] == 0x11) {

@@ -90,7 +90,8 @@ static void make_micro_fixture(uint8_t *file,unsigned count,uint32_t module)
 static int near_full_micro(const char *module_path)
 {
     uint8_t original[12+MICRO_RECORD_BYTES]={0};
-    uint8_t expanded[12+20*MICRO_RECORD_BYTES]={0};
+    // A full bank must outgrow the shared sector even as the LLFX shrinks.
+    uint8_t expanded[12+MICRO_USERS*MICRO_RECORD_BYTES]={0};
     memset(nor,255,sizeof nor);
     store_supported=1;
     StoreDirectory dir={.revision=1};
@@ -98,7 +99,7 @@ static int near_full_micro(const char *module_path)
     const unsigned size=read_file(module_path,bytes,sizeof bytes);
     const uint32_t id=fx_u32(bytes+12);
     make_micro_fixture(original,1,id);
-    make_micro_fixture(expanded,20,id);
+    make_micro_fixture(expanded,MICRO_USERS,id);
     assert(!store_change_kind(1,original,sizeof original,0,STORE_MICRO));
     assert(!store_change(id,bytes,size,0));
     unsigned shared=library.entries[0].tail_sector;

@@ -2,7 +2,7 @@
 // Only logical library entries, saved LLPs and the public preferences word
 // cross this interface. The host cannot supply physical Flash addresses.
 #include "../core/version.h"
-static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
+static __attribute__((noinline)) unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
 {
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     if (!store_supported) return FX_IO;

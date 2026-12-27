@@ -280,15 +280,15 @@
     },
     {
       "id": 1263292238,
-      "version": 8,
+      "version": 9,
       "name": "KENTAUR",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/KENTAUR.llfx",
-      "sha256": "cd0265a77e389196453c72ff593af34116baac7643fc956d1d619c3f397d3d67",
+      "sha256": "59fcc96e7912d0cc780698ba97c47dcf50df492633d2361846d99e662aec8db6",
       "origin": "COMPUTE",
-      "packageBytes": 3008,
-      "stateBytes": 176,
+      "packageBytes": 2702,
+      "stateBytes": 164,
       "splitStateBytes": 0,
       "uiVersion": 2,
       "minFirmware": "0.4.5"
@@ -408,6 +408,21 @@
       "origin": "COMPUTE",
       "uiVersion": 2,
       "minFirmware": "0.4.5"
+    },
+    {
+      "id": 1380669489,
+      "version": 1,
+      "name": "ROCKMAN DIST",
+      "category": "Drive",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/rockman-dist.llfx",
+      "sha256": "4b2349f94ea425e8a12af75524e03b803cc56f447249e7d46dc63ac7bd6e719b",
+      "packageBytes": 2462,
+      "stateBytes": 124,
+      "splitStateBytes": 0,
+      "uiVersion": 2,
+      "minFirmware": "0.8.9"
     },
     {
       "id": 1161954308,

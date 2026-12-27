@@ -10,7 +10,7 @@ import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
 import { crc32 } from "../web/stock-assets.js?v=native-5";
 import {readLibrary} from "../web/lib6.js";
-import {lib6Factory} from "../web/stock-plan.js";
+import {lib6Factory} from "../web/stock-plan.js?v=backup-089-pono";
 
 const root = new URL("../web/", import.meta.url);
 // A background tab can defer short JavaScript timers while MIDI still arrives.
@@ -57,10 +57,11 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-assert.equal(defaultBuild,"0.9.3");
+assert.equal(defaultBuild,"0.9.4");
 assert.equal(candidate,defaultBuild);
 for(const modern of [false,true]) {
   const active=await loadBuild(candidate,modern);
+  assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
   assert.equal((await loadBuild("0.9.1",modern)).build,"b5342d6d7c21");
   assert.equal((await loadBuild("0.9.0",modern)).build,"fdff3aca66b8");
@@ -552,7 +553,7 @@ const fallbackLinks=[
   "m12-adaptive-recovery-01","m9-budget-01","m3-gate-01","0.2.2","unknown",hardwareDspBuild,
 ];
 // Each import URL initializes the installer once.
-for (const version of ["",...fallbackLinks,defaultBuild,"0.9.1","0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
+for (const version of ["",...fallbackLinks,defaultBuild,"0.9.3","0.9.1","0.9.0","0.8.9","0.8.8",previous,experimental,"0.8.5-lib6-proxy","0.8.4-dma"]) {
   window.location.search=version ? "?version="+version : "";
   const url = new URL(entry, root);
   url.searchParams.set("scenario",version);
@@ -567,6 +568,7 @@ for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
   window.location.search=query;
   await (await import(new URL(entry+"&scenario="+encodeURIComponent(query),root))).ready;
   assert.equal(el("pkgver").textContent,"COMPUTE "+recommended);
+  assert.equal(el("recommended").hidden,false);
   identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket",version:902}};
   await el("connect").onclick();
   assert(el("resume").disabled);
@@ -575,6 +577,7 @@ for (const query of ["?version=0.7.8","?version=m5-dma16-01"]) {
 window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
 assert.equal(el("pkgver").textContent,"Resume interrupted update");
+assert.equal(el("recommended").hidden,true);
 assert(el("basic-modules").disabled && !el("basic-modules").checked);
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};
 await el("connect").onclick();

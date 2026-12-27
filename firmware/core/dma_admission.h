@@ -91,9 +91,14 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
     return dma_admission.result;
 }
 
+enum { PROBE_COPY_BYTES=sizeof fx_instances+sizeof wet_banks };
+_Static_assert(PROBE_COPY_BYTES<=MICRO_START,"recall backup overlaps micro cache");
+static int recall_probing;
+
 static unsigned __attribute__((noinline,minsize))
-probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
-            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending)
+probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
+            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending,
+            uint8_t *saved)
 {
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
@@ -185,8 +190,7 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
         blocked="DMA trial: CAB IR unavailable";
         goto resume;
     }
-    FxInstance saved[FX_BANKS];
-    memcpy(saved,fx_instances,sizeof saved);
+    memcpy(saved,fx_instances,sizeof fx_instances);
     __typeof__(nam_lane) saved_nam=nam_lane;
     __typeof__(sync_tails) saved_tails=sync_tails;
     int32_t alignment[16];
@@ -195,9 +199,9 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     memcpy(saved_quiet,sync_quiet,sizeof saved_quiet);
     SplitLane saved_split=spl;
     __typeof__(wet) saved_wet=wet;
-    WetBank saved_wet_banks[WET_BANKS];
+    uint8_t *saved_wet_banks=saved+sizeof fx_instances;
     int test_wet=wet.owner || wet_requested(next);
-    if (test_wet) memcpy(saved_wet_banks,wet_banks,sizeof saved_wet_banks);
+    if (test_wet) memcpy(saved_wet_banks,wet_banks,sizeof wet_banks);
     SmartGate saved_gate=gate;
     __typeof__(attack_detector) saved_attack=attack_detector;
     __typeof__(auto_tap) saved_tap=auto_tap;
@@ -230,12 +234,12 @@ probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
     // history, including on success. A fresh instance starts at zero as usual.
 restore:
     if (route->align8) memcpy(route->align8,alignment,sizeof alignment);
-    memcpy(fx_instances,saved,sizeof saved);
+    memcpy(fx_instances,saved,sizeof fx_instances);
     nam_lane=saved_nam;
     sync_tails=saved_tails;
     spl=saved_split;
     wet=saved_wet;
-    if (test_wet) memcpy(wet_banks,saved_wet_banks,sizeof saved_wet_banks);
+    if (test_wet) memcpy(wet_banks,saved_wet_banks,sizeof wet_banks);
     memcpy(sync_quiet,saved_quiet,sizeof saved_quiet);
     gate=saved_gate;
     attack_detector=saved_attack;
@@ -424,4 +428,21 @@ resume:
 resources:
     adaptive_notice(blocked);
     return FX_MODE;
+}
+
+static unsigned __attribute__((noinline,minsize))
+probe_private(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
+            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending)
+{
+    uint8_t saved[PROBE_COPY_BYTES];
+    return probe_with_storage(next,route,decision,history,limit,cab,resident,ascending,saved);
+}
+
+static unsigned __attribute__((noinline,minsize))
+probe_route(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
+            GraphTiming *history,unsigned limit,FxInstance *cab,unsigned resident,int ascending)
+{
+    if (recall_probing)
+        return probe_with_storage(next,route,decision,history,limit,cab,resident,ascending,fx_transfer);
+    return probe_private(next,route,decision,history,limit,cab,resident,ascending);
 }

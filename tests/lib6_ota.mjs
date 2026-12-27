@@ -6,15 +6,15 @@ import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
-import {readSnapshot,backupPlan,down6,currentService,revisionPaths,serviceImage} from "../web/stock-plan.js";
+import {readSnapshot,backupPlan,down6,serviceImage,revisionPaths,currentService} from "../web/stock-plan.js";
 const load=path=>Uint8Array.from(file(path));
 globalThis.fetch=async path=>new Response(file("web/"+path));
 for(const modern of [0,1]) {
   const name=modern?"modern":"v4",path="build/lib6-test/",base=path+"ota-"+name;
   const target=await loadBuild("0.8.6-lib6",modern);
   const migrated=load(path+"up"+name+"-3"), start=modern ? 0x6000 : 0x4000;
-  function withApplication(pkg) {
-    const bytes=migrated.slice(), flash=ufwEntries(pkg.image).find(o=>o.type===0);
+  function withApplication(pkg,source=migrated) {
+    const bytes=source.slice(), flash=ufwEntries(pkg.image).find(o=>o.type===0);
     bytes.set(pkg.image.subarray(flash.off+start,flash.off+flash.len),start);
     return bytes;
   }
@@ -22,8 +22,8 @@ for(const modern of [0,1]) {
   const archive=await deviceArchive({bytes:migrated,jedec:0x856014,sha256:await sha256hex(migrated)});
   const snapshot=await readSnapshot(archive,"",[]);
   assert.equal(snapshot.product,target.product);
-  const writer=currentService(down6[modern]);
-  const service=await serviceImage(load("web/"+revisionPaths[writer]),writer);
+  const id=currentService(down6[modern]);
+  const service=await serviceImage(load("web/"+revisionPaths[id]),id);
   assert.deepEqual(service,load(path+"down"+name+"-1"));
   const restore=await backupPlan(snapshot,archive,service);
   assert(restore.transfer.length>1048576);
@@ -32,6 +32,15 @@ for(const modern of [0,1]) {
   run("cc",["-O2","-std=c11","-DCOMPUTE_M6=1","-DCOMPUTE_UNIFIED=1","-DCOMPUTE_MODERN="+modern,
     "-DCOMPUTE_LIB6=1","-DCOMPUTE_DUAL=1","-DMODEL_PROFILE="+modern,"tests/stock.c","-o",base],{stdio:"inherit"});
   const exec=(...args)=>run(base,args,{stdio:"inherit",env:{...process.env,STOCK_FOCUSED:"1"}});
+  const current=await loadBuild("0.9.4",modern),wide=load(path+"llp6-"+name);
+  for(const previous of [0,1]) {
+    const from=await loadBuild("0.9.3",modern,previous);
+    save(base+".nor",withApplication(from,wide));
+    save(base+".image",current.image);
+    exec(base+".nor",base+".image","bridge",base+".result");
+    assert.deepEqual(load(base+".result"),withApplication(current,wide));
+    console.log("PASS occupied LIB6",name,from.build,"→",current.build);
+  }
   const next=await loadBuild("0.8.8",modern);
   for(const old of [target,await loadBuild("0.8.7-switching",modern)]) {
     for(const [from,to] of [[old,next],[next,old]]) {

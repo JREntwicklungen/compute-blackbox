@@ -29,9 +29,8 @@ baseline = {
                    (4681, 9127, 15080, 26994, 39815)),
     "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
                     (8914, 16898, 27968, 50064, 71377)),
-    # The released RITMIK LEAD trim in 8fd9fb132 changes this chain by -4 dB.
-    # Swapping only that package restores the previous 83accd27 digest.
-    "KENTAUR": ("563908c0878e66df471a5db1e1729a3efbd9fb2280d48282b9287b47758caf47",
+    # KENTAUR v9 changes the input to both pitch revisions. Keep the original limits.
+    "KENTAUR": ("4afcf14085b6c620350a9497c6cbc95ebcb35fd24bca7be2e524fc7fff0dae78",
                 (12141, 23347, 43584, 83911, 154409)),
 }
 
@@ -40,7 +39,7 @@ baseline = {
 changes = [(24,0), (27,0), (48,0), (0,0), (36,45), (48,100), (0,100), (24,0)]
 current = {
     "poly-pitch": "93825bf9ef671e7d3db076165c27f9787a62682a3eae7c7218f145a7c447631a",
-    "KENTAUR": "fb5524fc5d0908cea40cd3322aae65a12d7dd661c892eb5fecfd45b92db62f8f",
+    "KENTAUR": "600cfc6d4301a2dd0737a7199f85226542b1bfa719d709acde6ed7f90fe9e226",
 }
 
 

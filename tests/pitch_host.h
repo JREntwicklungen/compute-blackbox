@@ -38,9 +38,13 @@ static int test_pitch_chain(char **argv)
     assert(shortcut_slot(0)==0 && shortcut_slot(3)==FX_SLOTS);
     assert(!fx_toggle(0));
     panel_lights(100);
-    assert((leds_byte&2) && (leds_byte&16));
+    // Active-low group LED: POLYPITCH still lights the shared button
+    // on HOME. Browsing the bypassed KENTAUR shows just that instance.
+    assert(fx_live.enabled==14 && !(leds_byte&2) && (leds_byte&16));
     panel_home(); panel_shortcut(0);
     assert(page==FX_VIEW && fx_selected==0);
+    panel_lights(150);
+    assert(leds_byte&2);
     shortcut_tap(0);
     assert(page==FX_VIEW && fx_selected==3);
     shortcut_hold(0,shortcut_slot(0));

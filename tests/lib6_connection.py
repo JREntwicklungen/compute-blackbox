@@ -79,6 +79,7 @@ def connect_installer(browser, model, target):
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
     expect(page.locator("#firmware-version")).to_have_count(0)
+    expect(page.locator("#recommended")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
     target = CURRENT
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
@@ -96,13 +97,14 @@ def expect_package(page, target, modern):
     loaded = page.evaluate(
         "performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname)"
     )
+    assert sum(url.endswith("/stock-plan.js") for url in loaded) == 1, loaded
     package = manifest(target)["packages"][int(modern)]
     assert package["profile"] == ("Modern" if modern else "Legacy")
     assert [url.split("/")[-1] for url in loaded if url.endswith(".fwsc")] == [package["file"]]
 
 
 def same_lib6_update(browser, modern):
-    for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0", "0.9.1"):
+    for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0", "0.9.1", "0.9.3"):
         pedal = Pedal(modern, True, installed)
         if installed == "0.8.8":
             pedal.info = pedal.info.rsplit(b"|", 1)[0] + b"|e8e465483ed3"

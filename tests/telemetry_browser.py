@@ -44,7 +44,7 @@ def run(browser):
                 const header = unpack7(frame.slice(1, -1)).slice(6, 13);
                 if (![9,43].includes(header[0])) throw Error('Unexpected MIDI command');
                 const info = header[0]===43 ? [0,0,0,0,1,0,0,0,144,65,0] : header[5] === 1
-                    ? new TextEncoder().encode(window.abi16 ? 'COMPUTE|0.9.1|Legacy|LIB6|1.6|b5342d6d7c21'
+                    ? new TextEncoder().encode(window.abi16 ? 'COMPUTE|0.9.3|Legacy|LIB6|1.6|b7e06875a5f1'
                         : 'COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
                     : [16, 255, 1, 255, 255, 255, 128];
                 const body = [...header, 0, ...info];
@@ -90,7 +90,7 @@ def run(browser):
     expect(page.locator("#state")).to_have_text("Connected")
     page.evaluate("window.abi16 = true")
     page.locator("#connect").click()
-    expect(page.locator("#d-fw")).to_have_text("COMPUTE 0.9.1")
+    expect(page.locator("#d-fw")).to_have_text("COMPUTE 0.9.3")
     expect(page.locator("#install")).to_be_enabled()
     assert not attempts
     with page.expect_console_message(predicate=lambda msg: "[COMPUTE statistics]" in msg.text):

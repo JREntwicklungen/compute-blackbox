@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {isHexAccent} from "./module-ui.js?v=ui-081";
+
 // Only called for an explicit, validated UI 4 definition.
 export function editorGrid(h,editor,widgets,palette) {
   const grid=h("div",{className:"ui4"});
@@ -8,7 +10,9 @@ export function editorGrid(h,editor,widgets,palette) {
     const box=h(fold?"details":"section",{className:"ui4-block"},
       h(fold?"summary":"h4",{textContent:block.title}));
     if(fold) box.open=!block.fold;
-    if(block.accent!==undefined) box.style.setProperty("--accent",palette[block.accent]);
+    const {accent}=block;
+    if(accent!==undefined) box.style.setProperty("--accent",isHexAccent(accent)?accent:palette[accent]);
+    if(isHexAccent(accent)) box.style.setProperty("--ink",accent);
     box.style.gridColumn="span "+block.span;
     const table=block.table && h("table",{});
     for(const row of block.table||block.rows) {
@@ -23,6 +27,55 @@ export function editorGrid(h,editor,widgets,palette) {
     grid.append(box);
   }
   return grid;
+}
+
+// Select a field locally before asking the pedal to listen for a CC.
+// Intercept the whole control, including its reset label and native select.
+export function gridLearn(h,grid,targets,slot,demo,read,send) {
+  const hint=h("span",{role:"status"});
+  const button=h("button",{type:"button",className:"midi-learn",disabled:!!demo,
+    title:demo ? "Connect a pedal to learn" : "Choose a control, then move a MIDI controller"});
+  const bar=h("div",{className:"grid-learn"},hint,button);
+  let choosing=false;
+  function choose(on) {
+    choosing=on;
+    for(const {widget,field,kind,name} of targets) {
+      widget.querySelector(".learn-target")?.remove();
+      for(const child of widget.children) child.inert=on;
+      if(on) widget.append(h("button",{type:"button",className:"learn-target",ariaLabel:"Assign "+name,
+        onclick:e=>{
+          e.preventDefault();
+          choose(false);
+          button.focus({preventScroll:true});
+          send([kind,slot,field]);
+        }}));
+    }
+    button.refresh();
+  }
+  button.refresh=()=>{
+    const midi=read();
+    const armed=targets.find(t=>midi.slot===slot && midi.learn===t.kind && midi.field===t.field);
+    for(const {widget,field} of targets) {
+      const map=midi.maps.find(m=>m?.slot===slot && m.field===field);
+      if(map) widget.dataset.cc="CC "+map.cc;
+      else delete widget.dataset.cc;
+      widget.classList.toggle("learn-armed",widget===armed?.widget);
+    }
+    const active=!!armed || choosing;
+    hint.textContent=armed ? armed.name+" · Move a MIDI controller" : choosing ? "Choose a control" : "";
+    button.textContent=active ? "Cancel" : "MIDI Learn";
+    button.setAttribute("aria-pressed",active);
+    button.onclick=()=>armed ? send([0,0,0]) : choose(!choosing);
+  };
+  grid.onkeydown=bar.onkeydown=e=>{
+    if(e.key==="Escape" && button.getAttribute("aria-pressed")==="true") {
+      e.preventDefault();
+      button.click();
+      button.focus();
+    }
+  };
+  button.refresh();
+  return bar;
 }
 
 export function editorControl(h,p,style,k,bindSlider,format) {

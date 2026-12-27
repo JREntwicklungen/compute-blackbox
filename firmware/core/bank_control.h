@@ -102,19 +102,23 @@ static __attribute__((noinline,minsize)) unsigned bank_edit(unsigned action,unsi
 // directory. Never format on a failed boot or as a side effect of a read.
 static __attribute__((noinline)) unsigned bank_initialize(void)
 {
-    StoreDirectory fresh={.schema=LIB6_SCHEMA,.revision=1,.next_uid=2,
-        .bank={{.uid=1,.length=7,.version=BANK_FORMAT,.name="DEFAULT"}}};
-    fresh.owner[STORE_SECTORS-1]=STORE_PRESET_BANK;
     if (store_ready && llp_ready) return FX_ORDER;
-    StoreDirectory prior;
+    StoreDirectory fresh;
     // Keep an intact copy even if the previous update lost USB mid-seal.
     int valid=-1;
     for (unsigned i=0;i<2;++i) {
-        if (store_read(store_addr(i),&prior,sizeof prior)) return FX_IO;
-        if (prior.magic==STORE_MAGIC && prior.inverse==~prior.revision &&
-            prior.schema==LIB6_SCHEMA && prior.checksum==store_checksum(&prior)) valid=i;
+        if (store_read(store_addr(i),&fresh,sizeof fresh)) return FX_IO;
+        if (fresh.magic==STORE_MAGIC && fresh.inverse==~fresh.revision &&
+            fresh.schema==LIB6_SCHEMA && fresh.checksum==store_checksum(&fresh)) valid=i;
     }
     if (valid<0) return FX_DAMAGED;
+    // Reuse the scan buffer. Avoid a directory-sized constant in XIP.
+    memset(&fresh,0,sizeof fresh);
+    fresh.schema=LIB6_SCHEMA;
+    fresh.revision=1;
+    fresh.next_uid=2;
+    fresh.bank[0]=(BankInfo){.uid=1,.length=7,.version=BANK_FORMAT,.name="DEFAULT"};
+    fresh.owner[STORE_SECTORS-1]=STORE_PRESET_BANK;
     bank_invalidate();
     if (store_erase(store_addr(STORE_SECTORS-1)) || llp_erase(LLP_WORK_LO) || llp_erase(LLP_WORK_LO+M6_SECTOR)) return FX_IO;
     // Keep at least one CRC-valid directory for UFS7/8 throughout a retry.

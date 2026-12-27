@@ -41,11 +41,10 @@ def call(process, state, controls, pcm):
 
 
 def compare(new):
-    # Both configurations retain the v5 transfer. Intermediate mixes now route
-    # the dry signal through Level too, covered by the output-volume regression.
+    # Pin the calibrated v9 circuit during knob changes at unity dry trim and full wet.
     for fixed, value, reference in (
-        (2, 50, "c55635ac88ed01d4de80948e4854fd819b6fb1c3a7bb1a7ac1de13f400ce2362"),
-        (3, 100, "4dae475556394e96a67b62f075817922cfbce351bf308209b2831056c5063032"),
+        (2, 50, "67742df579192a73d6ddcbb3ce8646734042969893d9f7adbcdd533d68176e70"),
+        (3, 100, "bc660d968f8db9f0180b0699e7f6fafe5e66a566627a0591d64ed0de71886edc"),
     ):
         revised = new[1]()
         stream = hashlib.sha256()
@@ -60,7 +59,31 @@ def compare(new):
             result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
             stream.update(struct.pack("<32i", *result))
         assert stream.hexdigest() == reference
-    print("KENTAUR matched the released circuit at unity dry trim and at full wet")
+    print("KENTAUR matched the v9 circuit at unity dry trim and at full wet")
+
+
+def test_kentaur(process, State):
+    # ChowCentaur f3bb633 Traditional stages at 48 kHz, settled controls,
+    # 1.62 V/FS at the input buffer (no plugin input trim). Last 100 ms RMS.
+    for gain, treble, level, hz, peak, reference_db in (
+        (0, 50, 80, 220, .002, 11.795),
+        (0, 50, 80, 220, .100, 8.655),
+        (35, 0, 34, 3840, .007, -15.378),
+        (35, 100, 34, 3840, .007, 7.201),
+        (100, 50, 34, 960, .150, 2.725),
+    ):
+        state = State()
+        knobs = Params(gain, treble, level, 100)
+        tone = [round(peak * 8388608 * math.sin(math.tau * hz * n / 48000)) for n in range(9600)]
+        out = []
+        for i in range(0, len(tone), 8):
+            block = [v for x in tone[i:i+8] for v in (x, x)]
+            out.extend(call(process, state, knobs, block)[::2])
+        db = 10 * math.log10(sum(x*x for x in out[4800:]) / sum(x*x for x in tone[4800:]))
+        assert abs(db - reference_db) < .25, (gain, treble, hz, db)
+    stereo = [12345678, -23456789] * 8
+    assert call(process, State(), Params(45, 50, 50, 0), stereo) == stereo
+    print("KENTAUR boost, compression, treble extremes, high gain and stereo dry headroom")
 
 
 def test_mistress(module):
@@ -141,6 +164,7 @@ if __name__ == "__main__":
         kentaur = module("build/modules/KENTAUR.llfx", root/"v4")
         mistress = module("build/modules/MISTRESS.llfx", root/"mistress")
         compare(kentaur)
+        test_kentaur(*kentaur)
         test_mistress(mistress)
         test_delay(module("build/host/fixtures/delay-sync.llfx", root/"delay"))
         for parallel in (False, True):

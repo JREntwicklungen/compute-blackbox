@@ -233,6 +233,19 @@ def select(paths, mode):
     return {"groups": sorted(groups), "modules": sorted(modules)}
 
 
+def host_fixtures(groups):
+    # storage.mjs needs both store models plus the generated ABI fixtures.
+    # The effect menu, UI references and DMA tests share the SPL2 model.
+    targets = set()
+    if "editor" in groups:
+        targets.add("unified-store-test")
+    if "editor" in groups or "native-installer" in groups:
+        targets.add("lib6-store-test")
+    if "editor" in groups or "browser" in groups:
+        targets.add("spl2-test")
+    return targets
+
+
 def run(*cmd, cwd=ROOT):
     if cmd[0] == "make":
         # Old host targets consume the distributed model bank. Keep their build
@@ -715,7 +728,7 @@ def verify(plan, args, base):
         gate(agent_limits.require_checks, out / "memory-limits.json",
              agent_limits.memory_checks(before, after, args.limits))
 
-    make_tests = set()
+    make_tests = host_fixtures(groups)
     if manifests:
         check(PY, "sdk/llfx/categories.py", "--check")
         make_tests.update(module_checks(manifests, inventory(), check, "all-modules" in groups))
@@ -735,6 +748,7 @@ def verify(plan, args, base):
     if "editor" in groups:
         for name in EDITOR:
             check("node", f"tests/{name}.mjs")
+        check("node", "tests/storage.mjs", "--lib6")
     if "browser" in groups:
         for name in BROWSER:
             check(PY, f"tests/{name}.py")
@@ -777,6 +791,9 @@ def verify(plan, args, base):
                         check(PY, "tests/compumulator.py", "--cold-cab-only", image,
                               out / ("usb-" + image.parent.name))
         if fw:
+            if args.profile in NATIVE_PROFILES:
+                check(PY, "tests/abi16_profiles.py", fw)
+                check(PY, "tests/llfx_soft_mute_compumulator.py", fw, out / "llfx-soft-mute")
             for name in SYSTEM_MODEL:
                 check(PY, f"tests/{name}.py", fw, out / name)
             check(
@@ -797,15 +814,14 @@ def bypass_reference(fw, out):
     # Rebuild the reference from the last revision before soft bypass landed.
     revision = "9cbca8ed52508b12e475b2d35262a01511a98ccc"
     upstream = "https://github.com/alexknip-volgastimme/compute-blackbox.git"
-    present = (
-        subprocess.run(
-            ["git", "cat-file", "-e", revision + "^{commit}"],
-            cwd=ROOT,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        ).returncode
-        == 0
+    # A local upload-pack cannot lazy-fetch the missing blobs of a partial
+    # clone. Only use it when the whole pinned tree is available offline.
+    tree = subprocess.run(
+        ["git", "rev-list", "--objects", "--no-object-names", "--missing=print",
+         revision + "^{tree}"],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
     )
+    present = tree.returncode == 0 and b"?" not in tree.stdout
     with tempfile.TemporaryDirectory(prefix="compute-bypass-reference-") as work:
         ref = Path(work)
         run("git", "init", "--quiet", ref)

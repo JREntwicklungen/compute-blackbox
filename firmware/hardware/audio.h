@@ -429,7 +429,7 @@ static uint8_t store_audio_restarted;
 static int8_t resume_mode = -1;
 static uint32_t resume_failed_at;
 #if COMPUTE_M7
-enum { STORE_AUDIO_AUDIBLE = 2 };
+enum { STORE_AUDIO_AUDIBLE = 2, STORE_AUDIO_RECALLED = 3 };
 // One normal pair of attempts plus one deferred pair per outage. Keep the
 // failed mode latched until a validated restart or an explicit graph edit.
 enum { RESUME_ROUNDS = 2 };
@@ -529,6 +529,8 @@ static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void))
         fm1_irq_off();
         if (can_park && !can_park()) goto cancel;
         fm1_irq_mask(FM1_IRQ_ALNK0);
+        // The new route must not play stale samples from either direction.
+        adaptive_reset_usb_epoch();
         parked_mode = mode;
         active_mode = -1;
         split_epoch();

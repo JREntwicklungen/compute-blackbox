@@ -343,6 +343,7 @@ def analyze(stage, path, label):
             raw_after=sum(v[4] and v[1] != 0 for v in opened) if opened else "",
             fade_start_ms=ms(down[0][0]) if down else "",
             fade_ms=dur(down[0] if down else None, zero),
+            zero_gain_ms=dur(zero, up[-1] if up else None),
             masked_ms=round(skipped / 48, 3),
             hardware_mute_ms=round(sum(b["frames"] for b in mute) / 48, 3),
             resume_ms=offset(first),
