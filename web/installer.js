@@ -10,7 +10,7 @@ import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
 import {loadBuild,defaultVersion} from "./catalog.js?v=dist-f4720bc609f0";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-f4720bc609f0";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-f4720bc609f0";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"];
@@ -144,25 +144,37 @@ async function install(resume,withBackup=false) {
   const started=performance.now();
   const reset=cleanRequested;
   const reset6=!resume && reset && !migrate && build.layout==="LIB6" && selected.firmwareInfo?.layout==="LIB6";
-  const withBasic=!legacyLink && $("basic-modules").checked;
+  const relocate=!resume && !reset && !migrate && build.llfxAbi==="1.6" &&
+    /^BlackBox_97[67]$/.test(selected.id.text) && selected.firmwareInfo?.abi!=="1.6";
+  const withBasic=!relocate && !legacyLink && $("basic-modules").checked;
   let flashed=false, cancelled=false, recovered=false;
-  const firmwareProgress=(kind,n)=>progress(reset6 && kind==="done" ? "reboot" : kind,n,withBasic);
+  const firmwareProgress=(kind,n)=>progress((reset6 || relocate) && kind==="done" ? "reboot" : kind,n,withBasic);
   writing = true;
   render();
   $("msg").textContent = "";
   $("state").textContent = "Updating";
   firmwareProgress("start");
   try {
+    const destination=relocate && window.showSaveFilePicker ? await window.showSaveFilePicker({
+      suggestedName:"COMPUTE_"+new Date().toISOString().slice(0,10)+".compute-backup"
+    }) : null;
     const folder=migration(selected,build) ? await chooseBackupFolder(resume,factory6(selected,build)) : withBackup ? await chooseBackupFolder(true) : null;
     await usePedal(async()=>{
       const modules=withBasic ? await basicFiles(build.version,build.llfxAbi) : null;
       const other=await midi.conflictingTarget(updater.access,selected);
       if (other) throw Error("Another MIDI route answered. Select the pedal's MIDI ports.");
       const pinned=midi.pinnedUpdater(updater,selected);
-      let returned;
+      let returned,archive;
       if (!resume && !migrate && build.layout==="LIB6") {
         const source=await midi.selectedLink(selected);
-        try { await checkRefresh(source); } finally {source.close();}
+        try {
+          await checkRefresh(source);
+          if(relocate) {
+            $("msg").textContent="Saving original backup and checking storage";
+            archive=planUpgrade(await saveBackup(source,destination));
+            log("Restore requires "+archive.required+" of 147 user pages");
+          }
+        } finally {source.close();}
       }
       if(reset6) {
         const choice=await confirmStorage("Clean Install?",
@@ -192,14 +204,19 @@ async function install(resume,withBackup=false) {
         } else await pinned.installOn(await pinned.find(),build.image,build.product,firmwareProgress);
       }
       flashed=true;
-      if(reset6) {
+      if(reset6 || relocate) {
         const back=await pinned.identify();
         if(back?.id.text!==build.product) throw Error("Check the pedal after restart. Reset cancelled.");
         const link=await midi.selectedLink({...back,input:updater.access.inputs.get(back.inputId),output:updater.access.outputs.get(back.outputId)});
         try {
           const info=await readFirmwareInfo(link,undefined,true);
           if(info?.build!==build.build || info.layout!=="LIB6") throw Error("Unexpected build. Reset cancelled.");
-          await clear(link,storageStatus);
+          if(archive) {
+            const report=text=>{$("msg").textContent=text;storageStatus(text);};
+            await prepareRestore(link,archive,report);
+            await restore(link,archive,report);
+            await verifyRestore(link,archive,report);
+          } else await clear(link,storageStatus);
           returned={...back,clean:true};
         } finally { link.close(); }
         if(!modules) progress("done");
@@ -256,7 +273,7 @@ async function install(resume,withBackup=false) {
       "Could not verify the device or complete the transfer. Reconnect and check the pedal status." : error.message;
     $("msg").textContent = error.name==="AbortError" ?
       (flashed ? "Firmware installed. Basic Pack installation cancelled." : resume ? "Resume cancelled." : "Folder selection cancelled. Nothing written.") :
-      (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
+      (flashed && relocate ? "Use Restore with the downloaded .compute-backup. " : flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + details;
   } finally {
     log($("msg").textContent);
     $("install-progress").hidden=true;
@@ -264,15 +281,24 @@ async function install(resume,withBackup=false) {
     await connect();
   }
 }
-async function saveBackup(link) {
+async function saveBackup(link,destination) {
   const blob=await makeBackup(link,storageStatus);
   const archive=await parseBackup(blob);
+  if(destination) {
+    const writable=await destination.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    const saved=await destination.getFile();
+    if(await saved.text()!==await blob.text()) throw Error("Could not verify the saved backup.");
+    return archive;
+  }
   const download=$("download-backup");
   if (!download.hidden) URL.revokeObjectURL(download.href);
   download.href=URL.createObjectURL(blob);
   download.download="COMPUTE_Backup_"+archive.created.slice(0,10)+".compute-backup";
   download.hidden=false;
   download.click();
+  return archive;
 }
 function storageStatus(text) {
   $("storage-status").textContent=text;
@@ -321,7 +347,10 @@ async function manage(action,file) {
         }
         if (!choice) { storageStatus("Cancelled."); return; }
         if (choice.save) await saveBackup(link);
-        if (archive) await restore(link,archive,storageStatus);
+        if (archive) {
+          await restore(link,archive,storageStatus);
+          if(selected.firmwareInfo?.abi==="1.6") await verifyRestore(link,planUpgrade(archive),storageStatus);
+        }
         else await clear(link,storageStatus);
         storageStatus(archive ? "Backup restored." : "COMPUTE data cleared. Ready for a new preset.");
       } finally { link.close(); }
@@ -381,6 +410,7 @@ async function recovery(action, file) {
       download.download = "COMPUTE-"+new Date().toISOString().slice(0,10)+".compute-device";
       download.hidden = false;
       download.click();
+  return archive;
       recoveryResult.textContent = result.info+" Verified 1 MiB · NOR SHA-256 "+result.hash;
     } else {
       const factory = action==="factory";

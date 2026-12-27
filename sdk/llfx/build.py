@@ -479,12 +479,12 @@ def module_metadata(spec, ui=None):
     for old in layouts:
         tag = old.get("tag", "P")
         count = old["count"]
-        if (tag == "Z" and spec["abi_minor"] < 6) or tag not in ("P", "N", "W", "X", "Z") or not 1 <= count <= (255 if tag in ("X","Z") else 192 if tag=="W" else 128):
+        if not int(old["schema"], 0) or (tag == "Z" and spec["abi_minor"] < 6) or tag not in ("P", "N", "W", "X", "Z") or not 1 <= count <= (255 if tag in ("X","Z") else 192 if tag=="W" else 128):
             raise ValueError("invalid source layout")
         result += struct.pack("<cBI", tag.encode(), count, int(old["schema"], 0))
         for name in names:
             offset, width = old["fields"].get(name, (0, 0))
-            if not 0 <= width <= 16 or not 0 <= offset <= ({"W":192,"X":256,"Z":512}.get(tag,128))-width:
+            if (not width and offset) or not 0 <= width <= 16 or not 0 <= offset <= ({"W":192,"X":256,"Z":512}.get(tag,128))-width:
                 raise ValueError("invalid legacy snapshot field")
             result += bytes(coordinate(offset, width))
     if ui is not None:

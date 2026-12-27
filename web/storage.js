@@ -8,7 +8,9 @@ import {readFirmwareInfo} from "./firmware-info.js?v=editor-081";
 import {readUsage} from "./memory.js?v=editor-081";
 import {readBanks,makeLLB,parseLLB,exportPositions,importPositions,selectBank} from "./preset-banks.js";
 import {planPacking} from "./packing.js";
-import {planPacked} from "./lib5-space.js";
+import {expandPreset,presetFile,upgradeLLP} from "./lib6.js";
+import {crc32} from "./stock-assets.js?v=native-5";
+import {freePages,planPacked} from "./lib5-space.js";
 
 const settingsPage=build=>midiPage(build.split(" ")[0]);
 const encode=new TextEncoder(), decode=new TextDecoder();
@@ -61,7 +63,7 @@ async function entry(kind,id,version,bytes) {
 // reuses the live audio transfer buffer. Verify the device's LLP CRC here.
 function checkExport(bytes) {
   const size=bytes.length;
-  const magic=size===748 ? 0x35504c4c : size===712 ? 0x34504c4c : size===584 ? 0x33504c4c : 0;
+  const magic=size===1260 ? 0x36504c4c : size===748 ? 0x35504c4c : size===712 ? 0x34504c4c : size===584 ? 0x33504c4c : 0;
   if (!magic || word(bytes,0)!==magic || word(bytes,4)!==size ||
       word(bytes,size-4)!==crc16(bytes.subarray(4,size-4))) throw Error("Damaged preset export.");
 }
@@ -95,7 +97,7 @@ export async function makeBackup(link,status) {
     status("Reading preset "+presetNumber(slot-1));
     const bytes=await readPreset(link,slot,bank.generation,45);
     checkExport(bytes);
-    files.push(await entry("preset",slot,bytes.length===748 ? 5 : bytes.length===712 ? 4 : 3,bytes));
+    files.push(await entry("preset",slot,bytes.length===1260 ? 6 : bytes.length===748 ? 5 : bytes.length===712 ? 4 : 3,bytes));
   }
   if ((await effectCapabilities(link)).workingPreset) {
     const meta=await request(link,54);
@@ -104,7 +106,7 @@ export async function makeBackup(link,status) {
       const bytes=await workingPreset(link,meta);
       checkExport(bytes);
       if (String(await request(link,54))!==String(meta)) throw Error("Working preset changed during backup. Retry.");
-      files.push({...await entry("working",0,bytes.length===748 ? 5 : 4,bytes),origin:meta[0],dirty:meta[1]});
+      files.push({...await entry("working",0,bytes.length===1260 ? 6 : bytes.length===748 ? 5 : 4,bytes),origin:meta[0],dirty:meta[1]});
     }
   }
   const end=await info(link), last=await presetBank(link);
@@ -127,7 +129,7 @@ export async function makeBackup(link,status) {
     for(const row of rows.filter(r=>r.uid)) {
       status("Backing up "+row.name);
       const positions=await exportPositions(link,row);
-      content.banks.push({index:row.index,document:await makeLLB(row.name,positions)});
+      content.banks.push({index:row.index,selected:row.selected,document:await makeLLB(row.name,positions)});
     }
     const after=await readBanks(link);
     if(after[0].rev!==rows[0].rev || (await info(link)).revision!==device.revision ||
@@ -152,18 +154,18 @@ function validMicroBank(bytes,version) {
     if (wide!==0 && (![1,2].includes(wide) || version!==2)) return false;
     offset+=wide===2 ? 96 : wide ? 64 : 56;
   }
-  return offset===bytes.length-4;
+  return offset===bytes.length-4 && crc32(bytes.subarray(0,-4))===word(bytes,bytes.length-4);
 }
 
 export async function parseBackup(file) {
-  if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
+  if (file.size>2*1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
-  if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5") && !(b.format===3 && b.layout==="LIB6")) || !["1.4","1.5"].includes(b.llfx) || !Array.isArray(b.files) || b.files.length>185 ||
+  if (!b || (b.format!==1 && !(b.format===2 && b.layout==="LIB5") && !(b.format===3 && b.layout==="LIB6")) || !["1.4","1.5","1.6"].includes(b.llfx) || !Array.isArray(b.files) || b.files.length>185 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
   if (b.recallScene!==undefined && ![0,1].includes(b.recallScene)) throw Error("Invalid Recall Scene setting");
   if (b.liveFsw!==undefined && ![0,1,2,3].includes(b.liveFsw)) throw Error("Invalid Live FSW setting");
-  if (b.midi!==undefined && (!Array.isArray(b.midi) || b.midi.length!==8 ||
+  if (b.midi!==undefined && (!Array.isArray(b.midi) || ![8,10].includes(b.midi.length) ||
       b.midi.some((n,i)=>!Number.isInteger(n) || n<0 || n>(i ? 128 : 16) ||
         (i && n<128 && b.midi.indexOf(n,1)!==i)))) throw Error("Invalid MIDI settings");
   if (!validPrefs(b.prefs)) {
@@ -196,11 +198,11 @@ export async function parseBackup(file) {
     } else if (f.kind==="micro") {
       if (f.id!==1 || !validMicroBank(f.bytes,f.version)) throw Error("Invalid Micro Preset library");
     } else if (f.kind==="ir") {
-      if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
+      if (f.bytes.length<172 || word(f.bytes,0)!==0x3152494c || word(f.bytes,8)!==f.bytes.length || crc32(f.bytes.subarray(0,-4))!==word(f.bytes,f.bytes.length-4) || f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
     } else if (f.kind==="working") {
-      if (f.id!==0 || !((f.version===4 && f.bytes.length===712) || (f.version===5 && f.bytes.length===748)) || !Number.isInteger(f.origin) ||
+      if (f.id!==0 || !((f.version===6 && f.bytes.length===1260) || (f.version===4 && f.bytes.length===712) || (f.version===5 && f.bytes.length===748)) || !Number.isInteger(f.origin) ||
           f.origin<0 || f.origin>40 || ![0,1].includes(f.dirty)) throw Error("Invalid working preset.");
-    } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===5 && f.bytes.length===748) || (f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
+    } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===6 && f.bytes.length===1260) || (f.version===5 && f.bytes.length===748) || (f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
       throw Error("Invalid preset record.");
   }
   const work=b.files.find(f=>f.kind==="working");
@@ -239,7 +241,8 @@ function resources(b) {
 }
 async function checkArchiveLayout(link,archive) {
   const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
-  if (archive.llfx==="1.5" && firmware?.abi!=="1.5")
+  if(archive.llfx==="1.6" && firmware?.abi!=="1.6") throw Error("LLP6 backups require COMPUTE 0.9.0.");
+  if (archive.llfx==="1.5" && !["1.5","1.6"].includes(firmware?.abi))
     throw Error("Restore this backup on COMPUTE 0.8.8 or later. Older firmware cannot read all presets and modules.");
   if(layout==="LIB6" || archive.format===3) {
     if(layout!=="LIB6" || archive.format!==3 || archive.layout!=="LIB6")
@@ -251,9 +254,69 @@ async function checkArchiveLayout(link,archive) {
     throw Error("This user backup requires firmware with the same LIB storage generation.");
   return packed;
 }
+// Source records remain available for retry. Bank rows retain USB route
+// extensions not present in the 0.8.9 portable LLP export.
+export function planUpgrade(source) {
+  if(source.format!==3 || source.layout!=="LIB6") throw Error("Expected a complete LIB6 backup.");
+  const banks=source.banks.map(b=>({...b,positions:b.positions.map(p=>p&&expandPreset(p))}));
+  const active=banks.find(b=>b.index===source.activeBank);
+  if(!active) throw Error("Missing active bank.");
+  const files=source.files.map(f=>{
+    if(f.kind==="fx") checkModule(f.bytes);
+    if(!["preset","working"].includes(f.kind)) return f;
+    let bytes=upgradeLLP(f.bytes);
+    if(f.kind==="preset") {
+      const row=active.positions[f.id-1];
+      if(!row) throw Error("Missing active bank position.");
+      const p=bytes.slice(8,-4);
+      if(f.version!==6) p[432]|=row[432]&48;
+      // The portable active preset includes a pending scene.
+      active.positions[f.id-1]=p;
+      bytes=presetFile(p);
+    }
+    return {...f,version:6,bytes};
+  });
+  if(active.positions.filter(Boolean).length!==files.filter(f=>f.kind==="preset").length)
+    throw Error("Inconsistent active bank.");
+  const pages=banks.reduce((n,b)=>n+Math.ceil(b.positions.filter(Boolean).length/3),0);
+  let entries=[],peak=0;
+  for(const f of resources(source)) {
+    const before=1024-freePages(entries,1024);
+    peak=Math.max(peak,before+sectors(f.bytes.length));
+    entries=planPacked(entries,1024,f.bytes.length,undefined,0,144);
+    if(!entries) throw Error("Not enough storage directory slots.");
+  }
+  const required=Math.max(peak,pages+1024-freePages(entries,1024));
+  if(required>147) throw Error("Not enough storage. Restore requires "+required+" pages, "+(required-147)*3840+" additional usable bytes.");
+  return {...source,banks,files,llfx:"1.6",required};
+}
+export async function verifyRestore(link,expected,status) {
+  status("Reading back restored data");
+  const actual=await parseBackup(await makeBackup(link,status));
+  const fail=what=>{throw Error("Restore verification failed for "+what+". Keep the original backup.");};
+  for(const key of ["prefs","activeBank","active","liveFsw","recallScene"])
+    if(expected[key]!==undefined && expected[key]!==actual[key]) fail(key);
+  if(expected.midi?.some((v,i)=>actual.midi?.[i]!==v)) fail("MIDI");
+  if(actual.banks.length!==expected.banks.length) fail("banks");
+  for(const bank of expected.banks) {
+    const row=actual.banks.find(b=>b.index===bank.index);
+    if(row?.name!==bank.name) fail(bank.name);
+    bank.positions.forEach((p,i)=>{
+      const got=row.positions[i];
+      if(!!got!==!!p || p?.some((v,j)=>got[j]!==v)) fail(bank.name+" / "+i);
+    });
+  }
+  for(const f of expected.files) {
+    const match=actual.files.find(g=>g.kind===f.kind && g.id===f.id);
+    if(!match || match.bytes.length!==f.bytes.length || match.bytes.some((x,i)=>x!==f.bytes[i]) ||
+       f.origin!==match.origin || f.dirty!==match.dirty) fail(f.kind+" "+f.id);
+  }
+}
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const packed=await checkArchiveLayout(link,b);
+  const wide=packed && b.format===3 && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
+  if(wide) b=planUpgrade(b);
   if ((b.liveFsw>1 || b.recallScene) && settingsPage(d.build)<11) throw Error("Update firmware to restore conditional Live FSW or Recall Scene.");
   if (b.liveFsw && settingsPage(d.build)<10) throw Error("Update firmware to restore Live FSW.");
   if (b.midi && !settingsPage(d.build)) throw Error("Update firmware to restore global MIDI settings.");
@@ -283,7 +346,7 @@ export async function prepareRestore(link,b,status) {
   if(b.format===3) {
     available=147;
     for(const bank of b.banks) {
-      available-=Math.ceil(bank.positions.filter(Boolean).length/5);
+      if(!wide) available-=Math.ceil(bank.positions.filter(Boolean).length/5);
       if(bank.index===b.activeBank)
         bank.positions.forEach((p,i)=>{
           if(!!p!==b.files.some(f=>f.kind==="preset" && f.id===i+1)) throw Error("Inconsistent active bank.");
@@ -298,17 +361,20 @@ async function remove(link,entries,status) {
     await (e.kind==="ir" ? removeImpulse : removeEffect)(link,e);
   }
 }
-export async function clear(link,status) {
-  await info(link);
-  const entries=await directory(link);
+export async function clear(link,status,preserve=false) {
+  const d=await info(link);
+  const entries=d.revision ? await directory(link) : [];
+  if(!d.revision && (await readFirmwareInfo(link,undefined,true))?.abi!=="1.6") throw Error("Storage unavailable.");
   status("Clearing presets and settings");
-  await request(link,47);
+  await request(link,47,preserve?0x906:d.revision?0:0x907);
   await remove(link,entries,status);
   if ((await directory(link)).length) throw Error("The pedal library changed during reset. Run Factory reset again.");
 }
 export async function restore(link,b,status) {
   await checkArchiveLayout(link,b);
-  await clear(link,status);
+  const wide=b.format===3 && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
+  if(wide) b=planUpgrade(b);
+  await clear(link,status,wide);
   const presets=b.files.filter(f=>f.kind==="preset");
   const content=b.format===3 ? [...resources(b),...(b.activeBank===0 ? presets : [])] : b.files;
   for (const f of content) {
@@ -326,9 +392,7 @@ export async function restore(link,b,status) {
         await importPositions(link,row,bank.name,bank.positions);
       } else if(b.activeBank) {
         for(const [i,p] of bank.positions.entries()) if(p) {
-          const file=new Uint8Array(748);
-          file.set(le32(0x35504c4c));file.set(le32(748),4);file.set(p,8);
-          file[440]&=~48;file.set(le32(crc16(file.subarray(4,-4))),744);
+          const file=presetFile(p);
           await writePreset(link,i+1,(await presetBank(link)).generation,file);
         }
       }
@@ -337,8 +401,8 @@ export async function restore(link,b,status) {
   }
   await request(link,49,0,le32(b.prefs));
   if (b.midi) await editorEdit(link,(await editorState(link)).rev,edit.globalCc,b.midi);
-  if (b.liveFsw) await editorEdit(link,(await editorState(link)).rev,edit.panel,[1,b.liveFsw]);
-  if (b.recallScene) await editorEdit(link,(await editorState(link)).rev,edit.panel,[2,b.recallScene]);
+  if (b.liveFsw!==undefined) await editorEdit(link,(await editorState(link)).rev,edit.panel,[1,b.liveFsw]);
+  if (b.recallScene!==undefined) await editorEdit(link,(await editorState(link)).rev,edit.panel,[2,b.recallScene]);
   if (b.active!==null) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
@@ -352,7 +416,7 @@ export async function restore(link,b,status) {
 }
 const basicManifestSHA256="1b2fc92d69412c8ed780224cbdb6ee78fb2148465028ff5e2035148f5e168149";
 export async function basicFiles(version,abi) {
-  const legacy=abi ? abi!=="1.5" : version!==undefined && version!=="0.8.8";
+  const legacy=abi ? !["1.5","1.6"].includes(abi) : version!==undefined && version!=="0.8.8";
   const digest=legacy ? "ec29546e048d97cbc75c838256f75bd467e8ba251c82f0372bd0ee11b6126076" : basicManifestSHA256;
   const dir=new URL(legacy ? "./compat/abi14/" : "./basic/",import.meta.url);
   const manifest=new URL("manifest.json",dir);
@@ -376,7 +440,7 @@ export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);
   if (typeof build==="string" ? !d.build.endsWith(" "+build) : d.build!==build.version+" "+build.build) throw Error("Unexpected firmware build after restart.");
   const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
-  if (firmware?.abi!=="1.5" && files.some(f=>f.bytes[6]===5)) throw Error("Basic Pack requires LLFX ABI 1.5.");
+  if (!["1.5","1.6"].includes(firmware?.abi) && files.some(f=>f.bytes[6]===5)) throw Error("Basic Pack requires LLFX ABI 1.5.");
   const six=layout==="LIB6",packed=six || layout==="LIB5";
   let available=d.capacity, retained=null;
   if (packed) {

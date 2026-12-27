@@ -3,9 +3,9 @@
 import {readBanks,importPositions,exportPositions,selectBank,makeLLB,parseLLB} from "../web/preset-banks.js";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {readFile} from "node:fs/promises";
+import {readFile,writeFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
-import {checkRefresh,basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
+import {planUpgrade,verifyRestore,checkRefresh,basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
 import {upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
@@ -26,7 +26,7 @@ for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","JVM DISTORTION","MEGA
   "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","FLÜRESCENT MICRO","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
 for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
 const six=process.argv.includes("--lib6");
-const model=spawn(six ? "build/host/lib6-store" : "build/host/unified-store",["--storage"],{stdio:["pipe","pipe","inherit"]});
+const model=spawn(process.env.CAPTURE_089 || (six ? "build/host/lib6-store" : "build/host/unified-store"),["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
 const operations=[];
@@ -91,8 +91,23 @@ try {
     const backup=await snapshot();
     assert.equal(backup.activeBank,2);
     assert.equal(backup.banks.length,2);
+    const old="build/host/089.compute-backup";
+    if(process.env.CAPTURE_089) {
+      await writeFile(old,new Uint8Array(await (await makeBackup(link,status)).arrayBuffer()));
+      model.stdin.end();
+      process.exit(0);
+    }
+    if(process.argv.includes("--upgrade")) {
+      const converted=planUpgrade(await parseBackup(new Blob([await readFile(old)])));
+      await prepareRestore(link,converted,status);
+      await assert.rejects(restore(link,converted,t=>{if(t.includes("Restoring ir")) throw Error("unplugged");}),/unplugged/);
+      await restore(link,converted,status);
+      await verifyRestore(link,converted,status);
+      console.log("PASS migration from 0.8.9, interrupted restore, verified retry");
+    }
     await prepareRestore(link,backup,status);
     await restore(link,backup,status);
+    await verifyRestore(link,planUpgrade(backup),status);
     const after=await readBanks(link);
     assert.equal(after[0].active,2);
     assert.deepEqual(await exportPositions(link,after[0]),saved);
@@ -236,17 +251,17 @@ try {
   // Slot 40 already has a legacy W snapshot with a missing module.
   await apply(edit.save,[39]);
   const wide=await readPreset(link,40,(await presetBank(link)).generation);
-  assert.equal(wide.length,712);
+  assert.equal(wide.length,six?1260:712);
   assert.equal(wide[40+22],89); // Y
   assert.equal(wide[40+24*3+22],87); // W
-  assert.equal(wide[8+444+16*3],17);
+  assert.equal(wide[8+444+(six?48:16)*3],17);
   await action(2,0);
   await writePreset(link,40,(await presetBank(link)).generation,wide);
   await apply(edit.load,[39]);
   assert.deepEqual(await values(),edited);
   const extended=await snapshot();
   assert.equal(extended.files.find(f=>f.kind==="micro").version,2);
-  assert.equal(extended.files.find(f=>f.kind==="preset").version,4);
+  assert.equal(extended.files.find(f=>f.kind==="preset").version,six?6:4);
   assert(extended.files.some(f=>f.kind==="fx" && f.id===probeId));
   await prepareRestore(link,extended,status);
   await restore(link,extended,status);
@@ -372,7 +387,7 @@ try {
   assert.deepEqual(mapped.midi,expectedMidi.global);
   await apply(edit.globalCc,[3,128]);
   assert.equal((await midi()).global[3],128);
-  assert(mapped.files.some(f=>f.kind==="preset" && f.version===5 && f.bytes.length===748));
+  assert(mapped.files.some(f=>f.kind==="preset" && f.version===(six?6:5) && f.bytes.length===(six?1260:748)));
   await apply(edit.map,[0]);
   assert.equal((await midi()).maps[0],null);
   await prepareRestore(link,mapped,status);

@@ -347,6 +347,16 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
         size!==base+extra+dmaBytes+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    const stride=6+2*b[32];
+    for(let i=0;i<b[start+8];i++) {
+      const row=end-2-extra-(i+1)*stride;
+      const limit=({80:128,78:128,87:192,88:256,90:b[6]===6?512:0})[b[row]];
+      if(!limit || !b[row+1] || b[row+1]>limit || !v.getUint32(row+2,true)) throw Error("Invalid migration layout");
+      for(let d=row+6;d<row+stride;d+=2) {
+        const bit=b[d]+(b[d+1]>>5)*256,width=b[d+1]&31;
+        if(width>16 || (!width && bit) || bit+width>limit) throw Error("Invalid migration field");
+      }
+    }
     if (b[start+9]&128) {
       if (b[35]===2 ? b[60]!==128 : b[35]!==1 || state<4*2050)
         throw new Error("Invalid hardware FFT profile");
