@@ -5,7 +5,7 @@ import {readFileSync as read, writeFileSync as write, readdirSync, existsSync, u
 import {basename} from "node:path";
 import {checkModule} from "../web/module-library.js";
 import {DemoPedal} from "../web/demo-pedal.js";
-import {editorSlot} from "../web/llfx.js";
+import {editorDefinition,editorSlot} from "../web/llfx.js";
 import {controlKey,controlRecord} from "../web/control-cache.js";
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -25,8 +25,9 @@ assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.m
 const files = readdirSync("web/basic").filter(file => file.endsWith(".llfx"));
 
 const expected = new Map();
-// Use the shared image decoder and the editor's actual mode-4 reader at
-// publication time. No virtual device or LLFX binary ships in this index.
+// Use the same definition reader as a connected editor. Mode 4 omits
+// the editor grid and defaults embedded in ABI 1.6.
+// No virtual device or LLFX binary ships in this index.
 const controls = [];
 for (const row of catalog.modules) {
   const bytes = read("web/modules/" + row.file);
@@ -36,7 +37,8 @@ for (const row of catalog.modules) {
   assert.equal(module.id, row.id, row.file);
   assert.equal(module.version, row.version, row.file);
   pedal.seed([module]);
-  const slot = await editorSlot(pedal.link(), 0, pedal.rev, true, true, true);
+  const slot = bytes[6] === 6 ? await editorDefinition(pedal.link(), 0, pedal.rev)
+                              : await editorSlot(pedal.link(), 0, pedal.rev, true, true, true);
   const key = controlKey(module.id, module.crc);
   controls.push(JSON.stringify(key) + ":" + JSON.stringify(controlRecord(key, slot)));
 }

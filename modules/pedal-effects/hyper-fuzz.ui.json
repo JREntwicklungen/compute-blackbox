@@ -1,0 +1,20 @@
+{
+  "version": 4,
+  "primary": [
+    "GAIN", "BASS", "TREBLE", "VOLUME",
+    {"title": "MORE", "fields": ["MODE"]}
+  ],
+  "controls": {
+    "GAIN": {"widget": "knob"},
+    "BASS": {"widget": "bipolar"},
+    "TREBLE": {"widget": "bipolar"},
+    "VOLUME": {"widget": "knob"},
+    "MODE": {"widget": "segmented"}
+  },
+  "editor": {
+    "columns": 1,
+    "blocks": [
+      {"title": "HYPER FUZZ", "accent": 2, "rows": [["GAIN", "BASS", "TREBLE", "VOLUME"], ["MODE"]]}
+    ]
+  }
+}

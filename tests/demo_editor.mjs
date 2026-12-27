@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {controlCache,controlKey,controlRecord} from "../web/control-cache.js";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {effectCapabilities,editorState,editorSlot,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
+import {effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
 
 import {localModule} from "../web/nam.js";
 import {encodeCab} from "../web/cab-wav.js";
@@ -127,10 +127,24 @@ assert.equal((new DemoPedal()).modules.size,0);
 assert.equal((new DemoPedal()).impulses.size,0);
 console.log("PASS virtual transport, actual LLFX descriptors ("+names.length+"), upload, add/remove/move, controls, scenes, save/recall, uninstall, memory and isolated session");
 
+// A published UI 4 definition must retain the grid and the reset values
+// even when a cache hit skips the connected editor's definition request.
+const definitions=JSON.parse(await readFile(new URL("controls.json",root)));
+for (const row of catalog.filter(m=>m.uiVersion===4)) {
+  const virtual=new DemoPedal();
+  const fx=virtual.install(await readFile(new URL(row.file,root)));
+  virtual.seed([fx]);
+  const slot=await editorDefinition(virtual.link(),0,virtual.rev);
+  const key=controlKey(row.id,fx.crc);
+  assert(slot.layout.editor?.blocks.length,row.name);
+  assert.deepEqual(slot.params.map(p=>p.initial),fx.params.map(p=>p.initial));
+  assert.deepEqual(definitions[key],JSON.parse(JSON.stringify(controlRecord(key,slot))),row.name);
+}
+
 // Optional wire comparison against the same C register model as effect_menu_browser.py.
 if (process.env.MENU_MODEL) {
   const {spawn}=await import("node:child_process");
-  const index=JSON.parse(await readFile(new URL("controls.json",root)));
+  const index=definitions;
   assert.equal(Object.keys(index).length,catalog.length);
   globalThis.fetch=async()=>Response.json(index);
   const published=controlCache();
@@ -158,7 +172,7 @@ if (process.env.MENU_MODEL) {
       const after=[requests,gatt];
       assert.equal(values.crc,bytes.readUInt32LE(bytes.length-4));
       assert.equal(requests,Math.max(1,Math.ceil(values.values.length/24)));
-      const slot=await editorSlot(wire,0,1,true,true,true);
+      const slot=bytes[6]===6 ? await editorDefinition(wire,0,1) : await editorSlot(wire,0,1,true,true,true);
       const key=controlKey(row.id,values.crc);
       assert.equal(slot.params.length,values.values.length);
       assert.equal(JSON.stringify(controlRecord(key,slot)),JSON.stringify(index[key]),row.name);

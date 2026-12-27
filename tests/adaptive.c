@@ -162,7 +162,17 @@ extern LlfxTailProcess llfx_tail;
 #if defined(COMPUTE_SPL2_TEST) || defined(COMPUTE_CAB_TEST)
 #define COMPUTE_UNIFIED 1
 #endif
+// The SPL2 host also validates the full published catalog. Use the
+// current LIB6 loader for ABI 1.6, keeping the NOR fixtures below intact.
+#if defined(COMPUTE_SPL2_TEST) && !defined(COMPUTE_LIB6)
+#define COMPUTE_LIB6 1
+#define SPL2_MODEL_LIB6
+#endif
 #include "../firmware/core/m5_runtime.h"
+#ifdef SPL2_MODEL_LIB6
+#undef COMPUTE_LIB6
+#undef SPL2_MODEL_LIB6
+#endif
 #if defined(COMPUTE_SPL2_TEST) || defined(COMPUTE_CAB_TEST)
 #undef COMPUTE_UNIFIED
 #define COMPUTE_UNIFIED 0
