@@ -187,10 +187,11 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
             block->slot=v->slot;
             v->reset=0;
         }
+        // A compact voice reader can fit a whole USB chord. Leave its
+        // cursor untouched if this IRQ interrupted foreground delivery.
+        if (midi_voice_batch) goto bind;
     }
-    // A compact voice reader can fit a whole USB chord. Leave the input
-    // cursor untouched if this IRQ interrupted its foreground delivery.
-    if ((inst->midi_flags&MIDI_IN) && !(block->voice_count && midi_voice_batch)) {
+    if (inst->midi_flags&MIDI_IN) {
         uint32_t end=midi_rx_write, at=inst->midi_read;
         int long_read=0;
         uint32_t target=1u<<(inst-fx_instances);
@@ -232,6 +233,7 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
         }
         inst->midi_read=at;
     }
+bind:
     midi_port_set(parameters+fx_service_shift(inst->image),block);
 }
 

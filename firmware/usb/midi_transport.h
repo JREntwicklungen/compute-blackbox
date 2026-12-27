@@ -48,7 +48,8 @@ static void usb_music_service(void)
     uint32_t end=mi_w;
     // Bound the deferral to one input ring. Leave the IRQ enabled and
     // keep the normal output/echo order even when replacing a full chord.
-    midi_voice_batch=end-mi_r>1 && end-mi_r<=MIDI_RX;
+    unsigned batch=end-mi_r;
+    midi_voice_batch=batch>=2 && batch<=MIDI_RX;
     while (mi_r!=end) {
         unsigned at=mi_r%MQ, pkt=midi_in_q[at], cin=pkt&15, status=(pkt>>8)&255;
         uint32_t received=midi_in_ms[at];
