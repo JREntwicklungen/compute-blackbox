@@ -49,6 +49,7 @@ for attempt in 1 2 3; do
     git -C "$tmp/pages" rm --quiet --ignore-unmatch -- nam-backup.js "$preview/nam-backup.js"
     git archive "$source:web" > "$tmp/web.tar"
     tar -xf "$tmp/web.tar" -C "$tmp/pages"
+    node "$tmp/main/tools/editor-offline.mjs" "$tmp/pages"
     git -C "$tmp/pages" add -f -A
     if ! git -C "$tmp/pages" diff --cached --quiet; then
         git -C "$tmp/pages" commit -m "Deploy COMPUTE web distribution from ${source}"

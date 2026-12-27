@@ -29,6 +29,8 @@ The publisher checks the catalog inventory, LLFX identity, CRC and SHA-256. It g
 
 The publication workflow serializes updates. It preserves Pages-only preview and recovery URLs, mirrors `web/modules/` and `web/basic/` exactly, and overlays the rest of `web/`. It pushes both branches together without force and retries when another publisher advances either branch. The workflow explicitly requests a Pages build from `gh-pages` because a push made with `GITHUB_TOKEN` does not start one. Do not copy release assets from a local checkout directly to `gh-pages`.
 
+The publisher runs `node tools/editor-offline.mjs` on the exported Pages tree. For a local server run it with the path to the served copy of `web/`, then use localhost or HTTPS. Run `python3 tests/editor_offline_browser.py` for offline launches and interrupted updates.
+
 ## Running checks
 
 Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, FFmpeg (including ffprobe) for cabinet impulse responses, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.

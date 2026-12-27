@@ -38,7 +38,7 @@ BROWSER = (
     "editor_events_browser", "usb_incremental_browser", "demo_editor_browser",
     "chocolate_browser", "sequence_browser", "rom_browser", "firmware_identity",
     "effect_menu_browser", "wireless_library_browser", "telemetry_browser",
-    "lib6_browser", "lib6_connection", "memory_browser", "cabinet_browser",
+    "lib6_browser", "lib6_connection", "memory_browser", "cabinet_browser", "editor_offline_browser",
 )
 NATIVE_PROBES = {
     "chorus-bbd",
