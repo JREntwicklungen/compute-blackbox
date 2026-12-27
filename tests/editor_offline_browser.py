@@ -120,7 +120,7 @@ def run(pw, folder):
     page.locator("#block summary").filter(has_text="Micro Preset").click()
     expect(page.locator('#block select[aria-label="Micro Preset"] option:checked')).to_have_text("Factory Default")
     page.locator("#block").get_by_role("button", name="Load", exact=True).click()
-    expect(mode.locator("option:checked")).to_have_text("DIST")
+    expect(mode).to_have_value("3")
     page.locator("#block .close-effect").click()
     page.locator("#tab-memory").click()
     bank = page.locator("#memory-map button").filter(has_text="DEFAULT")
