@@ -1136,6 +1136,15 @@ static int ep1_take(const uint8_t *b, uint32_t n)
 #ifndef FELUCCA_LOADER
     if (MQ - (mi_w - mi_r) < EP1_ROOM)
         return 0;
+#if COMPUTE_M7 && FELUCCA_OTA
+    // A redraw can outlast the gap between editor chunks. Leave a new
+    // service SysEx at EP1 until the foreground releases the packed frame.
+    // Check before consuming any events so a retry never duplicates notes.
+    if (sx_ready)
+        for (i = 0; i + 3u < n; i += 4u)
+            if (b[i] == 4 && b[i+1] == 0xf0 && b[i+2] == 0 && b[i+3] == 0x32)
+                return 0;
+#endif
 #endif
     for (i = 0; i + 3u < n; i += 4u)
         midi_in_event((uint32_t)b[i] | (uint32_t)b[i + 1] << 8 | (uint32_t)b[i + 2] << 16 | (uint32_t)b[i + 3] << 24);
