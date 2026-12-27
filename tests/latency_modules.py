@@ -20,11 +20,12 @@ def module(path, work, count_instructions=False):
     # any last word of module state is addressable.
     work.mkdir()
     capacity = (max(size, 512) + 15) & ~15
-    packed = blob[6] in (4, 5)
+    packed = blob[6] in (4, 5, 6)
     offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
     if packed:
         offset = (offset+15) & ~15
-    model = translate(blob[offset:offset+code], entry, work, capacity, 44 if blob[33] in (2, 3) else 16 if packed else 8,
+    port = 108 if blob[4]&32 else 76 if blob[4]&64 else 44 if blob[33] in (2, 3) else 16 if packed else 8
+    model = translate(blob[offset:offset+code], entry, work, capacity, port,
                       count_instructions=count_instructions)
     process = model.process
     process.restype = ct.c_uint32

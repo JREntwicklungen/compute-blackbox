@@ -298,6 +298,10 @@ class Selection(unittest.TestCase):
 
         old = effect(["gain", "mix"])
         runner.compatible(old, effect(["gain", "mix", "dry"]))
+        extended = {**effect(["gain", "mix", "dry"]), "abi_minor": 6, "snapshot_bytes": 64}
+        runner.compatible(old, extended)
+        with self.assertRaises(ValueError):
+            runner.compatible(old, {**extended, "parameters": extended["parameters"][::-1]})
         for names in (["mix", "gain"], ["gain", "pitch"], ["a", "b"]):
             with self.assertRaises(ValueError):
                 runner.compatible(old, effect(names))

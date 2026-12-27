@@ -19,7 +19,7 @@ async function build(profile,version) {
   const root=version ? "web/firmware/"+version+"/" :
     (process.env.LIB6_TREE??".")+"/build/m12-"+(profile?"modern":"unified")+"/";
   const meta=JSON.parse(file(root+"manifest.json")),entry=meta.packages[version?profile:0];
-  return {...await verifyPackage(load(root+entry.file),entry),build:meta.build,version:meta.version,sha256:entry.sha256,profile:entry.profile};
+  return {...await verifyPackage(load(root+entry.file),entry),llfxAbi:meta.llfxAbi,build:meta.build,version:meta.version,sha256:entry.sha256,profile:entry.profile};
 }
 for(const modern of [0,1]) {
   const suffix=modern?"modern":"v4";
@@ -30,7 +30,7 @@ for(const modern of [0,1]) {
   raw.fill(42,0xff000);
   raw.set([77,73,68,49,1,7,8,9,10,11,12,13,3,0,0,0,1,0,0,0],0x9af00);
   new DataView(raw.buffer).setUint32(0x9af14,crc32(raw.subarray(0x9af00,0x9af14)),true);
-  const a=await build(modern,"0.8.5-lib6-proxy"),e=await build(modern);
+  const a=await build(modern,"0.8.5-lib6-proxy"),e=await build(modern,"0.8.9");
   const start=modern?0x6000:0x4000;
   const fl=ufwEntries(a.image).find(o=>o.type===0);
   raw.set(a.image.subarray(fl.off+start,fl.off+fl.len),start);
@@ -95,6 +95,16 @@ for(const modern of [0,1]) {
     const replay=await transitionPlan(again,again,up,e);
     verifyTransition(replay.target,next,"LIB6");
     if(v!==a.version) await check("up",prev.target,up,replay,e);
+  }
+  const candidate=await build(modern);
+  if(candidate.llfxAbi==="1.6") {
+    const wide=await transitionPlan(before,before,up,candidate);
+    const logical=readLibrary(wide.target,"LIB6");
+    assert.equal(logical.banks[0].positions.filter(Boolean).length,40);
+    assert(logical.banks[0].positions.every(p=>p.length===1248));
+    assert.equal(await checkNativeBackup(await archive(wide.target),lookup),candidate.version);
+    await assert.rejects(transitionPlan(await archive(wide.target),await archive(wide.target),down,a),/pre-upgrade/);
+    await check("up",old,up,wide,candidate);
   }
   // Leave the original 0.8.5 source for the exhaustive and ROM fixtures.
   await check("up",old,up,next,e);

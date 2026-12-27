@@ -31,8 +31,10 @@ for (const row of modules) {
   // Authorship/provenance is independent of the installed UI capability.
   assert.ok(row.origin==="COMPUTE" || row.origin==="LEGACY", row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
-  assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
-  if (requiresWidgetHints(bytes)) assert.equal(row.minFirmware,"0.8.9",row.file);
+  if(row.uiVersion!==4) assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
+  else assert.equal(bytes[6],6,row.file);
+  if (bytes[6]===6) assert.equal(row.minFirmware,"0.9.0",row.file);
+  else if (requiresWidgetHints(bytes)) assert.equal(row.minFirmware,"0.8.9",row.file);
   else if (bytes[6]===5) assert.equal(row.minFirmware,"0.8.8",row.file);
   else if (requiresReferences(bytes)) assert.equal(row.minFirmware,"0.8.1",row.file);
   else if (bytes[6]===4 && bytes[32]>=2 && bytes.toString("ascii",68+24*(bytes[32]-2),79+24*(bytes[32]-2))==="FOOT SOURCE")

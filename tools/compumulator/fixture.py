@@ -76,6 +76,8 @@ def prepare(
         (checksum,) = struct.unpack_from("<I", data, len(data) - 4)
         if size != len(data) or checksum != crc32(data[:-4]):
             raise ValueError(f"invalid LLFX size or CRC in {path}")
+        if data[6] >= 6 and not llp6:
+            raise ValueError("LLFX ABI 1.6 requires a 0.9.0 image with LLP6 storage")
         if ident in modules and data != modules[ident]:
             raise ValueError("two different modules have the same ID")
         if ident not in modules:

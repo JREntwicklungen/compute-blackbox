@@ -20,14 +20,14 @@ from llfx_inventory import active_inventory, flat_pedal_effect, inventory
 
 
 def controls(spec, field):
-    raw = bytearray(128)  # includes the optional AUX pointer on host and target
-    if spec["abi_minor"] in (4, 5):
+    raw = bytearray(144 if spec.get("snapshot_bytes")==64 else 128)  # includes the optional AUX pointer on host and target
+    if spec["abi_minor"] in (4, 5, 6):
         packed = shift = 0
         for param in spec["parameters"]:
             packed |= param[field] << shift
             shift += param.get("bits",max(1,param["max"].bit_length()))
         width = spec.get("snapshot_bytes", 16)
-        offset = 44 if width == 32 else 0  # extended snapshot follows the host context
+        offset = 44 if width >= 32 else 0  # extended snapshot follows the host context
         raw[offset:offset+width] = packed.to_bytes(width,"little")
         return (ct.c_uint8 * len(raw)).from_buffer_copy(raw)
     for i, p in enumerate(spec["parameters"]):
@@ -386,7 +386,7 @@ def check(path, work, source, package):
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = spec["async_wet"]["block_frames"] if wet else 16
-    assert blob[:4] == b"LLFX" and blob[4] & 63 == (2 if spec.get("micro_presets") else 1), path.stem
+    assert blob[:4] == b"LLFX" and blob[4] & 63 == (32 if spec.get("snapshot_bytes")==64 else 0) + (2 if spec.get("micro_presets") else 1), path.stem
     assert blob[5:8] == bytes([1,spec["abi_minor"],1])
     assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
@@ -394,7 +394,7 @@ def check(path, work, source, package):
     assert blob[35] == wet and blob[60:62] == (bytes([frames, spec["async_wet"]["return_blocks"]]) if wet else bytes(2))
     services = ["tests/fixtures/spektralmaschine_fft.c","-lm"] if spec.get("real_fft2048") else []
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
-                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
+                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={64 if blob[4] & 32 else 32 if blob[4] & 64 else 16}",
                     "-Isdk/llfx", source, *services, "-o", work/"ref.so"], check=True)
     host = ct.CDLL(str(work/"ref.so"))
     reference = host.process_with_fft if services else host.llfx_process
@@ -403,14 +403,14 @@ def check(path, work, source, package):
         parity(reference, package, work, None)
         print(path.stem, "OK", flush=True)
         return
-    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6] in (4, 5) else 64+16*blob[32]
+    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6] in (4, 5, 6) else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
     if services or path.stem in ("blues-driver", "fluerescent-micro"):
         native = interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
     else:
         try:
-            native = translate(code, entry, work, state_bytes, 128, frames).process
+            native = translate(code, entry, work, state_bytes, 144 if blob[4]&32 else 128, frames).process
         except PcRelativeData:
             native = interpreted(code, entry, work, state_bytes, None)
     State = ct.c_uint8 * state_bytes

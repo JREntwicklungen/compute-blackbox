@@ -433,7 +433,7 @@ def compatible(old, new):
             minor = spec.get("abi_minor", 1)
             width = (
                 param.get("bits", max(1, param["max"].bit_length()))
-                if minor in (4, 5)
+                if minor in (4, 5, 6)
                 else (8 if minor == 1 else 16)
             )
             name = param["name"]

@@ -12,7 +12,7 @@ import {currentService,revisionPaths,serviceRole,serviceImage,lib6Factory,lib5Fa
 import {factorySource,servicePaths,modernHint} from "../web/stock.js";
 const read=p=>new Uint8Array(readFileSync(p));
 globalThis.fetch=async p=>new Response(read("web/"+p));
-const build=await loadBuild("0.8.8");
+const build=await loadBuild(process.argv[3]??"0.8.8");
 const EB=0xeb6014;
 const pinned=id=>serviceImage(read("web/"+servicePaths[id]),id);
 for (const id of Object.keys(revisionPaths)) {
