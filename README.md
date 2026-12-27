@@ -51,13 +51,9 @@ For bass, put **MUFF PRO** on one branch and leave the other clean. Blend both a
 
 Drag effects between paths, edit individual pitch steps and switch scenes in the browser. The [Demo Editor](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) runs on a virtual pedal and saves edits locally. The demo is silent.
 
-| POLYSYNTH | PITSCHMASCHINE | CLASSIC FUZZ |
-| :---: | :---: | :---: |
-| [![Oscillators, filter and modulation matrix][synth-screen]][synth-screen] | [![16-step pitch sequencer][pitch-screen]][pitch-screen] | [![Drive, bias and transistor controls][fuzz-screen]][fuzz-screen] |
-
-[synth-screen]: https://alexknip-volgastimme.github.io/assets/compute-editor-polysynth.png
-[pitch-screen]: https://alexknip-volgastimme.github.io/assets/compute-editor.png
-[fuzz-screen]: https://alexknip-volgastimme.github.io/assets/compute-editor-classic-fuzz.png
+<p align="center">
+  <a href="docs/evidence/0.4.6/pitschmaschine-desktop.png"><img src="docs/evidence/0.4.6/pitschmaschine-desktop.png" width="720" alt="PITSCHMASCHINE controls and pitch sequencer in Sound Editor" /></a>
+</p>
 
 [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) connects over USB or Bluetooth. **Library** installs effects, models and cabinet impulses. **Memory** shows available space and exports a bank with effects as a [.compute-pack](docs/SOUND-PACK.md). [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) puts performance controls on one screen.
 
