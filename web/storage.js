@@ -261,10 +261,10 @@ async function checkArchiveLayout(link,archive) {
 }
 // Source records remain available for retry. Bank rows retain USB route
 // extensions not present in the 0.8.9 portable LLP export.
-export function planUpgrade(source) {
+export function planUpgrade(source,automatic=false) {
   if(source.format!==3 || source.layout!=="LIB6") throw Error("Expected a complete LIB6 backup.");
   const banks=source.banks.map(b=>({...b,positions:b.positions.map(p=>p&&expandPreset(p))}));
-  if(source.dirtyWithoutWork) throw Error("Save your edited preset before installing. This firmware does not export unsaved changes with Keep Last State off.");
+  if(automatic && source.dirtyWithoutWork) throw Error("Save your edited preset before installing. This firmware does not export unsaved changes with Keep Last State off.");
   const active=banks.find(b=>b.index===source.activeBank);
   if(!active) throw Error("Missing active bank.");
   const files=source.files.map(f=>{
@@ -447,13 +447,15 @@ export async function restore(link,b,status) {
   if (b.midi) await editorEdit(link,(await editorState(link)).rev,edit.globalCc,b.midi);
   if (b.liveFsw!==undefined) await editorEdit(link,(await editorState(link)).rev,edit.panel,[1,b.liveFsw]);
   if (b.recallScene!==undefined) await editorEdit(link,(await editorState(link)).rev,edit.panel,[2,b.recallScene]);
-  if (b.active!==null) {
+  // BANK_CURSOR has selected the baseline. Restore the actual working
+  // sound directly, even when the saved route would exceed DSP limits.
+  const working=b.files.find(f=>f.kind==="working");
+  if (b.active!==null && !(wide && working)) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
   }
-  if(wide && b.active!==null && b.scene!==undefined && (await editorState(link)).scene!==b.scene)
+  if(wide && !working && b.active!==null && b.scene!==undefined && (await editorState(link)).scene!==b.scene)
     await editorEdit(link,(await editorState(link)).rev,edit.scene,[b.scene]);
-  const working=b.files.find(f=>f.kind==="working");
   if (working) {
     status("Restoring working preset");
     await writeWorkingPreset(link,working.bytes,working.origin,working.dirty);

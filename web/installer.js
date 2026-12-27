@@ -3,14 +3,14 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import {backupDevice, inspectDevice, inspectFactory} from "./recovery.js?v=editor-081";
 import {lib6Writers,layoutServices,migrationServices} from "./stock-plan.js?v=backup-089-pono";
-import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-0a53c2d9a86a";
+import {chooseBackupFolder,stockUI,installUnified,modernHint,factorySource} from "./stock.js?v=stock-a4ce4225d7c2";
 import * as midi from "./stock-midi.js?v=editor-081";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=identity-1";
 import {readFirmwareInfo,installedLabel} from "./firmware-info.js?v=editor-081";
-import {loadBuild,defaultVersion as stableVersion} from "./catalog.js?v=dist-4410d48e1e12";
+import {loadBuild,defaultVersion as stableVersion} from "./catalog.js?v=dist-632678afac89";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=editor-081";
-import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-4410d48e1e12";
+import {checkRefresh,planUpgrade,verifyRestore,makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dist-632678afac89";
 const experimental=new URLSearchParams(window.location.search).get("experiment")==="0.9.0";
 const defaultVersion=experimental ? "0.9.0" : stableVersion;
 const $ = id => document.getElementById(id);
@@ -174,7 +174,7 @@ async function install(resume,withBackup=false) {
           await checkRefresh(source);
           if(relocate) {
             $("msg").textContent="Saving original backup and checking storage";
-            archive=planUpgrade(await saveBackup(source,destination || "download"));
+            archive=planUpgrade(await saveBackup(source,destination || "download"),true);
             log("Restore requires "+archive.required+" of 147 user pages");
           }
         } finally {source.close();}
@@ -359,7 +359,8 @@ async function manage(action,file) {
           const {mounted}=await prepareRestore(link,archive,storageStatus);
           const count=kind=>archive.files.filter(f=>f.kind===kind).length;
           choice=await confirmStorage("Restore user data?",
-            mounted ? "This will replace all installed modules, presets and user data with the contents of the selected backup." : "Initialize storage and recover from the selected backup. Keep your original file.","Restore",
+            (mounted ? "This will replace all installed modules, presets and user data with the contents of the selected backup." : "Initialize storage and recover from the selected backup. Keep your original file.")+
+            (archive.dirtyWithoutWork ? " The source firmware omitted unsaved edits. Only saved data can be recovered." : ""),"Restore",
             archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets"+(archive.banks ? " in the active bank · "+archive.banks.length+" banks" : ""),mounted);
         } else {
           choice=await confirmStorage("Reset COMPUTE data?",

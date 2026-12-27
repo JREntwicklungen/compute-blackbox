@@ -113,7 +113,11 @@ try {
       process.exit(0);
     }
     if(process.argv.includes("--upgrade")) {
-      const converted=planUpgrade(await parseBackup(new Blob([await readFile(old)])));
+      const source=await parseBackup(new Blob([await readFile(old)]));
+      const partial={...source,dirtyWithoutWork:true};
+      assert.throws(()=>planUpgrade(partial,true),/Save your edited preset/);
+      const converted=planUpgrade(source,true);
+      assert.deepEqual(planUpgrade(partial).banks,converted.banks);
       await prepareRestore(link,converted,status);
       await assert.rejects(restore(link,converted,t=>{if(t.includes("Restoring ir")) throw Error("unplugged");}),/unplugged/);
       await restore(link,converted,status);
