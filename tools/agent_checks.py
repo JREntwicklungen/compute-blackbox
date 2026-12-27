@@ -805,15 +805,14 @@ def bypass_reference(fw, out):
     # Rebuild the reference from the last revision before soft bypass landed.
     revision = "9cbca8ed52508b12e475b2d35262a01511a98ccc"
     upstream = "https://github.com/alexknip-volgastimme/compute-blackbox.git"
-    present = (
-        subprocess.run(
-            ["git", "cat-file", "-e", revision + "^{commit}"],
-            cwd=ROOT,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        ).returncode
-        == 0
+    # A local upload-pack cannot lazy-fetch the missing blobs of a partial
+    # clone. Only use it when the whole pinned tree is available offline.
+    tree = subprocess.run(
+        ["git", "rev-list", "--objects", "--no-object-names", "--missing=print",
+         revision + "^{tree}"],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
     )
+    present = tree.returncode == 0 and b"?" not in tree.stdout
     with tempfile.TemporaryDirectory(prefix="compute-bypass-reference-") as work:
         ref = Path(work)
         run("git", "init", "--quiet", ref)
