@@ -25,7 +25,7 @@ export function editorGrid(h,editor,widgets,palette) {
   return grid;
 }
 
-export function editorControl(h,p,style,k,bindSlider) {
+export function editorControl(h,p,style,k,bindSlider,format) {
   const bipolar=style===5, knob=style===4||bipolar;
   const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value,
     ariaLabel:p.name,disabled:!!p.readOnly});
@@ -39,8 +39,6 @@ export function editorControl(h,p,style,k,bindSlider) {
   };
   const submit=n=>{set(n);slider.onchange();};
   let dial;
-  const unit=p.ms?" ms":p.percent?" %":"";
-  const format=n=>p.choices?.[(n-p.min)/p.step]??(String(n)+unit);
   function paint() {
     const n=Number(slider.value), progress=(n-p.min)/(p.max-p.min||1);
     output.value=format(n);
@@ -92,6 +90,10 @@ export function editorControl(h,p,style,k,bindSlider) {
     control.append(strip,slider);
   }
   bindSlider(slider,k,()=>+slider.value,paint);
+  control.refreshScale=()=>{
+    if(style===7) buttons.forEach((b,j)=>{b.textContent=format(p.min+j*p.step);});
+    paint();
+  };
   control.confirmValue=n=>{slider.value=n;paint();};
   return control;
 }

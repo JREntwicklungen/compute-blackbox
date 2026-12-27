@@ -157,6 +157,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     globalMidiKey=key;
     const globals=["RX Channel","Scene Select","Scene Prev","Scene Next","Preset Prev","Preset Next","Tap Tempo","Tuner"];
+    $("midi-bank-help").hidden=midi.global.length!==10;
     if(midi.global.length===10) globals.push("Bank Prev","Bank Next");
     const channels=Array.from({length:16},(_,n)=>[String(n+1),n]).concat([["OMNI",16]]);
     const globalRows=globals.map((name,i)=>{
@@ -1074,7 +1075,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           h("span",{textContent:"Model"}),pick);
       }
       const style=layout?.fields[k].widget;
-      if(layout?.editor && style>=4) return editorControl(h,p,style,k,bindSlider);
+      const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
+      const choiceText=label=>paired ? syncChoice(label,synced) : label;
+      const scaleText=n=>p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute")
+        : p.choices ? choiceText(p.choices[(n-p.min)/p.step]) : String(n)+(p.ms?" ms":p.percent?" %":"");
+      if(layout?.editor && style>=4) {
+        const widget=editorControl(h,p,style,k,bindSlider,scaleText);
+        if(paired) relabel.push(widget.refreshScale);
+        return widget;
+      }
       // Explicit two-state action descriptors queue one complete pulse per click.
       if (p.min===0 && p.max===1 && p.choices?.[0]==="RELEASE" && p.choices[1]==="PRESS") {
         const push=h("button",{type:"button",textContent:p.name,disabled:!!p.readOnly});
@@ -1155,8 +1164,6 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         bindSlider(slider,k,()=>positions[slider.value],render);
         return h("div",{className:"prm",confirmValue},h("span",{},p.name),slider,display);
       }
-      const paired=sync && p.choices?.some(label=>syncChoice(label,false)!==label);
-      const choiceText=label=>paired ? syncChoice(label,synced) : label;
       const numericChoices=!(nam && !k) && p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)?(?: ?(?:ms|s|Hz|kHz|ct|ST|dBFS|dB|%))?)$/i.test(label));
       if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
@@ -1176,7 +1183,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         const display=h("output",{});
         const displayValue=()=>{
           const n=readValue();
-          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : choiceText(p.choices[(n-p.min)/p.step]);
+          const label=scaleText(n);
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
@@ -1312,7 +1319,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     }
     const extras=widgets.splice(params.length), ordered=[], steps=[];
     const placed=new Set(layout?.editor?.blocks.flatMap(b=>(b.rows||b.table).flat()));
-    if(layout?.editor) ordered.push(editorGrid(h,layout.editor,widgets,bankColors.palette));
+    const grid=layout?.editor && editorGrid(h,layout.editor,widgets,bankColors.palette);
+    if(grid) ordered.push(grid);
     for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
       const widget=widgets[k];
       if (!widget) continue;
@@ -1397,7 +1405,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       for (const group of [primary,...sections,stepGroup]) {
         if (group) group.hidden=!group.querySelector("[data-control-index]:not([hidden])");
       }
-      if(layout?.editor) for(const box of ordered[0].children)
+      if(grid) for(const box of grid.children)
         box.hidden=!box.querySelector("[data-control-index]:not([hidden])");
       for (const el of ordered) if (el.classList.contains("voice-columns"))
         el.hidden=![...el.children].some(child=>!child.hidden);

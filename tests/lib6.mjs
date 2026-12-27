@@ -2,7 +2,8 @@
 import {makeLLB,parseLLB} from "../web/preset-banks.js";
 import {packNamBank} from "../web/nam.js";
 import {sha256hex} from "../web/pxpkg.js";
-import {checkPreset as validateRow} from "../web/lib6.js";
+import {checkPreset as validateRow,presetFile} from "../web/lib6.js";
+import {planUpgrade} from "../web/storage.js";
 import assert from "node:assert/strict";
 import {readFileSync as read,writeFileSync as write,existsSync} from "node:fs";
 import {execFileSync} from "node:child_process";
@@ -50,6 +51,15 @@ const initial=new Uint8Array(1<<20).fill(255);
 for(const s of [0,1,2,3,154,163,165,186,187,188,189,190,223,230,238,239,253,254,255]) initial[s*4096+47]=s;
 const source={files,active:1,banks:[{uid:1,index:0,name:"DEFAULT",positions,selected:35}],
   work:{origin:35,dirty:1,preset:positions[6]}};
+function migration(entries) {
+  return planUpgrade({format:3,layout:"LIB6",activeBank:0,banks:source.banks,files:[
+    ...[...entries.values()].map(({file})=>({kind:"fx",id:word(file,12),bytes:file})),
+    ...positions.map((p,i)=>({kind:"preset",version:5,id:i+1,bytes:presetFile(p)}))
+  ]},true);
+}
+const preview=migration(files);
+assert.equal(preview.required,91);
+for (let i=0;i<40;i++) assert.equal(preview.banks[0].positions[i][432],positions[i][432]);
 const old=encodeLibrary(initial,source,"LIB5").target;
 const {target,free}=convertLibrary(old,"LIB5");
 assert.equal(free,62);
@@ -85,6 +95,7 @@ for(let k=0;k<9;++k) {
     const filled=encodeLibrary(initial,{...source,files:packed},"LIB6");
     assert(filled.free>=0 && filled.free<8);
     assert.throws(()=>checkC(filled.target),/11520 bytes/);
+    assert.throws(()=>migration(packed),/150 pages, 11520 additional usable bytes/);
     console.log("PASS 8 x 7 NAM, bytes each",file.length,"free pages",filled.free);
   }
 }

@@ -2,11 +2,32 @@
 // Run tests/abi16.py first. Exercise the same export/import path as the editor.
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {checkModule} from "../web/module-library.js";
+import {upload} from "../web/llfx.js";
+import {crc32} from "../web/stock-assets.js";
 import {DemoPedal} from "../web/demo-pedal.js";
 import {readBanks,exportPositions,importPositions,selectBank} from "../web/preset-banks.js";
 
 const pedal=new DemoPedal(), link=pedal.link();
-const fx=pedal.install(new Uint8Array(await readFile("build/host/fixtures/UI4.llfx")));
+const image=await readFile("build/host/fixtures/UI4.llfx");
+const old={exchange:async header=>{
+  assert.equal(header[0],9);
+  return header[5]===1 ? Uint8Array.of(0,...Buffer.from("COMPUTE|0.8.9|Legacy|LIB6|1.5|4af861b4c835")) :
+    Uint8Array.of(0,16,255,1,255,255,255,128);
+}};
+await assert.rejects(upload(old,image),/1.6/);
+for(const corrupt of [
+  b=>b.write("<script>",b.indexOf("Controls")),
+  b=>b.write('"onload"',b.indexOf('"accent"')),
+  b=>b[68+33*24+21]&=31,
+  b=>b[6]=5
+]) {
+  const b=Buffer.from(image);
+  corrupt(b);
+  b.writeUInt32LE(crc32(b.subarray(0,-4)),b.length-4);
+  assert.throws(()=>checkModule(b));
+}
+const fx=pedal.install(Uint8Array.from(image));
 pedal.seed([fx]);
 const slot=pedal.presets[0].slots[0];
 slot.values=fx.params.map(p=>p.max);
