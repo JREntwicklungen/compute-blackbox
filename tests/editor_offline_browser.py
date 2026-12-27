@@ -101,6 +101,18 @@ def run(pw, folder):
     }""", files)
     page.locator("#open-demo").click()
     expect(page.locator(".tile.on")).to_have_count(3)
+    page.locator("#tab-library").click()
+    page.locator("#library-filter").select_option("new")
+    page.locator("#library-search").fill("rockman")
+    row = page.locator(".package-row").filter(has_text="ROCKMAN DIST")
+    row.get_by_role("button", name="Install", exact=True).click()
+    row.get_by_role("button", name="Add", exact=True).click()
+    page.locator("#add-apply").click()
+    expect(page.locator("#block h2")).to_have_text("ROCKMAN DIST")
+    expect(page.locator("#block .choice select option:checked")).to_have_text(["DIST", "ON"])
+    expect(page.locator("#block .instance-scene")).to_have_text("SCENE A · ON")
+    assert page.locator("#block .prm input[type=range]").evaluate_all(
+        "sliders=>sliders.map(s=>s.value)") == ["50", "50", "30"]
     page.locator("#tab-memory").click()
     bank = page.locator("#memory-map button").filter(has_text="DEFAULT")
     expect(bank).to_contain_text("3/40")

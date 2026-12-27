@@ -159,7 +159,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [3 BAND EQ](modules/pedal-effects/eq/three-band-eq.json) | Stereo low and high shelves, tunable mid bell and output gain. MID FREQ and MID Q are on the second panel page. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [NAM](modules/nam/) | Impulse convolution and experimental low-latency dual-core NAM (A2-Lite) with TONE3000 integration. |
 
-FET COMP and OPTO COMP now have independent dry levels for parallel compression. More EQ, delay, modulation, reverbs and the LEGACY collection are also available. The catalog describes the available modules, not how many can run at once.
+FET COMP and OPTO COMP now have independent dry levels for parallel compression. Select **New** in the Library to browse effects by the date they first appeared, newest first. The catalog describes the available modules, not how many can run at once.
 
 [LLFX highlights and catalog](https://alexknip-volgastimme.github.io/llfx.html) · [Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
 

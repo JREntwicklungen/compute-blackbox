@@ -36,6 +36,8 @@ for attempt in 1 2 3; do
     source=$(git -C "$tmp/main" rev-parse HEAD)
     # These directories are exact mirrors. An omission from main is a removal.
     git -C "$tmp/pages" rm --quiet -r --ignore-unmatch -- modules basic
+    # The earlier LOCAL-only PAD is outside the mirrored module directories.
+    git -C "$tmp/pages" rm --quiet --ignore-unmatch -- compat/foot-local/pad.llfx
     # Retire the withdrawn firmware on Pages while preserving other Pages-only files.
     for retired in firmware/0.5.0-dryduck firmware/0.6.0-parallel firmware/0.7.8; do
         test ! -e "$tmp/main/web/$retired"

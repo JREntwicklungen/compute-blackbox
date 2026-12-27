@@ -5,11 +5,12 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import struct
 import subprocess
 import wave
 
-from dma_admission_compumulator import LEGACY_DELAY, MODULES, ROOT, RATE, command, status
+from dma_admission_compumulator import LEGACY_DELAY, ROOT, RATE, command, status
 from midi_compumulator import service_frame
 
 
@@ -19,7 +20,7 @@ def exercise(firmware, work, mode, name, modules, enabled, operations):
     library = set()
     for i, (op, slot, module, expected) in enumerate(operations):
         frame = 3000 + 5000*i
-        path = MODULES / (module + ".llfx") if module else None
+        path = pedal_fixture(module) if module else None
         # Keep the published 160884-byte fragmentation fixture.
         if module=="quadramaschine":
             path=ROOT/"archive/llfx/quadramaschine/v14/quadramaschine.llfx"
@@ -34,7 +35,7 @@ def exercise(firmware, work, mode, name, modules, enabled, operations):
             token = bytes([frame//100 % 251, 2, 3, 4])
             events.append(dict(frame=frame+2000, midi=service_frame(0x48, [35,*token,7,0]).hex()))
             results.append(0)
-    scenario = dict(dma=mode, modules=[str(MODULES/(m+".llfx")) for m in modules],
+    scenario = dict(dma=mode, modules=[str(pedal_fixture(m)) for m in modules],
                     scenes=[enabled]*4, library_modules=sorted(library), events=events,
                     allow_dma_gap_frames=500, transitions=[
                         dict(start=e["frame"], end=e["frame"]+1500, allow=["masked","amp"])

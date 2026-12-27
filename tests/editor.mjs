@@ -238,7 +238,7 @@ const sorted=orderedModules(rows);
 assert.deepEqual([...new Set(sorted.map(row=>row.category))],
                  ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX","Other"]);
 assert.equal(sorted.find(row=>row.name==="COMPUTRESSOR").category,"Comp");
-assert.equal(sorted.find(row=>row.name==="STUDIO").category,"Comp");
+assert(!sorted.some(row=>row.name==="STUDIO" || row.origin==="LEGACY"));
 const fetchPackage=globalThis.fetch;
 // Publishing another manifest entry is sufficient for discovery.
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});

@@ -1,4 +1,4 @@
-"""Rebuild/compare published LLFX, then exercise isolated DSP states and DMA boundaries."""
+"""Rebuild/compare archived LLFX, then exercise isolated DSP states and DMA boundaries."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -10,7 +10,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
-from llfx_inventory import active_inventory, catalog, inventory
+from llfx_inventory import inventory
 
 
 def check(spec_path, built, reference, work):
@@ -41,24 +41,21 @@ if __name__ == "__main__":
     mode.add_argument("--module")
     args = parser.parse_args()
     rows = inventory()
-    active = active_inventory(rows=rows)
-    by_id = {row["id"]: row for row in catalog()}
     cases = []
     for manifest, (_, target) in sorted(rows.items()):
         if not manifest.startswith("modules/ettorebox/"):
             continue
         if args.module and manifest != args.module:
             continue
-        if not args.module and (manifest in active) == args.archived:
-            continue
         path, built = root / manifest, root / target
+        reference = root / "archive/llfx/legacy-amps" / built.name
         if args.module:
             reference = None
-        elif args.archived:
-            reference = root / "archive/llfx/legacy-amps" / built.name
+        elif reference.is_file():
+            if not args.archived:
+                continue
         else:
-            module_id = int(json.loads(path.read_bytes())["id"], 0)
-            reference = root / "web/modules" / by_id[module_id]["file"]
+            reference = root / "archive/llfx/legacy/ettorebox" / built.name
         cases.append((path, built, reference))
     if not cases:
         parser.error("no matching EttoreBox modules")

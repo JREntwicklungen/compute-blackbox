@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import struct
 import subprocess
 import wave
@@ -95,7 +96,7 @@ def main():
         path = args.modules.resolve() / (name + ".llfx")
         if path.name == LEGACY_DELAY.name and not path.exists():
             return LEGACY_DELAY
-        return path
+        return pedal_fixture(name) if args.modules == MODULES else path
 
     def case(name, files, parameters, dma="minimal", on=1, **rest):
         spec = dict(modules=[str(module_path(f)) for f in files], dma=dma, parameters=parameters,

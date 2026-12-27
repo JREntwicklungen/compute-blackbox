@@ -3,6 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import subprocess
 import sys
 
@@ -24,7 +25,7 @@ def run(job):
     modules = cases[name]
     mask = (1 << len(modules))-1
     expect = {"fx_live.enabled":mask, "llp_missing":0, "fx_live.parallel":int(name in routes)}
-    spec = dict(dma=mode, modules=[str(LIB/(m+".llfx")) for m in modules],
+    spec = dict(dma=mode, modules=[str(pedal_fixture(m)) for m in modules],
                 events=[dict(frame=128, expect=expect)], require_execution=list(dict.fromkeys(m+".llfx" for m in modules)))
     if name in ("light","common","two","multi","dry","full"):
         spec["slot0_warmup_frames"]=51200
@@ -120,7 +121,7 @@ def live():
     events = []
     for step, payload in enumerate(([1,0,1,2,50], [1,0,1,2,100], [0], None)):
         label = "live-" + str(step)
-        spec = dict(dma=16, modules=[str(LIB/(m+".llfx")) for m in light],
+        spec = dict(dma=16, modules=[str(pedal_fixture(m)) for m in light],
                     events=events+[send(1000+step*3000,35,8)])
         script = out / (label+".json")
         script.write_text(json.dumps(spec))

@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import subprocess
 import sys
 
@@ -15,7 +16,7 @@ from hard_gate import host, render
 LIB = ROOT / "web/modules/pedal-effects-v1"
 GATE = ROOT / "build/modules/pedal-effects/hard-gate.llfx"
 JVM, RECTO, NAM, CAB, DRIVE, DELAY, REV = [
-    LIB / (name + ".llfx") for name in
+    pedal_fixture(name) for name in
     ("JVM-AMP-v5", "RECTO-AMP", "NAM-DUAL", "CAB-IR", "RED-LLAMA-v2", "ddly", "room")]
 CHAINS = {"empty": [], "gate": [GATE], "jvm": [JVM, GATE, CAB],
           "recto": [RECTO, GATE, CAB], "nam": [NAM, GATE, CAB],

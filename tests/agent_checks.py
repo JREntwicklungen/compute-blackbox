@@ -327,7 +327,9 @@ class Selection(unittest.TestCase):
         active = runner.active_inventory(rows=rows)
         ids = {int(json.loads((root / path).read_bytes())["id"], 0) for path in active}
         self.assertEqual(ids, {row["id"] for row in catalog})
-        self.assertIn("modules/ettorebox/m77-od.json", active)
+        self.assertIn("modules/ettorebox/m77-od.json", rows)
+        self.assertNotIn("modules/ettorebox/m77-od.json", active)
+        self.assertIn("modules/pedal-effects/rockman-dist.json", active)
         for path in ("pv51", "pv53", "fraktur", "opamp-muff", "triangle-muff"):
             manifest = f"modules/pedal-effects/{path}.json"
             self.assertIn(manifest, rows)

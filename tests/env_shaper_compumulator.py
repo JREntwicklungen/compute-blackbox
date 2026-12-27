@@ -5,6 +5,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +49,7 @@ def measure(firmware, out, name, dma, files, parameters, **options):
 
 
 def routing_and_controls(firmware, out, effect):
-    drive, room = (MODULES / name for name in ("RED-LLAMA-v2.llfx", "room.llfx"))
+    drive, room = pedal_fixture("RED-LLAMA-v2"), pedal_fixture("room")
     measure(firmware, out, "room-reference", 8, [drive, room], {},
             tail_frames=9600, pcm=[dict(start=16500, end=18700, min_rms=100)])
     measure(firmware, out, "raw-after-room", 8, [drive, room, effect],

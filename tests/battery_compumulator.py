@@ -5,6 +5,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+from llfx_fixtures import pedal_fixture
 import subprocess
 import wave
 
@@ -17,7 +18,7 @@ def exercise(firmware, work, mode, baseline=False):
     dest = work / name
     spec = dest.with_suffix(".json")
     files = (MODULES / "KENTAUR.llfx", ROOT / "archive/llfx/ritmik-amp/RITMIK-AMP-v6.llfx",
-             MODULES / "hall.llfx")
+             pedal_fixture("hall"))
     events = [dict(frame=1000, battery_adc=620), dict(frame=20000, master_adc=870)]
     for i, frame in enumerate((22000, 23600, 25700, 119000, 122000), 1):
         events.append(dict(frame=frame, midi=service_frame(0x48, [9,i,0,0,0,0,0]).hex()))
