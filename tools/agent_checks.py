@@ -782,6 +782,8 @@ def verify(plan, args, base):
                         check(PY, "tests/compumulator.py", "--cold-cab-only", image,
                               out / ("usb-" + image.parent.name))
         if fw:
+            if args.profile in NATIVE_PROFILES:
+                check(PY, "tests/abi16_profiles.py", fw)
             for name in SYSTEM_MODEL:
                 check(PY, f"tests/{name}.py", fw, out / name)
             check(
