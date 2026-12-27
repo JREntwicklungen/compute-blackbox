@@ -4,25 +4,24 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ## COMPUTE 0.9.x
 
-Use **Install COMPUTE** over HTTPS with Web MIDI. Keep the original .compute-backup
-outside the browser. A raw FWSC update skips the data transfer.
+Use **Install COMPUTE** over HTTPS with Web MIDI. Save any pending edits
+on the pedal first. For LIB6 ABI 1.4 or 1.5 to 1.6, choose a local folder
+for a verified Full Backup. Keep that folder private. It contains the
+original device image, the migration record and individual bank exports.
 
-The 0.8.9 update saves and verifies a logical backup, estimates placement
-including shared tails and temporary copies, then flashes the selected
-hardware profile. The installer initializes the new store, restores the
-original binaries and reads the data back. Space errors report the
-shortfall before OTA. Save any dirty preset first if Keep Last State is
-off. The source protocol cannot export that working sound. Master EQ and
-Bluetooth settings remain in place on the same pedal. Old backups lack
-inactive-bank cursors and can omit the extra USB routing bits of a dirty
-working copy. Saved bank rows supply those bits for stored sounds.
+The installer reads NOR twice or uses the temporary USB service when
+audio prevents direct access. It checks files against the target ABI,
+expands the presets, converts the Master EQ gains and checks space before
+writing. Private modules stay in place even when absent from the catalog.
+After restart the installer reads back the firmware and user data.
 
-After an interruption reconnect to the same installer.
-Use **Resume** if still in the loader, then **Restore** with the original
-file on 0.9.x. An incompatible directory stays untouched until explicit
-initialization during Restore or Clean Install. Clean Install erases user
-data. Do not downgrade a converted library in place. Earlier single-bank
-user backups import into DEFAULT through manual Restore.
+If the writer is interrupted, reconnect and choose **Resume** with the
+same folder. If the updated app already started, use **Advanced → Verify
+upgrade** with the original .compute-device file before making any edits.
+To roll back, restore the original .compute-device file to
+the same pedal. Keep the .staged.compute-device copy for diagnostics.
+Clean Install erases user data. Earlier single-bank user backups import
+into DEFAULT through manual Restore.
 
 ### LLP6 and bank pages
 
@@ -58,8 +57,9 @@ python3 tests/abi16_profiles.py
 CAPTURE_089="$OLD_STORE" node tests/storage.mjs --lib6
 node tests/storage.mjs --lib6 --upgrade
 UNMOUNTED_089=1 node tests/storage.mjs --lib6
+make lib6-writers CC=cc
+node tests/lib6_upgrade.mjs
 python3 tests/upgrade_browser.py "$OLD_STORE"
-node tests/lib6.mjs
 ```
 
 The fixture generator also writes COMPUMULATOR scenarios
