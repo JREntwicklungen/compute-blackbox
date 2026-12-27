@@ -2,11 +2,9 @@
 
 Each of 40 user slots holds a single LLP preset with up to 16 ordered module instances. A/B/C/D share the instances, parameters, routing and Gate. Each scene has its own enable mask. One optional Split/Merge and its Balance are shared across scenes. Duplicated module IDs have independent controls and DSP history. A fresh or cleared preset bank is empty. A scene switch changes the enable mask and keeps the shared parameter values.
 
-## Experimental COMPUTE 0.9.0
+## COMPUTE 0.9.x
 
-For the experimental branch open `web/index.html?experiment=0.9.0` over
-HTTPS with Web MIDI. Check the displayed version before choosing **Install
-COMPUTE**. The default stays on 0.8.9. Keep the original .compute-backup
+Use **Install COMPUTE** over HTTPS with Web MIDI. Keep the original .compute-backup
 outside the browser. A raw FWSC update skips the data transfer.
 
 The 0.8.9 update saves and verifies a logical backup, estimates placement
@@ -19,9 +17,9 @@ Bluetooth settings remain in place on the same pedal. Old backups lack
 inactive-bank cursors and can omit the extra USB routing bits of a dirty
 working copy. Saved bank rows supply those bits for stored sounds.
 
-After an interruption reconnect to the same experimental installer.
+After an interruption reconnect to the same installer.
 Use **Resume** if still in the loader, then **Restore** with the original
-file on 0.9.0. An incompatible directory stays untouched until explicit
+file on 0.9.x. An incompatible directory stays untouched until explicit
 initialization during Restore or Clean Install. Clean Install erases user
 data. Do not downgrade a converted library in place. Earlier single-bank
 user backups import into DEFAULT through manual Restore.

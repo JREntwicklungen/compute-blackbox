@@ -22,9 +22,9 @@ Choose from 130 independently installable LLFX modules. Turn a guitar or bass in
 
 ## Firmware and development
 
-[Install COMPUTE 0.8.9](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
+[Install COMPUTE 0.9.1](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
-For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
+Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. If the buffer jumps, keep the pedal powered and open **Settings → Diagnostics → Copy Diagnostics** in [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) over USB.
 
@@ -207,9 +207,11 @@ DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CP
 
 ### Master EQ
 
-Hold HOME, open **Global Settings**, then select **Master EQ**. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Edits are audible as you turn. Choose **Save** or double-press HOME to store the three slots and the selected position using the regular Global save.
+Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. Preset Settings opens on Color. Global Settings opens on CPU Usage. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
 
-Master EQ applies to the physical stereo output after the chain and before Master volume. Its shelves are 120 Hz and 4 kHz. The mid bell ranges from 80 Hz to 6 kHz, with Q from 0.4 to 10. All three bands offer ±6 dB. The **3 BAND EQ** LLFX uses the same filters inside a chain and adds ±12 dB output gain.
+Choose **Master EQ** directly in Settings. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Edits are audible as you turn. Choose **Save** or double-press HOME to store the three slots and the selected position using the regular Global save.
+
+Master EQ applies to the physical stereo output after the chain and before Master volume. Its shelves are 120 Hz and 4 kHz. The mid bell ranges from 80 Hz to 6 kHz, with Q from 0.4 to 10. All three bands offer ±12 dB in 1 dB steps. Leave enough output headroom when boosting. The **3 BAND EQ** LLFX uses the same filters inside a chain and adds ±12 dB output gain.
 
 ### Models and impulses
 
