@@ -91,8 +91,10 @@ void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     // Settled attenuation cannot clip a signed PCM24 sample.
     if (!m->remaining && (unsigned)m->gain < GAIN_ONE) {
         int gain = m->gain;
-        for (unsigned i = 0; i < words; ++i)
+        for (unsigned i = 0; i < words; i += 2) {
             tx[i] = (int32_t)((int64_t)pcm24(rx[i]) * gain / GAIN_ONE);
+            tx[i+1] = (int32_t)((int64_t)pcm24(rx[i+1]) * gain / GAIN_ONE);
+        }
         return;
     }
 #if COMPUTE_SCALE_TRACE

@@ -13,7 +13,7 @@ static int midi_save(void);
 enum { LEARN_TARGET=1, LEARN_GLOBAL, LEARN_FOOT, LEARN_ROW };
 static void midi_remove(unsigned i);
 
-static LlpPreset llp_edit __attribute__((section(".fx_states")));
+static LlpPreset llp_edit;
 // Canonical working representation at the last successful recall/save. The bank
 // cache can change groups on a USB read, so it cannot serve as the baseline.
 static LlpPreset saved_sound;
@@ -468,24 +468,15 @@ static unsigned llp_module_entry(unsigned id)
 }
 
 #if COMPUTE_LIB6
-// Only borrow immutable code pinned across staging. Do not borrow completed
-// worker loans: fx_stage_image can reap those before allocating the new state.
-// A library replacement gets a new generation even for the same ID/version.
-static const uint8_t *llp_resident(const FxSetup *next,unsigned entry)
+// A mount or overlapping allocation clears provenance. Even an idle
+// descriptor must still match this exact installed library object.
+static const uint8_t *llp_resident(unsigned entry)
 {
     const StoreEntry *e=library.entries+entry;
     if (active_mode>=0 || worker_busy() || store_damaged[entry] || !e->generation) return NULL;
-    uint32_t ringing=sync_tails.ringing;
-    for (unsigned j=0;j<=2*FX_SLOTS || ringing;++j) {
-        const FxInstance *inst;
-        if (j<FX_SLOTS) inst=fx_live.slot[j];
-        else if (j<2*FX_SLOTS) inst=next->slot[j-FX_SLOTS];
-        else if (j==2*FX_SLOTS) inst=wet_retained(next);
-        else {
-            inst=fx_instances+__builtin_ctz(ringing);
-            ringing &= ringing-1;
-        }
-        if (!inst || fx_generation[inst-fx_instances]!=e->generation || inst->crc!=e->file_crc) continue;
+    for (unsigned j=0;j<FX_BANKS;++j) {
+        const FxInstance *inst=fx_instances+j;
+        if (fx_generation[j]!=e->generation || inst->crc!=e->file_crc) continue;
         const uint8_t *image=inst->image;
         if (fx_u32(image+8)==e->size && fx_u32(image+12)==e->id &&
             fx_u32(image+16)==e->version) return image;
@@ -504,7 +495,7 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
         unsigned entry=llp_module_entry(id);
         const uint8_t *image=NULL;
 #if COMPUTE_LIB6
-        if (entry<STORE_SLOTS) image=llp_resident(next,entry);
+        if (entry<STORE_SLOTS) image=llp_resident(entry);
 #endif
         unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : image ? FX_OK : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED || rc==FX_ABI) {
@@ -512,10 +503,11 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing,u
             *missing|=1u<<i; continue;
         }
         if (rc) return rc;
-        // STORE_FX only. Use the pinned image or the just-validated transfer
+        // STORE_FX only. Use the resident image or the just-validated transfer
         // buffer. Both go through the same instance and tail ownership checks.
-        if (!image) image=fx_transfer;
-        rc=fx_stage_image(next,(FxCheckedImage){image},i,p->parallel);
+        FxCheckedImage checked={image ? image : fx_transfer,image!=NULL};
+        image=checked.bytes;
+        rc=fx_stage_image(next,checked,i,p->parallel);
         if (rc) {
             if (request) *request=rc==FX_INSTANCES ? 1 :
                 rc==FX_STATE_RAM ? fx_state_bytes(image) : library.entries[entry].size;
@@ -655,6 +647,9 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     int base_mode=selected_mode>=0 ? selected_mode : pinned ? last_stream_mode : minimal_floor_mode();
     FxSetup scene=*next;
     for (unsigned s=0;s<LLP_SCENES;++s) {
+        unsigned prior=0;
+        while (prior<s && p->enabled[prior]!=p->enabled[s]) ++prior;
+        if (prior<s) continue;
         scene.enabled=p->enabled[s];
         int mode=base_mode;
         if (FX_SPL2 && !pinned) {
@@ -832,7 +827,7 @@ static __attribute__((noinline,minsize)) void llp_note_failure(int slot,unsigned
     unsigned lo=0,hi=requested;
     while (lo+1<hi) {
         unsigned mid=(lo+hi)/2;
-        if (fx_find_room(next,mid,state,0)) lo=mid;
+        if (fx_scan_room(next,mid,state,0,NULL)) lo=mid;
         else hi=mid;
     }
     recall_diagnostic.largest=lo;
@@ -860,15 +855,21 @@ static unsigned llp_preflight(const LlpPreset *p)
         if (!id) continue;
         unsigned entry=llp_module_entry(id);
         if (entry==STORE_SLOTS) continue;
+        unsigned j=0;
+        while (j<i && p->slot[j].id!=id) ++j;
+        // The entire candidate is still private. Read and verify a distinct
+        // package once, charging state and MIDI voices for every instance.
+        if (i!=j) continue;
         unsigned rc=store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED || rc==FX_ABI) continue; // Same silent missing slot as ordinary recall.
         if (rc) return rc;
-        unsigned j=0;
-        while (j<i && p->slot[j].id!=id) ++j;
-        if (i==j) code+=(library.entries[entry].size+15u)&~15u;
-        state+=(fx_state_bytes(fx_transfer)+15u)&~15u;
+        code+=(library.entries[entry].size+15u)&~15u;
+        unsigned bytes=(fx_state_bytes(fx_transfer)+15u)&~15u;
         const uint8_t *midi=fx_midi_meta(fx_transfer);
-        if (midi && (p->enabled[p->scene]&(1u<<i))) voices+=midi[0]>>4;
+        for (;j<FX_SLOTS;++j) if (p->slot[j].id==id) {
+            state+=bytes;
+            if (midi && (p->enabled[p->scene]&(1u<<j))) voices+=midi[0]>>4;
+        }
     }
     if (voices>LLFX_MIDI_VOICES) return FX_MODE;
     if (code>FX_POOL_BYTES) return FX_CODE_RAM;
@@ -904,6 +905,17 @@ static unsigned llp_sound_epoch(void)
 #endif
 }
 
+// llp_stage has cancelled uploads and copied all code to executable
+// banks. During admission the transfer prefix is exclusively ours.
+// Never borrow the micro-preset cache or an editor upload outside recall.
+static unsigned llp_publish(const FxSetup *next)
+{
+    recall_probing=1;
+    unsigned rc=fx_publish(next);
+    recall_probing=0;
+    return rc;
+}
+
 static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,unsigned scene,unsigned target_scene)
 {
     unsigned old_slot=llp_selected;
@@ -935,7 +947,8 @@ static __attribute__((noinline,minsize)) unsigned llp_cold_cursor(unsigned slot,
 __attribute__((section(".xip_cold")))
 #endif
 static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const LlpPreset *p,const LlpPreset *prior,
-    int old_mode,int remember,unsigned cursor_scene,unsigned target_scene,FxSetup *next,unsigned *missing)
+    int old_mode,int remember,unsigned cursor_scene,unsigned target_scene,FxSetup *next,unsigned *missing,
+    uint8_t values[][sizeof fx_instances[0].value])
 {
     unsigned rc=llp_preflight(p);
     if (rc || worker_busy()) {
@@ -948,7 +961,6 @@ static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const
         return FX_MODE;
     }
     FxSetup retained={.enabled=0};
-    uint8_t values[FX_SLOTS][sizeof fx_instances[0].value];
     LlpPreset restore=*prior;
     SmartGate prior_gate=gate;
     unsigned prior_clock=clock_domain,prior_missing=llp_missing;
@@ -984,10 +996,10 @@ static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const
     if (!rc) {
         llp_settings(p);
         preset_clock_set(recall_clock(p,next));
-        rc=fx_publish(next);
+        rc=llp_publish(next);
         if (rc && clock_domain==396 && active_mode<0) {
             preset_clock_set(360);
-            if (clock_domain==360) rc=fx_publish(next);
+            if (clock_domain==360) rc=llp_publish(next);
         }
     }
     // Admission has completed. The foreground has not raised Master yet.
@@ -1010,8 +1022,13 @@ static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const
     unsigned restored=llp_stage(&restore,&back,&lost,NULL);
     if (!restored && !lost) {
         for (unsigned i=0;i<FX_SLOTS;++i)
-            if (back.slot[i]) memcpy(back.slot[i]->value,values[i],sizeof values[i]);
-        restored=fx_publish(&back);
+            if (back.slot[i]) {
+                FxInstance *inst=back.slot[i];
+                memcpy(inst->value,values[i],sizeof values[i]);
+                // A repacked sequence may now live at a different address.
+                if (fx_sequence(inst->image)) fx_bind_patterns(inst);
+            }
+        restored=llp_publish(&back);
         if (!restored) {
             llp_missing=prior_missing;
             recall_diagnostic.recovery=3;
@@ -1028,7 +1045,7 @@ static __attribute__((noinline,minsize)) unsigned llp_recall_cold(int slot,const
         if (restore.slot[i].id && !retained.slot[i]) llp_missing|=1u<<i;
     gate.enabled=0;
     FxSetup dry={.enabled=0};
-    recall_diagnostic.recovery=fx_publish(&dry) ? 5 : 4;
+    recall_diagnostic.recovery=llp_publish(&dry) ? 5 : 4;
     recall_raw=1;
     // Retain the protected allocations while playing the admitted dry route.
     fm1_irq_off();
@@ -1054,12 +1071,12 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,LlpPreset *p,int ol
     unsigned missing=0,requested=0;
     unsigned rc=llp_stage(p,&next,&missing,&requested);
     if (rc) llp_note_failure(slot,2,rc,&next,requested);
+    uint8_t backup[FX_SLOTS][sizeof fx_instances[0].value];
     if (llp_ram_error(rc) && !create_empty) {
-        rc=llp_recall_cold(slot,p,&prior,old_mode,remember,cursor_scene,target_scene,&next,&missing);
+        rc=llp_recall_cold(slot,p,&prior,old_mode,remember,cursor_scene,target_scene,&next,&missing,backup);
         if (rc) return rc;
         goto recalled;
     }
-    uint8_t backup[FX_SLOTS][sizeof fx_instances[0].value];
     if (!rc) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=next.slot[i];
@@ -1084,11 +1101,11 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,LlpPreset *p,int ol
             llp_settings(p);
             unsigned previous_clock=clock_domain;
             preset_clock_set(recall_clock(p,&next));
-            rc=fx_publish(&next);
+            rc=llp_publish(&next);
             if (rc && clock_domain==396 && active_mode<0) {
                 preset_clock_set(360);
                 if (clock_domain==360) {
-                    rc=fx_publish(&next);
+                    rc=llp_publish(&next);
                     if (!rc) clock_notice="Stock: route retry";
                 }
             }

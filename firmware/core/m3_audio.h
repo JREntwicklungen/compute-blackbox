@@ -101,7 +101,7 @@ static volatile int adaptive_busy;
 static void adaptive_reset_usb_epoch(void)
 {
     usb_audio.clock.anchored = 0;
-    usb_audio.cadence = 0;
+    if (!usb_audio.capture.enabled) usb_audio.cadence = 0;
     UsbStream *streams[] = {&usb_audio.capture, &usb_audio.playback};
     for (unsigned i = 0; i < 2; ++i)
         usb_stream_set(streams[i], streams[i]->rate, streams[i]->enabled);
@@ -274,6 +274,33 @@ static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_output(
 #endif
 
 #if COMPUTE_M7
+// A removed owner needs one final update to invalidate queues and clear
+// the slice. With no prior or current owner the slice stays empty.
+static __attribute__((noinline)) unsigned update_aux(void **previous)
+{
+    // An active AUX owner takes priority per direction.
+    static unsigned xruns[2];
+    unsigned routes=0;
+    if ((guitar_route.aux[0] || guitar_route.aux[1]) &&
+        (processed_load & (LOAD_EFFECTS|LOAD_REAMP|LOAD_TUNER))==LOAD_EFFECTS)
+        routes=fx_aux_routes();
+    if (routes || previous[0] || previous[1]) {
+        for (unsigned j=0;j<2;++j) {
+            UsbStream *stream=j ? &usb_audio.playback : &usb_audio.capture;
+            void *owner=routes & (1u<<j) ? guitar_route.aux[j] : NULL;
+            if ((owner!=previous[j] || (owner && xruns[j]!=stream->overruns)) && stream->enabled)
+                stream->recover=1; // TIMER5 invalidates both queues and outstanding CPU1 jobs
+            xruns[j]=stream->overruns;
+            previous[j]=owner;
+        }
+    }
+    aux_slice.send=(routes&1) && (processed_load&LOAD_IN) && !usb_audio.capture.recover ?
+        aux_pcm[0] : NULL;
+    aux_slice.send_valid=aux_slice.send && usb_audio.capture.playing;
+    aux_slice.input=NULL;
+    return routes;
+}
+
 // Both the tuner and the admission pass read at most one stereo slice.
 static const int32_t slice_silence[2*EFFECT_FRAMES];
 #endif
@@ -312,27 +339,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
     uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
 #if COMPUTE_M7
-    // An active AUX owner takes priority per direction.
     static void *previous[2];
-    static unsigned xruns[2];
     unsigned routes=0;
-    if ((guitar_route.aux[0] || guitar_route.aux[1]) &&
-        (processed_load & (LOAD_EFFECTS|LOAD_REAMP|LOAD_TUNER))==LOAD_EFFECTS)
-        routes=fx_aux_routes();
-    if (routes || previous[0] || previous[1]) {
-        for (unsigned j=0;j<2;++j) {
-            UsbStream *stream=j ? &usb_audio.playback : &usb_audio.capture;
-            void *owner=routes & (1u<<j) ? guitar_route.aux[j] : NULL;
-            if ((owner!=previous[j] || (owner && xruns[j]!=stream->overruns)) && stream->enabled)
-                stream->recover=1; // TIMER5 invalidates both queues and outstanding CPU1 jobs
-            xruns[j]=stream->overruns;
-            previous[j]=owner;
-        }
-    }
-    aux_slice.send=(routes&1) && (processed_load&LOAD_IN) && !usb_audio.capture.recover ?
-        aux_pcm[0] : NULL;
-    aux_slice.send_valid=aux_slice.send && usb_audio.capture.playing;
-    aux_slice.input=NULL;
+    if (guitar_route.aux[0] || guitar_route.aux[1] || previous[0] || previous[1])
+        routes=update_aux(previous);
     if (!(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
 #endif
     if (processed_load & LOAD_IN)

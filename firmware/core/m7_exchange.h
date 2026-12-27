@@ -73,7 +73,7 @@ static unsigned llp_work_upload(const uint8_t *p,unsigned n)
     return store_resume_audio(mode) ? rc : FX_MODE;
 }
 
-static unsigned llp_work_export(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
+static __attribute__((noinline)) unsigned llp_work_export(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
 {
     unsigned offset=fx_u16(p+5);
     int meta=p[0]==STORAGE_WORK_INFO;

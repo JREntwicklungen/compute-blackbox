@@ -45,6 +45,35 @@ static void resident_recall(unsigned n)
     assert(next.slot[0]==a && next.slot[1]==b && a->state[0]==73);
     fail_read=0;
 
+    // A round trip through an empty graph may reuse code, never history.
+    fx_live=next=(FxSetup){0};
+    fail_read=1;
+    const uint8_t *resident=a->image;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
+    assert(next.slot[0]->image==resident && !next.slot[0]->state[0]);
+    assert(next.slot[1]->image==resident && next.slot[1]->state!=next.slot[0]->state);
+    fx_live=next=(FxSetup){0};
+    fail_read=0;
+    // Simulate an idle module above a released 16-byte allocation.
+    // Repack downwards even when the source overlaps the destination.
+    memcpy(_llfx_banks+16,file,n);
+    a->image=b->image=_llfx_banks+16;
+    fail_read=1;
+    assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
+    assert(next.slot[0]->image==_llfx_banks && !memcmp(_llfx_banks,file,n));
+    assert(next.slot[1]->image==_llfx_banks);
+    fx_live=next=(FxSetup){0};
+    fail_read=0;
+    // A scratch lease may touch just the last byte of a released image.
+    fx_lease((uintptr_t)resident+n-1,1,0);
+    assert(!llp_resident(0));
+    bytes6=0;
+    assert(!llp_preflight(&p) && bytes6==n);
+    assert(!llp_stage(&p,&next,&missing,NULL) && bytes6==2*n);
+    a=next.slot[0];
+    a->state[0]=73;
+    fx_live=next;
+
     // Same-size valid LLFX, different version and CRC under the old entry.
     uint8_t *stored=nor+store_first_addr(0);
     uint32_t version=fx_u32(file+16)+1;
@@ -58,7 +87,7 @@ static void resident_recall(unsigned n)
     missing=0;
     assert(!llp_stage(&p,&next,&missing,NULL) && !missing);
     stored[80]^=1;
-    assert(store_file(0,NULL,a->image)==FX_DAMAGED && !llp_resident(&next,0));
+    assert(store_file(0,NULL,a->image)==FX_DAMAGED && !llp_resident(0));
     assert(fx_stage(&next,stored,n,2,0)==FX_CRC);
     stored[80]^=1;
 
@@ -73,14 +102,14 @@ static void resident_recall(unsigned n)
     assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
     assert(next.slot[0]==a && a->state[0]==73);
     reboot();
-    assert(!llp_resident(&next,0));
+    assert(!llp_resident(0));
     fx_live=(FxSetup){0};
 
     // Recycle a verified descriptor through an uninstalled upload.
     next=(FxSetup){0};
-    assert(!llp_stage(&p,&next,&missing,NULL) && llp_resident(&next,0));
+    assert(!llp_stage(&p,&next,&missing,NULL) && llp_resident(0));
     next=(FxSetup){0};
-    assert(!fx_stage(&next,file,n,0,0) && !llp_resident(&next,0));
+    assert(!fx_stage(&next,file,n,0,0) && !llp_resident(0));
     calls8=calls16=0;
     unsigned bpm=master_bpm;
     fx_set_tempo(bpm+1);

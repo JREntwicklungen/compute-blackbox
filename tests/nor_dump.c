@@ -32,7 +32,7 @@ static int ota_fread(unsigned addr,uint8_t *p,unsigned n)
     return 0;
 }
 
-static unsigned ota_take(void)
+static unsigned ota_take_into(uint8_t *ota_dec)
 {
     if (fread(ota_dec+6,1,7,stdin)==7) return 14;
     if (!strcmp(scenario,"timeout")) usb_ms+=10000;
@@ -57,8 +57,8 @@ int main(int argc,char **argv)
     for (unsigned i=0;i<sizeof model;i++)
         model[i]=(i*73u)^(i>>8)^(i>>16);
     ota_dec[2]=FX_COMMAND;
-    assert(ota_take()==14);
-    nor_request(ota_dec+6,7);
+    assert(ota_take_into(ota_dec)==14);
+    nor_request(ota_dec,7);
     assert(running && pauses==1 && resumes==1);
     if (!strcmp(scenario,"success")) assert(reads==16385); // lost acknowledgement
     return 0;

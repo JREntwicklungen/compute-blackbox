@@ -89,6 +89,13 @@ static void uac_service(void)
 #if COMPUTE_ADAPTIVE
     // Keep servicing the endpoint FIFOs while the core drains/restarts.
     audio_online |= adaptive_busy;
+#if COMPUTE_M7
+    // A parked serializer is repeating drained banks. Keep established
+    // alt settings and EP4 cadence until reset_audio_epoch retires the queues.
+    // Do not admit a new stream or borrow CPU1 from a graph transaction.
+    int parked=parked_mode>=0;
+    audio_online |= parked && online;
+#endif
 #endif
     unsigned live = usb.up && usb.config && !usb.suspended && audio_online;
 #if COMPUTE_ADAPTIVE
@@ -118,7 +125,10 @@ static void uac_service(void)
             unsigned bytes = sie_rd(S_RXCOUNT1) | sie_rd(S_RXCOUNT2) << 8;
             fm1_usb_rx_sync();
             if (!(bytes % 4) && bytes <= sizeof(ep4rx)-4) {
-                usb_push(&usb_audio.playback, ep4rx, bytes / 4);
+#if COMPUTE_ADAPTIVE && COMPUTE_M7
+                if (!parked)
+#endif
+                    usb_push(&usb_audio.playback, ep4rx, bytes / 4);
                 ++usb_audio.playback.packets;
             } else ++usb_bad_packets;
             csr = (csr & ~0x164u) | 0x10u;
@@ -138,6 +148,9 @@ static void uac_service(void)
         }
         return;
     }
+#if COMPUTE_ADAPTIVE && COMPUTE_M7
+    if (parked && !usb_audio.capture.enabled) return;
+#endif
     if (!usb_audio.capture.enabled && !m3_admit(m3_load() | LOAD_IN)) return;
     if (!usb_audio.capture.enabled)
         usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 1);
