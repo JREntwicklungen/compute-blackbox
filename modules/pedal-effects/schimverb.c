@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// SCHIMVERB. The bank addressing, half-band IIR and stereo return below
-// follow SCHWARZLOCH v11. Keep its released translation unit independent.
+// SCHIMVERB v2. SCHWARZLOCH's BLACKHOLE diffusion and moving feedback
+// rotations in the original three banks, with SOLA inside the tank.
 #ifdef SCHIMVERB_F3
 #include "dsp.h"
 #else
@@ -31,7 +31,8 @@ _Static_assert(WIDTH + OFFSET + WINDOW + 4 + OFFSET / 8 + 20 <= HISTORY, "SOLA a
 #endif
 
 typedef struct {
-    unsigned pred, len[4];
+    unsigned pred;
+    uint16_t len[4];
 } Taps;
 
 typedef struct {
@@ -55,6 +56,7 @@ typedef struct {
 
 typedef struct {
     Taps taps[2];
+    unsigned base[4];
     unsigned bank, geometry, cursor, age;
     float fade, gain, damping, depth, rate, inject;
     float phase_l, phase_r, peak, travel_l, travel_r, step_l, step_r;
@@ -304,15 +306,20 @@ INLINE float transpose(Shift *v, float *h, float x, float ratio, float amount)
     v->amount = approach(v->amount, amount, .004f);
     PitchHeads p = pitch_heads_ring(&v->heads, h, HISTORY, w, WIDTH, (1.f - v->ratio) / WIDTH);
     float a = head(h, w, p.first), b = head(h, w, p.second);
-    return approach(x, .96f * approach(b, a, p.gain), v->amount);
+    return approach(b, a, p.gain);
 }
 
 #endif
 INLINE void update(Control *s, const uint8_t *p)
 {
     unsigned first = !s->geometry;
+    if (first) {
+        s->base[0] = F0; s->base[1] = F1; s->base[2] = F2; s->base[3] = F3;
+    }
     unsigned key = 1u + p[SIZE] + ((unsigned)p[PRE] << 8);
-    float size = .38f + .0062f * p[SIZE];
+    // Spend more of the SIZE travel near the longest available lines.
+    float room = .01f * p[SIZE];
+    float size = .38f + .62f * room * (1.75f - .75f * room);
     if (key != s->geometry && !s->fade) {
         Taps *t = &s->taps[s->bank ^ !first];
         t->pred = 24u * p[PRE];
@@ -325,24 +332,30 @@ INLINE void update(Control *s, const uint8_t *p)
     }
     float smooth = first ? 1.f : .032f;
     float d = .01f * p[DECAY];
-    float rt = .45f + 36.f * d * d * d;
-    float mean = 1323.5f * size + 53.f;
+    // BLACKHOLE's quadratic decay law, scaled for the shorter SOLA tank.
+    // 220 is the mean allpass length. Include its low-frequency delay.
+    float mean = 1323.5f * size + 220.f * (.35f / 1.65f);
+    // Short rooms need a shorter maximum to keep the last DECAY steps
+    // below the safety ceiling instead of flattening the upper range.
+    float rt = .65f + __builtin_fminf(69.f, .062f * mean) * d * d;
     float gain = exp2_control((-9.9657843f / 24000.f) * mean / rt);
-    s->gain = approach(s->gain, gain < .992f ? gain : .992f, smooth);
-    s->inject = .16f + .46f * (1.f - s->gain);
+    s->gain = approach(s->gain, gain < .9955f ? gain : .9955f, smooth);
+    s->inject = .18f + .40f * (1.f - s->gain);
     float tone = .01f * p[TONE];
-    s->damping = approach(s->damping, .11f + .87f * tone, smooth);
+    s->damping = approach(s->damping, .11f + .87f * tone * (1.6f - .6f * tone), smooth);
     s->depth = approach(s->depth, p[DEPTH] * .01f, smooth);
     float rate = .01f * p[RATE];
     s->rate = approach(s->rate, .12f + .54f * rate + .78f * rate * rate, smooth);
     s->phase_l = wrap1(s->phase_l + s->rate * (TICKS / 24000.f));
-    s->phase_r = wrap1(s->phase_r + s->rate * (.737f * TICKS / 24000.f));
+    s->phase_r = wrap1(s->phase_r + s->rate * (.619f * TICKS / 24000.f));
     float l = lfo_sin(s->phase_l), r = lfo_sin(wrap1(s->phase_r + .39f));
-    float excursion = 35.f * s->depth / (1.f + 2.f * s->rate);
+    // At 0.12 Hz the travel is at most 33.88 samples. Both moving
+    // diffusers still have room for the second interpolation tap.
+    float excursion = 42.f * s->depth / (1.f + 2.f * s->rate);
     s->step_l = travel_step(s->travel_l, excursion * l);
     s->step_r = travel_step(s->travel_r, excursion * r);
-    s->sum_rotation = rotation(.49f + .22f * s->depth * l);
-    s->diff_rotation = rotation(.41f + .26f * s->depth * r);
+    s->sum_rotation = rotation(.32f + .61f * s->depth * l);
+    s->diff_rotation = rotation(.32f + .61f * s->depth * r);
     s->amount = p[PITCH] == 12 ? 0.f : p[SHIMMER] * .01f;
     if (s->amount) {
         s->ratio = exp2_control(((int)p[PITCH] - 12) / 12.f);
@@ -352,11 +365,11 @@ INLINE void update(Control *s, const uint8_t *p)
     }
 }
 
-INLINE float arm(Reverb *r, unsigned base, unsigned i, Taps *a, Taps *b)
+// As in SCHWARZLOCH, share the tap loop across all four arms. The
+// 16-bit delay lengths leave space for the four fixed base addresses.
+INLINE float tank_read(const Reverb *r, unsigned base, unsigned mask, unsigned delay)
 {
-    float x = blended(r, base, a->len[i], b->len[i]);
-    float *pole = &r->s.pole[i];
-    return *pole = approach(*pole, x, r->s.damping);
+    return delay <= r->s.age ? r->ring[address(r, base, mask, delay)] : 0.f;
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -375,7 +388,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         // after a live change of DMA size. Unsigned wrap preserves phase.
         if (!(s->cursor % TICKS)) update(s, p);
         Taps *a = &s->taps[s->bank], *b = &s->taps[s->bank ^ 1];
-        const float g = .62f;
+        const float g = .65f;
         float in[2];
         for (unsigned ch = 0; ch < 2; ++ch) {
             unsigned pre = ch ? PRE_R : PRE_L;
@@ -385,11 +398,21 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
         float in_l = diffuser(r, IN_L2, 127, diffuser(r, IN_L1, 53, in[0], g), g);
         float in_r = diffuser(r, IN_R2, 163, diffuser(r, IN_R1, 79, in[1], g), g);
-        float y0 = arm(r, F0, 0, a, b), y1 = arm(r, F1, 1, a, b);
-        float y2 = arm(r, F2, 2, a, b), y3 = arm(r, F3, 3, a, b);
+        for (unsigned j = 0; j < 4; ++j) {
+            unsigned base = s->base[j], mask = base < B1 ? 8191 : 4095;
+            float x = tank_read(r, base, mask, a->len[j]);
+            if (s->fade != 0.f)
+                x = approach(x, tank_read(r, base, mask, b->len[j]), s->fade);
+            s->pole[j] = approach(s->pole[j], x, s->damping);
+        }
+        float y0 = s->pole[0], y1 = s->pole[1], y2 = s->pole[2], y3 = s->pole[3];
         float plus0 = y0 + y2, plus1 = y1 + y3, diff0 = y0 - y2, diff1 = y1 - y3;
-        float wet_l = .56f * (diff0 + plus1) + .31f * read_tap(r, F1, 149);
-        float wet_r = .56f * (plus0 - diff1) - .31f * read_tap(r, F2, 211);
+        // Stagger the stereo reflections between the input diffusers and
+        // the late field. Output taps only, outside the feedback matrix.
+        float wet_l = .60f * (diff0 + plus1) + .32f * read_tap(r, F1, 149)
+                      - .27f * read_tap(r, F3, 601);
+        float wet_r = .60f * (plus0 - diff1) - .32f * read_tap(r, F2, 211)
+                      + .27f * read_tap(r, F0, 463);
 
 #ifdef SCHIMVERB_F3
         // Change just the F3 coordinate before the orthogonal matrix.
@@ -411,7 +434,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         Shift *v = &s->shift;
         if (s->amount || v->amount > .0001f) {
             float x = .5f * (plus0 + plus1);
-            float delta = transpose(v, r->history, x, s->ratio, s->amount) - x;
+            float shifted = transpose(v, r->history, x, s->ratio, s->amount);
+            // Preserve the unshifted field as the octave builds. For
+            // decorrelated returns the squared weights sum to
+            // 1 - .16 m^2 (1 - m^2). The old linear fade lost half the
+            // power in this projection at mid travel on every pass.
+            float m = v->amount;
+            float delta = .8f * m * (shifted - .5f * m * x);
             plus0 += delta;
             plus1 += delta;
         } else if (v->valid) {
@@ -433,7 +462,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         write_tap(r, F1, limit_line(moving_diffuser(r, AP1, 173.f + s->travel_l, ir + s->gain * w1, g)));
         write_tap(r, F2, limit_line(moving_diffuser(r, AP2, 263.f + s->travel_r, -ir + s->gain * w2, g)));
         write_tap(r, F3, limit_line(diffuser(r, AP3, 331, il + s->gain * w3, g)));
-        stereo_return(s, pcm, .24f * in_l + wet_l, .24f * in_r + wet_r);
+        stereo_return(s, pcm, .10f * in_l + wet_l, .10f * in_r + wet_r);
         --s->cursor;
         if (s->age < PRED) ++s->age;
         if (s->fade > 0.f) {
