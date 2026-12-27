@@ -26,7 +26,7 @@ async function getBytes(url) {
 export async function loadBuild(version, modern=false, previous=0) {
   let build = previous && archivedBuildCount(version) ? previous089[previous-1] : builds.find(entry => entry.version === version);
   if (!build) {
-    const {archive} = await import("./firmware-archive.js?v=archive2-"+defaultVersion);
+    const {archive} = await import("./firmware-archive.js?v=archive3-"+defaultVersion);
     build = archive(release, archivedModern).find(entry => entry.version === version);
   }
   if (!build) throw new Error("Unknown COMPUTE build");
