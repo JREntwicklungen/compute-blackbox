@@ -261,7 +261,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(page.locator("#stock-verify")).to_be_visible()
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + Path("firmware/core/version.h").read_text().split('#define COMPUTE_VERSION "')[1].split('"')[0])
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + "0.8.9")
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")
     expect(page.locator("#stock-ports")).to_be_hidden()

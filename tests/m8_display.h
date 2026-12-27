@@ -118,7 +118,8 @@ static void test_home_with_effects(void)
     panel_default_page();
     assert(page==CHAIN_VIEW && chain_cursor==CH_TITLE);
     frame(0,50);
-    assert(glass[0][2].fg==WHT && glass[0][2].bg==0x1082 && glass[0][1].bg==chain_color());
+    // The selected title blends the yellow default into the dark background.
+    assert(glass[0][2].fg==WHT && glass[0][2].bg==0x2102 && glass[0][1].bg==chain_color());
     assert(!glass[4][0].text[0] && glass[4][0].bg==BLK);
     unsigned writes=mutations;
     panel_push(); assert(page==LLP_VIEW && llp_field==LLP_SAVE);
@@ -1362,9 +1363,13 @@ static void test_display(void)
     assert(!strcmp(glass[1][0].text,"RX CHANNEL") && !strcmp(glass[4][0].text,"SCENE NEXT"));
     assert(glass[1][0].bg==YEL && glass[1][1].bg==WHT);
     panel_turn(-1); frame(2261,50);
-    assert(!strcmp(glass[4][0].text,"TUNER") && glass[4][0].bg==YEL);
+    assert(!strcmp(glass[4][0].text,"BANK NEXT") && glass[4][0].bg==YEL);
+    assert(!strcmp(glass[3][0].text,"BANK PREV"));
+    assert(midi_global.value[8]==MIDI_OFF && midi_global.value[9]==MIDI_OFF);
+    panel_turn(-1); panel_turn(-1); frame(2261,50);
+    assert(!strcmp(glass[3][0].text,"TUNER") && glass[3][0].bg==YEL);
     panel_push(); frame(2262,50);
-    assert(glass[4][1].bg==YEL && glass[4][0].bg==WHT);
+    assert(glass[3][1].bg==YEL && glass[3][0].bg==WHT);
     check_frame(2263,50);
     for (unsigned i=0;i<130 && mp.value!=MIDI_LEARN;++i) panel_turn(1);
     panel_push(); frame(2264,50);

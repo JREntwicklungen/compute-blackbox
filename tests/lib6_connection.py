@@ -63,7 +63,7 @@ class Pedal(EventPedal):
         return super().usb(frame)
 
 
-def connect_installer(browser, model, target):
+def connect_installer(browser, model, target, experimental=False):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -77,10 +77,10 @@ def connect_installer(browser, model, target):
         f"(String(frame)===String({frame})?Promise.resolve({model.usb(frame)}):modelWire(Array.from(frame)))",
     )
     page.add_init_script("(" + ports + ")()")
-    page.goto(ORIGIN + "/index.html?version=" + target)
+    page.goto(ORIGIN + "/index.html?version=" + target + ("&experiment=0.9.0" if experimental else ""))
     expect(page.locator("#firmware-version")).to_have_count(0)
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
-    target = CURRENT
+    target = CURRENT + " · Experimental" if experimental else "0.8.9"
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -107,7 +107,7 @@ def same_lib6_update(browser, modern):
         if installed == "0.8.8":
             pedal.info = pedal.info.rsplit(b"|", 1)[0] + b"|e8e465483ed3"
         page, errors = connect_installer(browser, pedal, installed)
-        expect_package(page, CURRENT, modern)
+        expect_package(page, "0.8.9", modern)
         expect(page.locator("#migration-note")).to_be_hidden()
         expect(page.locator("#clean-install-note")).to_be_hidden()
         expect(page.locator("#install")).to_have_text("Install COMPUTE")
@@ -124,9 +124,22 @@ def same_lib6_update(browser, modern):
         page.close()
 
 
+def experimental_update(browser, modern):
+    page, errors = connect_installer(browser, Pedal(modern, True, "0.8.9"), "0.8.9", True)
+    expect_package(page, CURRENT, modern)
+    expect(page.locator("#install")).to_have_text("Install COMPUTE")
+    expect(page.locator("#basic-modules")).to_be_disabled()
+    page.locator("#mode-label summary").click()
+    page.locator("#clean-install").check()
+    expect(page.locator("#install")).to_have_text("Clean Install")
+    expect(page.locator("#basic-modules")).to_be_enabled()
+    assert not errors, errors
+    page.close()
+
+
 def installer(browser, modern):
     page, errors = connect_installer(browser, Pedal(modern, False), "0.8.3-fix")
-    expect_package(page, CURRENT, modern)
+    expect_package(page, "0.8.9", modern)
     expect(page.locator("#migration-note")).to_contain_text("backup")
     for key in ("clean-install", "basic-modules"):
         expect(page.locator("#" + key)).to_be_disabled()
@@ -172,6 +185,7 @@ if __name__ == "__main__":
         chrome = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for modern in (False, True):
             same_lib6_update(chrome, modern)
+            experimental_update(chrome, modern)
             installer(chrome, modern)
             editor(chrome, modern)
         print(

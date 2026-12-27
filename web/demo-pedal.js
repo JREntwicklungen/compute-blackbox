@@ -320,14 +320,18 @@ export class DemoPedal {
             const m=this.modules.get(get32(raw,32+24*k));
             if(m) {
               const x=instance(m),a=32+24*k;
-              if(raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length) {
+              const wide=raw[a+22]===89 && m.stableSchema;
+              if(wide || (raw[a+22]===m.snapshotTag.charCodeAt(0) && raw[a+20]===m.params.length)) {
                 const bytes=new Uint8Array(64);
                 bytes.set(raw.subarray(a+4,a+20));bytes.set(raw.subarray(444+k*48,492+k*48),16);
-                x.values=m.params.map(({offset,bits,min,max})=>{
+                x.values=m.params.map(p=>{
+                  if(wide && (!p.stable || p.stable.since>raw[a+20])) return p.value;
+                  const {offset,bits}=wide ? p.stable : p;
                   let v=0;
                   for(let j=0;j<bits;j++) v|=((bytes[(offset+j)>>3]>>((offset+j)%8))&1)<<j;
-                  return Math.max(min,Math.min(v,max));
+                  return Math.max(p.min,Math.min(v,p.max));
                 });
+                x.saved={bytes,wide:!!wide,values:x.values.slice(),revision:raw[a+20]};
               }
               x.enabled=x.enabled.map((_,j)=>!!(get16(raw,416+2*j)&(1<<k)));
               preset.slots[k]=x;
@@ -365,15 +369,27 @@ export class DemoPedal {
       for(let k=0;k<16;k++) {
         const a=32+k*24,x=preset.slots[k],m=this.modules.get(x?.id);
         raw[a+21]=name[k];
-        if(!m || preset.raw) continue;
+        if(!m || (preset.raw && !x.saved && get32(raw,a)===m.id)) continue;
         raw.set(u32(x.id),a);
-        const bytes=new Uint8Array(64);
-        m.params.forEach(({bits,offset},j)=>{
-          for(let z=0;z<bits;z++) if(x.values[j]>>z&1) bytes[(offset+z)>>3]|=1<<((offset+z)%8);
+        const wide=x.saved?.wide ?? !!m.stableSchema, bytes=x.saved?.bytes.slice() ?? new Uint8Array(64);
+        m.params.forEach((p,j)=>{
+          if(x.saved?.values[j]===x.values[j] && (!wide || x.saved.revision>=p.stable?.since)) return;
+          const coord=wide ? p.stable : p;
+          if(!coord) return;
+          for(let z=0;z<coord.bits;z++) {
+            const bit=coord.offset+z, mask=1<<(bit%8);
+            if(x.values[j]>>z&1) bytes[bit>>3]|=mask;
+            else bytes[bit>>3]&=~mask;
+          }
         });
         raw.set(bytes.slice(0,16),a+4);raw.set(bytes.slice(16),444+k*48);
-        raw[a+20]=m.params.length;raw[a+22]=m.snapshotTag?.charCodeAt?.(0)??80;raw[a+23]=52;
-        x.enabled.forEach((v,j)=>{if(v)raw[416+2*j+(k>>3)]|=1<<(k%8);});
+        raw[a+20]=wide ? Math.max(m.stableSchema,x.saved?.revision??0) : m.params.length;
+        raw[a+22]=wide ? 89 : m.snapshotTag.charCodeAt(0);
+        if(!x.saved) raw[a+23]=52;
+        x.enabled.forEach((v,j)=>{
+          const at=416+2*j+(k>>3), mask=1<<(k%8);
+          raw[at]=v ? raw[at]|mask : raw[at]&~mask;
+        });
       }
       return Uint8Array.of(slot,...raw).slice(off,off+128);
     } else throw Error("Invalid bank command.");

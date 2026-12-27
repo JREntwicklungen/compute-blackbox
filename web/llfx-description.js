@@ -21,6 +21,8 @@ export function describeModule(bytes,definition=null) {
   const sequence=b[33]===4 || b[33]===6;
   let schema=Math.imul(2166136261^Math.min(4,b[6]),16777619)>>>0;
   const hash=bytes=>{for(const value of bytes) schema=Math.imul(schema^value,16777619)>>>0;};
+  const rev=meta && (b[4]&64) ? meta+10+14*count : 0;
+  const stableSchema=rev ? b[rev] : 0;
   const params=[];
   for(let i=0;i<count;i++) {
     const at=start+i*stride, width=wide&&!packed?8:12, v=at+width;
@@ -52,7 +54,8 @@ export function describeModule(bytes,definition=null) {
     else if(unit===7) choices=["OFF","ON","TAP"];
     else if(unit===12) choices=["OFF","ON"];
     else if(unit===6) choices=syncLabels.slice(min,max+1);
-    params.push({name:b[33]===7 && i===2 ? "Volume" : text(b.subarray(at,at+width)),min,max,value,step,unit,choices,
+    const stable=m && b[m+1] ? {offset:b[m]|((b[m+1]&224)<<3),bits:b[m+1]&31,since:rev?b[rev+1+i]:1} : null;
+    params.push({stable,name:b[33]===7 && i===2 ? "Volume" : text(b.subarray(at,at+width)),min,max,value,step,unit,choices,
       order:m?b[m+2]:255,promoted:m&&get16(b,m+6)?1+(get16(b,m+6)-min)/step:0,
       hidden:!!(m&&b[m+8]===1),editorOnly:!!(m&&b[m+8]===2),initial:value,rules:m?[[b[m+3],b[m+9],get16(b,m+4)],[b[m+10],b[m+11],get16(b,m+12)]]:[],
       offset:packed?b[at+20]|((b[at+21]&224)<<3):i*(wide?16:8),bits:packed?b[at+21]&31:wide?16:8});
@@ -98,6 +101,6 @@ export function describeModule(bytes,definition=null) {
   }
   const [name,category=""]=dec.decode(b.subarray(40,60)).split("\0");
   return {id,version,name,category,placement:(b[34]>>1)&15,tag:b.slice(40,60),size:b.length,crc:get32(b,b.length-4),
-    params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,snapshotTag,schema,migrations,
+    params,ui,layout,rules,limit,ir,longIR,nam,factoryPatterns,factory,snapshotTag,stableSchema,schema,migrations,
     features:(cab?18:0)|(nam?4:0)|(ui.length?8:0)|(ui[2]?1:0)};
 }

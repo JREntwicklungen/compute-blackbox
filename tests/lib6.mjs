@@ -61,9 +61,9 @@ assert.equal(current.files.size,48);
 for(const s of [0,1,2,3,154,163,165,186,187,188,189,190,223,230,238,239,253,254,255])
   assert.deepEqual(initial.subarray(s*4096,s*4096+4096),target.subarray(s*4096,s*4096+4096));
 const checkC=(image)=>{
+  const logical=readLibrary(image,"LIB6");
+  const wide=encodeLibrary(image,logical,"LIB6",logical.active,true);
   if(existsSync("build/host/lib6-store")) {
-    const logical=readLibrary(image,"LIB6");
-    const wide=encodeLibrary(image,logical,"LIB6",logical.active,true);
     write("build/host/lib6.nor",wide.target);
     execFileSync("build/host/lib6-store",["build/host/lib6.nor"],{stdio:"inherit"});
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {cc} from "../midi-defaults.js";
 import {bankMessages,Draft,ID,original,plus,models,STRIDE,slot,sequence,hex,validSysEx,actions,assigned,templates,
-  triggers,banks,types,initial,polarity,letters,loadSettings} from "./settings.js?v=073";
+  triggers,banks,types,initial,polarity,letters,loadSettings} from "./settings.js?v=090";
 import {identify,readDevice,writeDevice,plan} from "./protocol.js?v=073";
 import {ports,openUSB} from "./usb.js?v=073";
 
