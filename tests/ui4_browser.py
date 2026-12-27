@@ -22,6 +22,20 @@ def run():
                 start = src.index("  const names=")
                 end = src.index("} catch", start)
                 src = src[:start] + "  pedal.seed([pedal.install(Uint8Array.from(" + str(list(image)) + "))]);\n" + src[end:]
+                src += """
+window.finishLearn=()=>{
+  const [,slot,field]=window.learn;
+  pedal.working.maps[0]=[slot,field,71,0,0,0,0,0];
+  window.learn=[0,0,0];
+  pedal.change();
+};
+"""
+                return r.fulfill(body=src, content_type="text/javascript")
+            if path.path == "/demo-pedal.js":
+                # Stand in for a connected pedal that acknowledges Learn and reports it on page 13.
+                src = (WEB / "demo-pedal.js").read_text().replace(
+                    "case edit.param: {", "case edit.learn: window.learn=Array.from(data); this.change(false); return; case edit.param: {"
+                ).replace("...this.globalCc.slice(0,8),0,0,0,", "...this.globalCc.slice(0,8),...(window.learn||[0,0,0]),")
                 return r.fulfill(body=src, content_type="text/javascript")
             return serve(r) if r.request.url.startswith(ORIGIN+"/") else r.abort()
 
@@ -36,6 +50,22 @@ def run():
         expect(grid.locator("h4").first).to_have_css("color", "rgb(54, 201, 214)")
         expect(knob).to_have_css("--accent", "#36c9D6")
         expect(grid.locator("table").first).to_have_css("--accent", "rgb(165,32,255)")
+        learn = page.locator("#block .midi-learn")
+        expect(learn).to_have_count(1)
+        expect(learn).to_have_text("MIDI Learn")
+        expect(learn).to_be_disabled()
+        learn.evaluate("b=>b.disabled=false")
+        learn.click()
+        grid.locator('[data-control-index="4"] .learn-target').tap()
+        expect(grid.locator('[data-control-index="4"].learn-armed')).to_have_count(1)
+        assert page.evaluate("window.learn") == [1, 0, 4]
+        expect(grid.locator("select").first).to_have_value("0")
+        learn.click()
+        expect(learn).to_have_text("MIDI Learn")
+        assert page.evaluate("window.learn") == [0, 0, 0]
+        learn.click()
+        page.keyboard.press("Escape")
+        expect(grid.locator(".learn-target")).to_have_count(0)
         value = knob.locator("input")
         knob.scroll_into_view_if_needed()
         box = knob.bounding_box()
@@ -55,6 +85,15 @@ def run():
         page.locator('article[data-slot="0"] .tsel').click()
         expect(grid.locator("table")).to_be_visible()
         assert grid.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        learn.evaluate("b=>b.disabled=false")
+        learn.tap()
+        grid.locator('[data-control-index="43"] .learn-target').tap()
+        expect(grid.locator(".learn-armed")).to_have_count(1)
+        assert page.evaluate("window.learn") == [1, 0, 43]
+        expect(grid.locator('[data-control-index="43"] input')).to_have_value("50")
+        page.evaluate("window.finishLearn()")
+        expect(learn).to_have_text("MIDI Learn")
+        expect(grid.locator('[data-control-index="43"]')).to_have_attribute("data-cc","CC 71")
         grid.locator("summary").click()
         expect(grid.get_by_text("P061", exact=True)).to_be_visible()
         assert not errors, errors
