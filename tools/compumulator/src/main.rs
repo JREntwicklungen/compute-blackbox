@@ -238,6 +238,10 @@ fn main_run() -> Result<()> {
         m.soc.usb.audio_record(usb_rate as u32);
     }
     let watches: Watches = serde_json::from_value(j["watch"].clone())?;
+    if j["stale_dma_history"] == true {
+        let last = watches.get("timings.last_used").ok_or("missing DMA history")?;
+        m.soc.write8(last[0], 0xa5);
+    }
     let dma = j["dma"].as_u64().unwrap_or(0);
     let mut failure = None;
     let boot = (|| -> Result<()> {
@@ -413,7 +417,23 @@ fn main_run() -> Result<()> {
         }
         while ei < events.len() && events[ei]["frame"].as_u64().ok_or("event frame")? <= frame {
             let event = &events[ei];
-            if event.get("check").is_some() {
+            if let Some(mask) = event["dma_veto"].as_u64() {
+                // Poison only the exact graph the guest has just published.
+                let base = m.soc.read32(watches.get("observing").ok_or("no graph")?[0]);
+                if base < RAM_BASE || base >= RAM_BASE + m.soc.ram.len() as u32 {
+                    return Err("no active DMA history".into());
+                }
+                for name in ["fault_mask", "budget", "probe_failed", "qualified"] {
+                    let spec = watches.get(&format!("observing.{name}")).ok_or("missing GraphTiming field")?;
+                    let value = if name == "qualified" { 0 } else { mask as u32 };
+                    match spec[1] {
+                        1 => m.soc.write8(base + spec[2], value as u8),
+                        4 => m.soc.write32(base + spec[2], value),
+                        _ => return Err("unexpected GraphTiming field size".into()),
+                    }
+                }
+                history.push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches)}));
+            } else if event.get("check").is_some() {
                 history
                     .push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches)}));
             } else {
