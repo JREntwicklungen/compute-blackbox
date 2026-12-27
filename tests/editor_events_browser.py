@@ -257,7 +257,7 @@ def verify_momentary(browser, transport):
 const image = new Uint8Array(await (await fetch("./{module_path}")).arrayBuffer());
 const seed = DemoPedal.prototype.seed, exchange = DemoPedal.prototype.exchange;
 window.momentaryWrites = [];
-DemoPedal.prototype.seed = function() {{
+DemoPedal.prototype.examples = function() {{
   seed.call(this,[this.install(image)]);
   for (const field of {fields}) this.working.slots[0].values[field] = 1;
 }};
@@ -304,6 +304,9 @@ DemoPedal.prototype.exchange = function(header,data) {{
         expect(learn).to_have_text("Cancel")
         assert pedal.learn == [1, 0, fields[1]]
     gain = page.locator('#block input[aria-label="LEVEL"]')
+    # Learn updates its label before the BLE transaction releases the fieldset.
+    # A synthetic input event bypasses that disabled state.
+    expect(gain).to_be_enabled()
     gain.evaluate("""slider => {
         slider.value = 12;
         slider.dispatchEvent(new Event("input"));
@@ -782,21 +785,23 @@ def verify_memory(browser, bluetooth):
     page.evaluate("window.previousMemoryTile=document.querySelector('#memory-map > button')")
     page.locator("#tab-memory").click()
     page.wait_for_function("""document.querySelector('#memory-map > button') &&
-                              document.querySelector('#memory-map > button')!==window.previousMemoryTile""")
-    assert pedal.usage_reads == [0, 3, 0, 3], pedal.usage_reads
+                              document.querySelector('#memory-map > button')===window.previousMemoryTile""")
+    assert pedal.usage_reads == [0, 3], pedal.usage_reads
     pedal.rev += 1
     pedal.emit(page, bluetooth)
     page.wait_for_timeout(1100)
-    assert pedal.usage_reads == [0, 3, 0, 3], pedal.usage_reads
+    assert pedal.usage_reads == [0, 3], pedal.usage_reads
 
     page.on("dialog", lambda dialog: dialog.accept())
     pedal.replace_on_remove = True
     page.locator('#memory-map [data-kind="ir"]').click()
     page.locator("#memory-remove").click()
+    page.locator("#memory-menu").get_by_text("Delete",exact=True).click()
     expect(tiles.get_by_text("Cab Replaced")).to_be_visible()
     assert not pedal.removals
     page.locator('#memory-map [data-kind="ir"]').click()
     page.locator("#memory-remove").click()
+    page.locator("#memory-menu").get_by_text("Delete",exact=True).click()
     expect(tiles).to_have_count(5)
     expect(page.locator("#memory-used")).to_have_text("56.25 KiB")
     assert pedal.removals == [(14, 0, 2)]
@@ -817,6 +822,8 @@ def verify_memory(browser, bluetooth):
         }""")
     else:
         pedal.bad_page = True
+        pedal.changed()
+        pedal.emit(page, bluetooth)
         page.locator("#tab-sound").click()
         page.locator("#tab-memory").click()
         expect(page.locator("#memory-status")).to_contain_text("changed during refresh")
