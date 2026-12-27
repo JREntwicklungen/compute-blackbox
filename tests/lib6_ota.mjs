@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {loadBuild} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
-import {readSnapshot,backupPlan,down6,serviceImage} from "../web/stock-plan.js";
+import {readSnapshot,backupPlan,down6,currentService,revisionPaths,serviceImage} from "../web/stock-plan.js";
 const load=path=>Uint8Array.from(file(path));
 globalThis.fetch=async path=>new Response(file("web/"+path));
 for(const modern of [0,1]) {
@@ -22,7 +22,9 @@ for(const modern of [0,1]) {
   const archive=await deviceArchive({bytes:migrated,jedec:0x856014,sha256:await sha256hex(migrated)});
   const snapshot=await readSnapshot(archive,"",[]);
   assert.equal(snapshot.product,target.product);
-  const service=await serviceImage(load("web/down6-"+name+".bin"),down6[modern]);
+  const writer=currentService(down6[modern]);
+  const service=await serviceImage(load("web/"+revisionPaths[writer]),writer);
+  assert.deepEqual(service,load(path+"down"+name+"-1"));
   const restore=await backupPlan(snapshot,archive,service);
   assert(restore.transfer.length>1048576);
   save(base+".plan",restore.transfer);

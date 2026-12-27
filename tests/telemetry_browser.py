@@ -32,7 +32,7 @@ def run(browser):
 
     handshake = [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]
     with page.expect_request(lambda request: urlsplit(request.url).path == "/pxota.js") as pxota:
-        # The mocked 976 updater is LIB6 and has no migration or filesystem API.
+        # Exercise migration cancellation before the ordinary ABI 1.6 OTA.
         page.goto(ORIGIN + "/index.html?version=0.8.3-fix")
     page.evaluate("""async ([url, handshake, app, loader]) => {
         const {Updater, pack7, unpack7} = await import(url);
@@ -44,7 +44,8 @@ def run(browser):
                 const header = unpack7(frame.slice(1, -1)).slice(6, 13);
                 if (![9,43].includes(header[0])) throw Error('Unexpected MIDI command');
                 const info = header[0]===43 ? [0,0,0,0,1,0,0,0,144,65,0] : header[5] === 1
-                    ? new TextEncoder().encode('COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
+                    ? new TextEncoder().encode(window.abi16 ? 'COMPUTE|0.9.1|Legacy|LIB6|1.6|b5342d6d7c21'
+                        : 'COMPUTE|0.8.8|Legacy|LIB6|1.5|b1816411fa4a')
                     : [16, 255, 1, 255, 255, 255, 128];
                 const body = [...header, 0, ...info];
                 input.onmidimessage({data: [
@@ -55,6 +56,10 @@ def run(browser):
         }};
         const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
         Object.defineProperty(navigator, 'requestMIDIAccess', {value: async () => access});
+        window.showDirectoryPicker = async ({mode}) => {
+            window.backupMode = mode;
+            throw new DOMException('Cancel', 'AbortError');
+        };
         Updater.prototype.installOn = async function (device) {
             if (device.id.text !== 'BlackBox_976') throw Error('Wrong install target');
             device.link.close();
@@ -79,6 +84,14 @@ def run(browser):
     expect(page.locator("#msg")).to_contain_text("Clean Install cancelled")
     expect(page.locator("#state")).to_have_text("Connected")
     expect(page.locator("#clean-install")).not_to_be_checked()
+    page.locator("#install").click()
+    expect(page.locator("#msg")).to_contain_text("Folder selection cancelled. Nothing written.")
+    assert page.evaluate("window.backupMode") == "readwrite"
+    expect(page.locator("#state")).to_have_text("Connected")
+    page.evaluate("window.abi16 = true")
+    page.locator("#connect").click()
+    expect(page.locator("#d-fw")).to_have_text("COMPUTE 0.9.1")
+    expect(page.locator("#install")).to_be_enabled()
     assert not attempts
     with page.expect_console_message(predicate=lambda msg: "[COMPUTE statistics]" in msg.text):
         page.locator("#install").click()

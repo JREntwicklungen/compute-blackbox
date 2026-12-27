@@ -137,6 +137,8 @@ def select(paths, mode):
             groups.add("browser")
         elif name in {f"tests/{test}.mjs" for test in EDITOR}:
             groups.add("editor")
+        elif name in {"tests/lib6_upgrade.mjs", "tests/lib6_ota.mjs", "tests/upgrade_browser.py"}:
+            groups.update(("system", "native-installer"))
         elif name == "tests/pedal_effects.py":
             groups.add("pedal-effects")
         elif name == "tests/agent_llfx.mjs":
@@ -746,6 +748,11 @@ def verify(plan, args, base):
         check("make", "lib6-writers", "CC=cc")
         check("node", "tests/lib6.mjs")
         check("node", "tests/lib6_transition.mjs")
+        check("node", "tests/lib6_preflight.mjs")
+        check("node", "tests/lib6_ota.mjs")
+        check("node", "tests/lib6_upgrade.mjs")
+        if os.environ.get("OLD_STORE"):
+            check(PY, "tests/upgrade_browser.py", os.environ["OLD_STORE"])
     if "installer" in groups:
         check("node", "tests/installer.mjs")
         check("node", "tests/firmware_update.mjs")
