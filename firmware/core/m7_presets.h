@@ -1156,6 +1156,7 @@ recalled:
     saved_sound=llp_edit;
     llp_capture(&saved_sound); // normalize legacy controls
     llp_learning=0;
+    if (old_mode>=0 && store_audio_restarted) store_audio_restarted=STORE_AUDIO_RECALLED;
     if (page==DIRECT_VIEW) panel_home();
     chain_recalled();
     if (page==FX_VIEW || page==FX_EDIT) {
