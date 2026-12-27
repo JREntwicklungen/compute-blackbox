@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. One copy-on-write store object holds all user records.
-_Static_assert(sizeof(MicroRecord)==MICRO2_RECORD_BYTES && 12+MICRO_USERS*MICRO_RECORD_BYTES<=STORE_PAYLOAD,"single library block");
+_Static_assert(sizeof(MicroRecord)==MICRO3_RECORD_BYTES && 12+MICRO_USERS*MICRO_RECORD_BYTES<=STORE_PAYLOAD,"single library block");
 static uint32_t micro_generation;
 
 static unsigned micro_record_bytes(const MicroRecord *r)
 {
-    return r->reserved[1] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+    return micro_bytes(r->reserved[1]);
 }
 
 static unsigned micro_open(void)
@@ -32,7 +32,7 @@ static unsigned micro_open(void)
     for (unsigned i=0;i<micro_bank.count;++i) {
         MicroRecord *r=&micro_bank.rows[i];
         *r=(MicroRecord){0};
-        unsigned n=fx_transfer[offset+15] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+        unsigned n=micro_bytes(fx_transfer[offset+15]);
         memcpy(r,fx_transfer+offset,n);
         offset+=n;
     }
@@ -44,7 +44,7 @@ static unsigned micro_open(void)
 // Hash the prefix's meaning and packing, excluding defaults and table offsets.
 static uint32_t micro_schema(const uint8_t *p,unsigned count)
 {
-    uint8_t abi=p[6]==5 ? 4 : p[6];
+    uint8_t abi=p[6]>=5 ? 4 : p[6];
     uint32_t h=preset_hash(2166136261u,&abi,1);
     for (unsigned i=0;i<count;++i) {
         const uint8_t *d=fx_param(p,i);
@@ -55,7 +55,7 @@ static uint32_t micro_schema(const uint8_t *p,unsigned count)
         if (p[6]>=4 && fx_u16(d+22)) {
             FxControl c=fx_control(p,i);
             unsigned offset=fx_u16(d+22);
-            if (p[6]==5 && (offset&0x8000)) {
+            if (p[6]>=5 && (offset&0x8000)) {
                 const uint8_t *scale=fx_param(p,p[32])+(offset&32767)-1;
                 for (unsigned j=0;j<=(unsigned)(c.max-c.min);j+=c.step)
                     h=preset_hash(h,fx_scale_label(scale,j/c.step),12);
@@ -97,7 +97,7 @@ static void micro_capture_native(FxInstance *inst,MicroRecord *r)
 {
     const uint8_t *p=inst->image;
     *r=(MicroRecord){.id=fx_u32(p+12),.count=p[32],.schema=micro_schema(p,p[32])};
-    r->reserved[1]=fx_wide(p);
+    r->reserved[1]=fx_wide(p)+!!fx_service_shift(p);
     memcpy(r->values,inst->value+fx_parameter_offset(p),micro_width(p));
 }
 
@@ -137,7 +137,7 @@ static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
 static const uint8_t *micro_legacy_layout(const uint8_t *p,const MicroRecord *r)
 {
     if (r->reserved[0]) return NULL;
-    if (r->reserved[1]) return fx_legacy_layout(p,'X',r->count,r->schema);
+    if (r->reserved[1]) return fx_legacy_layout(p,r->reserved[1]==2 ? 'Z' : 'X',r->count,r->schema);
     const uint8_t *d=fx_legacy_layout(p,'P',r->count,r->schema);
     if (!d) d=fx_legacy_layout(p,'N',r->count,r->schema);
     return d ? d : fx_legacy_layout(p,'W',r->count,r->schema);
@@ -159,10 +159,10 @@ static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
                  r->count && r->count<=p[32]-2;
     if (expanded) {
         const uint8_t *last=fx_param(p,r->count-1);
-        expanded=last[20]+last[21]<=192;
+        expanded=fx_bit(last+20)+fx_width(last+20)<=192;
     }
     if (r->reserved[0] ? r->schema!=0x31444d4c || !fx_has_stable(p) :
-        !layout && ((!expanded && r->reserved[1]!=fx_wide(p)) || r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
+        !layout && ((!expanded && r->reserved[1]!=fx_wide(p)+!!fx_service_shift(p)) || r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
     if (!r->reserved[0] && !layout) {
         for (unsigned i=0;i<r->count;++i) {
             FxControl c=fx_control(p,i);
@@ -173,7 +173,7 @@ static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
     MicroRecord ref=*r;
     ref.resource_kind=0; ref.resource=0;
     if (p[35]==2 && (r->reserved[0] || layout)) {
-        uint8_t controls[LLFX_SNAPSHOT32_PATTERNS]={0};
+        uint8_t controls[LLFX_SNAPSHOT32_PATTERNS+32]={0};
         unsigned field=fx_payload(p)[12];
         fx_put(p,controls,field,micro_control(inst,r,layout,field));
         memcpy(ref.values,controls+fx_parameter_offset(p),micro_width(p));
@@ -189,7 +189,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     unsigned rc=micro_check(inst,r);
     if (rc) return rc;
     const uint8_t *p=inst->image;
-    uint8_t port[LLFX_SNAPSHOT32_PATTERNS]={0};
+    uint8_t port[LLFX_SNAPSHOT32_PATTERNS+32]={0};
     const uint8_t *layout=micro_legacy_layout(p,r);
     for (unsigned i=0;i<p[32];++i) {
         FxControl c=fx_control(p,i);
@@ -240,7 +240,7 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
     for (unsigned i=0;i<micro_bank.count;++i) {
         const MicroRecord *row=&micro_bank.rows[i];
         unsigned n=micro_record_bytes(row);
-        if (n==MICRO2_RECORD_BYTES) magic=MICRO2_MAGIC;
+        if (n!=MICRO_RECORD_BYTES) magic=MICRO2_MAGIC;
         memcpy(data+bytes,row,n);
         bytes+=n;
     }

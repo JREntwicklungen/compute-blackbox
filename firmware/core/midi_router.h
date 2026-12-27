@@ -159,13 +159,13 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
     block->frame=frame;
     block->frames=frames;
     block->count=block->written=block->reset=0;
-    block->compact=inst->image[6]==5;
+    block->compact=inst->image[6]>=5;
     block->voice_count=block->voice_reset=block->long_written=0;
     block->slot=255;
     block->connected=midi_voice_connected;
     if (admission_frame) {
         block->capacity=block->connected=0;
-        midi_port_set(parameters,block);
+        midi_port_set(parameters+fx_service_shift(inst->image),block);
         return;
     }
     unsigned limit=block->compact ? LLFX_MIDI_SHORT_EVENTS : LLFX_MIDI_BLOCK_EVENTS;
@@ -230,7 +230,7 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
         }
         inst->midi_read=at;
     }
-    midi_port_set(parameters,block);
+    midi_port_set(parameters+fx_service_shift(inst->image),block);
 }
 
 static void midi_job_end(const MidiJob *job,const FxInstance *inst)
@@ -255,7 +255,7 @@ static void midi_job_end(const MidiJob *job,const FxInstance *inst)
         }
     }
     if (job->generation!=midi_generation) return;
-    int compact=inst->image[6]==5;
+    int compact=inst->image[6]>=5;
     unsigned limit=compact ? LLFX_MIDI_SHORT_EVENTS : LLFX_MIDI_BLOCK_EVENTS;
     for (unsigned i=0;i<block->written && i<limit;++i) {
         unsigned length, offset, destination;

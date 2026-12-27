@@ -74,5 +74,5 @@ static __attribute__((noinline,section(".xip_cold"))) void wet_fft_split_prepare
     static const LlfxWetPort fft={.fft_buffer=split_fft_buffer,.fft=wet_fft_split_transform};
     wet_fft_collect();
     const LlfxWetPort *port=wet_fft_buffer || wet_fft_failed ? NULL : &fft;
-    memcpy(parameters+LLFX_WET_PORT_OFFSET,&port,sizeof port);
+    memcpy(parameters+LLFX_WET_PORT_OFFSET+fx_service_shift(image),&port,sizeof port);
 }

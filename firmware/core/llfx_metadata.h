@@ -160,30 +160,34 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
         if ((d[0]&8) || (d[0]>=16 && (p[6]<5 || !(d[0]&2) || d[0]>>4>12))) return FX_ABI;
         if (!(d[0]&3) || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
     }
-    uint8_t used[256]={0}, order[256]={0};
+    uint8_t used[64]={0}, order[256]={0};
     unsigned limit=8*fx_snapshot_bytes(p);
     unsigned schema=fx_wide(p) ? m[schema_offset] : 0;
     if (fx_wide(p) && (!!schema!=!!(p[32] && m[META_HEADER+1]))) return FX_FORMAT;
     for (unsigned i=0;i<p[32];++i) {
         const uint8_t *d=m+META_HEADER+META_CONTROL*i;
         FxControl c=fx_control(p,i);
-        if (d[1]>16 || d[0]+d[1]>limit || (d[1] && c.max+!fx_wide(p)>=(1u<<d[1])) ||
+        if (fx_width(d)>16 || (d[1] && !fx_width(d)) || fx_bit(d)+fx_width(d)>limit || (d[1] && c.max+!fx_wide(p)>=(1u<<fx_width(d))) ||
             !!d[1]!=!!m[META_HEADER+1] || d[2]>=p[32] || order[d[2]]++ ||
             d[3]>p[32] || d[8]>1 || d[9]>1 || d[10]>p[32] || d[11]>1) return FX_FORMAT;
         if (fx_wide(p) && (schema ? !m[schema_offset+1+i] || m[schema_offset+1+i]>schema : m[schema_offset+1+i])) return FX_FORMAT;
-        for (unsigned bit=d[0];bit<d[0]+d[1];++bit) if (used[bit]++) return FX_FORMAT;
+        for (unsigned bit=fx_bit(d);bit<fx_bit(d)+fx_width(d);++bit) {
+            unsigned mask=1u<<(bit%8);
+            if (used[bit/8]&mask) return FX_FORMAT;
+            used[bit/8]|=mask;
+        }
         unsigned special=fx_u16(d+6);
         if (special && (special<=c.min || special>c.max || (special-c.min)%c.step ||
                         !fx_u16(fx_param(p,i)+22) || (special-c.min)/c.step>=255)) return FX_FORMAT;
     }
     for (unsigned i=0;i<m[8];++i) {
         const uint8_t *d=m+base+i*row;
-        if ((d[0]!='P' && d[0]!='N' && d[0]!='W' && d[0]!='X') || !d[1] ||
-            (d[0]!='X' && d[1]>(d[0]=='W' ? 192 : FX_CONTROL_BITS)) || !fx_u32(d+2)) return FX_FORMAT;
-        unsigned old_limit=d[0]=='X' ? 256 : d[0]=='W' ? 192 : 128;
+        if ((d[0]!='P' && d[0]!='N' && d[0]!='W' && d[0]!='X' && !(p[6]==6 && d[0]=='Z')) || !d[1] ||
+            (d[0]!='X' && d[0]!='Z' && d[1]>(d[0]=='W' ? 192 : FX_CONTROL_BITS)) || !fx_u32(d+2)) return FX_FORMAT;
+        unsigned old_limit=d[0]=='Z' ? 512 : d[0]=='X' ? 256 : d[0]=='W' ? 192 : 128;
         for (unsigned k=0;k<p[32];++k) {
             const uint8_t *bits=d+META_LAYOUT+2*k;
-            if (bits[1]>16 || bits[0]+bits[1]>old_limit) return FX_FORMAT;
+            if (fx_width(bits)>16 || (bits[1] && !fx_width(bits)) || fx_bit(bits)+fx_width(bits)>old_limit) return FX_FORMAT;
         }
     }
     return FX_OK;
@@ -251,9 +255,9 @@ static void fx_stable_pack(const FxInstance *inst,uint8_t *bytes,int preserve)
 {
     for (unsigned i=0;i<inst->image[32];++i) {
         const uint8_t *d=fx_metadata_control(inst->image,i);
-        unsigned value=fx_get(inst,i), prev=llfx_bits(bytes,d[0],d[1]);
+        unsigned value=fx_get(inst,i), prev=llfx_bits(bytes,fx_bit(d),fx_width(d));
         if (!preserve || !prev || value!=fx_saved_value(fx_control(inst->image,i),prev-1))
-            fx_stable_bits(bytes,d[0],d[1],value+1);
+            fx_stable_bits(bytes,fx_bit(d),fx_width(d),value+1);
     }
 }
 
@@ -275,10 +279,10 @@ static void fx_stable_pack_wide(const FxInstance *inst,uint8_t *bytes,unsigned p
 {
     for (unsigned i=0;i<inst->image[32];++i) {
         const uint8_t *d=fx_metadata_control(inst->image,i);
-        unsigned value=fx_get(inst,i), prev=llfx_bits(bytes,d[0],d[1]);
+        unsigned value=fx_get(inst,i), prev=llfx_bits(bytes,fx_bit(d),fx_width(d));
         if (previous_schema<fx_stable_since(inst->image,i) ||
             value!=fx_saved_value(fx_control(inst->image,i),prev))
-            fx_stable_bits(bytes,d[0],d[1],value);
+            fx_stable_bits(bytes,fx_bit(d),fx_width(d),value);
     }
 }
 
@@ -287,9 +291,9 @@ static void fx_stable_expand(const FxInstance *inst,uint8_t *wide,const uint8_t 
     for (unsigned i=0;i<inst->image[32];++i) {
         const uint8_t *d=fx_metadata_control(inst->image,i);
         unsigned value=fx_get(inst,i);
-        unsigned prev=d[0]+d[1]<=limit ? llfx_bits(legacy,d[0],d[1]) : 0;
+        unsigned prev=fx_bit(d)+fx_width(d)<=limit ? llfx_bits(legacy,fx_bit(d),fx_width(d)) : 0;
         if (prev && value==fx_saved_value(fx_control(inst->image,i),prev-1)) value=prev-1;
-        fx_stable_bits(wide,d[0],d[1],value);
+        fx_stable_bits(wide,fx_bit(d),fx_width(d),value);
     }
 }
 
@@ -313,11 +317,11 @@ static unsigned fx_snapshot_value(const FxInstance *inst,const uint8_t *bytes,un
     FxControl c=fx_control(inst->image,field);
     const uint8_t *d=stable ? fx_metadata_control(inst->image,field) : layout ? layout+2*field : NULL;
     if (!d || !d[1]) return c.initial;
-    unsigned v=llfx_bits(bytes,d[0],d[1]);
+    unsigned v=llfx_bits(bytes,fx_bit(d),fx_width(d));
     if (stable && c.unit==LLFX_UNIT_SYNC_ENABLE && inst->sync_field &&
         (schema ? schema<fx_stable_since(inst->image,field) : !v)) {
         const uint8_t *clock=fx_metadata_control(inst->image,inst->sync_field-1);
-        return llfx_bits(bytes,clock[0],clock[1])>(unsigned)!schema;
+        return llfx_bits(bytes,fx_bit(clock),fx_width(clock))>(unsigned)!schema;
     }
     if (c.unit==LLFX_UNIT_SYNC && v==(unsigned)(stable && !schema)) return c.initial;
     if (schema) return schema<fx_stable_since(inst->image,field) ? c.initial : fx_saved_value(c,v);

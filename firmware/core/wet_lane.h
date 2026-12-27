@@ -68,7 +68,7 @@ static void wet_render(uint32_t bank)
             services.fft=wet_fft_request;
         }
 #endif
-        memcpy(job->params+LLFX_WET_PORT_OFFSET,&port,sizeof port);
+        memcpy(job->params+LLFX_WET_PORT_OFFSET+fx_service_shift(job->instance->image),&port,sizeof port);
     }
 #endif
     job->process(job->state, job->params, job->pcm, job->frames);
@@ -133,8 +133,8 @@ static WetChange wet_change(const FxSetup *g)
 #if FX_WET_ENVELOPE
             if (unit==LLFX_UNIT_DUCK) {
                 const uint8_t *d=fx_param(c.inst->image,i);
-                c.duck_bit=1+d[20]+8*fx_parameter_offset(c.inst->image);
-                c.duck_width=d[21];
+                c.duck_bit=1+fx_bit(d+20)+8*fx_parameter_offset(c.inst->image);
+                c.duck_width=fx_width(d+20);
             }
 #endif
         }
@@ -359,7 +359,7 @@ static void wet_boundary(void)
                 if (wet.reset) wet.owner->midi_reset=midi_reset_generation-2;
                 midi_job_begin(&midi_wet_job,wet.owner,wet.first_frame,wet.frames,job->params);
             }
-            else midi_port_set(job->params,NULL);
+            else midi_port_set(job->params+fx_service_shift(wet.owner->image),NULL);
         }
         job->split=split_offer(wet.frames,1);
 #endif

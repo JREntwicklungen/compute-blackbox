@@ -74,7 +74,7 @@ typedef struct {
     uint32_t budget_block, budget_epoch;
     uint8_t *state;
 #if COMPUTE_M7
-    uint8_t value[LLFX_AUX_PORT_BYTES];
+    uint8_t value[LLFX_AUX_PORT_BYTES+32];
 #else
     uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 #endif
@@ -190,7 +190,7 @@ typedef struct {
     uint32_t id, schema, resource;
     uint8_t count, resource_kind, reserved[2];
     char name[16];
-    uint8_t values[32];
+    uint8_t values[64];
 } MicroRecord;
 typedef struct { MicroRecord rows[MICRO_USERS]; } MicroBank;
 enum { MICRO_START=(FX_CAPACITY-sizeof(MicroBank))&~3u };
@@ -313,15 +313,18 @@ static const char *fx_physical_label(unsigned unit,unsigned value)
 }
 
 static int fx_sequence(const uint8_t *image) { return image[33]==4 || image[33]==6; }
-enum { FX_SNAPSHOT32=64 };
+enum { FX_SNAPSHOT32=64, FX_SNAPSHOT64=32 };
 // Two versions of the fixed eight-frame NAM CPU1 contract.
 static int fx_nam(const uint8_t *image) { return image[33]==5 || image[33]==7; }
 
+static unsigned fx_service_shift(const uint8_t *image) { return image[4]&FX_SNAPSHOT64; }
+static unsigned fx_bit(const uint8_t *d) { return d[0] | ((d[1]&224u)<<3); }
+static unsigned fx_width(const uint8_t *d) { return d[1]&31; }
 static int fx_wide(const uint8_t *image) { return (image[4]&FX_SNAPSHOT32)!=0; }
 
 static __attribute__((noinline,minsize)) unsigned fx_snapshot_bytes(const uint8_t *image)
 {
-    return fx_wide(image) ? LLFX_SNAPSHOT32_BYTES : fx_sequence(image) ? LLFX_SEQUENCE_BYTES :
+    return fx_wide(image) ? LLFX_SNAPSHOT32_BYTES+fx_service_shift(image) : fx_sequence(image) ? LLFX_SEQUENCE_BYTES :
            image[6]==1 ? 8 : FX_CONTROL_BYTES;
 }
 
@@ -349,7 +352,7 @@ static const char *fx_choice(const uint8_t *image, unsigned field, unsigned valu
     unsigned offset=fx_u16(d+22);
     if (!offset || value<fx_u16(d+12) || value>fx_u16(d+14)) return 0;
     unsigned index=(value-fx_u16(d+12))/d[18];
-    if (image[6]==5 && (offset&0x8000))
+    if (image[6]>=5 && (offset&0x8000))
         return fx_scale_label(fx_param(image,image[32])+(offset&32767)-1,index);
     const uint8_t *table=fx_param(image,image[32])+offset-1;
     if (unit>=LLFX_UNIT_HZ_TABLE) {
@@ -364,7 +367,7 @@ static const char *fx_choice(const uint8_t *image, unsigned field, unsigned valu
 static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsigned field)
 {
     const uint8_t *d=fx_param(image,field);
-    return llfx_bits(values,d[20],d[21]);
+    return llfx_bits(values,fx_bit(d+20),fx_width(d+20));
 }
 
 static __attribute__((noinline,minsize)) unsigned fx_get(const FxInstance *inst, unsigned field)
@@ -379,7 +382,7 @@ static const uint8_t *fx_metadata(const uint8_t *p);
 static unsigned fx_foot_fields(const uint8_t *p)
 {
     unsigned n=p[32];
-    if (p[6]==5 && n && fx_control(p,n-1).unit==LLFX_UNIT_SYNC_ENABLE) --n;
+    if (p[6]>=5 && n && fx_control(p,n-1).unit==LLFX_UNIT_SYNC_ENABLE) --n;
     if (p[6]<4 || p[33]<2 || n<2 || memcmp(fx_param(p,n-2),"FOOT SOURCE",12) ||
         memcmp(fx_param(p,n-1),"FOOT CC",8)) return 0;
     FxControl a=fx_control(p,n-2), b=fx_control(p,n-1);
@@ -549,9 +552,9 @@ static __attribute__((noinline,minsize)) void fx_put(const uint8_t *image, uint8
     if (image[6]>=4) {
         values+=fx_parameter_offset(image);
         const uint8_t *d=fx_param(image,field);
-        unsigned shift=d[20]%8, mask=((1u<<d[21])-1u)<<shift;
+        unsigned shift=d[20]%8, mask=((1u<<fx_width(d+20))-1u)<<shift;
         unsigned data=value<<shift;
-        uint8_t *byte=values+d[20]/8;
+        uint8_t *byte=values+fx_bit(d+20)/8;
         do {
             *byte=(*byte & ~mask) | (data & mask);
             ++byte;
@@ -653,7 +656,7 @@ static unsigned micro_value(const uint8_t *p,const uint8_t *snapshot,unsigned fi
 
 static const uint8_t *micro_factory(const uint8_t *image)
 {
-    if ((image[4]&63)!=2) return NULL;
+    if ((image[4]&31)!=2) return NULL;
     unsigned n=fx_u32(image+8);
     return image+n-4-fx_u16(image+n-6);
 }
@@ -695,7 +698,8 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
     if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
         fx_u32(p+8) != n) return FX_FORMAT;
     if (!fx_crc_ok(p,n)) return FX_CRC;
-    unsigned container=p[4]&63u;
+    unsigned container=p[4]&31u;
+    if (fx_service_shift(p) && (p[6]!=6 || !fx_wide(p))) return FX_ABI;
     if (fx_wide(p) && (!COMPUTE_M7 || p[6]<4 || fx_nam(p))) return FX_ABI;
     if ((p[4]&128) && (!COMPUTE_M7 || p[6]<4)) return FX_ABI;
     if ((container != 1 && !(COMPUTE_M7 && container==2)) || p[5] != 1 ||
@@ -703,13 +707,16 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
         (p[6] != 1 && p[6] != 2
 #if COMPUTE_M7
          && p[6] != 3 && p[6] != 4 && p[6] != 5
+#if COMPUTE_LIB6
+         && p[6]!=6
+#endif
 #endif
         ) ||
 #else
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (fx_nam(p) && p[6]>=4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]>=4 && !p[35] && !fx_u32(p+60))))) || ((p[34]&0x61)!=1 || (!COMPUTE_M7 && (p[34]&128)) || ((p[34]>>1)&15)>(p[6]==5 ? 12 : 0)) ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (fx_nam(p) && p[6]>=4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]>=4 && !p[35] && !fx_u32(p+60))))) || ((p[34]&0x61)!=1 || (!COMPUTE_M7 && (p[34]&128)) || ((p[34]>>1)&15)>(p[6]>=5 ? 12 : 0)) ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]>=4 && fx_phased(p))) ? ((p[6]==3 && p[35]!=2) || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -768,7 +775,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
     }
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
     unsigned bits=0, labels=0, levels=0, native=0, tails=0, duck=0;
-    int paired=p[6]==5 && p[32] && fx_control(p,p[32]-1).unit==LLFX_UNIT_SYNC_ENABLE;
+    int paired=p[6]>=5 && p[32] && fx_control(p,p[32]-1).unit==LLFX_UNIT_SYNC_ENABLE;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
@@ -806,14 +813,14 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
             levels |= flag;
         }
         if (p[6]>=4) {
-            unsigned width=v[21], offset=fx_u16(v+22);
-            if (!width || width>16 || v[20]!=bits || bits+width>8*fx_snapshot_bytes(p) || c.max >= (1u<<width)) return FX_FORMAT;
+            unsigned width=fx_width(v+20), offset=fx_u16(v+22);
+            if (!width || width>16 || fx_bit(v+20)!=bits || bits+width>8*fx_snapshot_bytes(p) || c.max >= (1u<<width)) return FX_FORMAT;
             bits+=width;
             if (offset) {
                 unsigned count=1+(c.max-c.min)/c.step;
                 unsigned numeric=c.unit>=LLFX_UNIT_HZ_TABLE;
                 if (count>255) return FX_FORMAT;
-                int compact=p[6]==5 && (offset&0x8000);
+                int compact=p[6]>=5 && (offset&0x8000);
                 if (compact && numeric) return FX_FORMAT;
                 if ((compact ? offset&32767 : offset)!=labels+1) {
                     // Only a whole, previously validated table may be reused.
@@ -931,14 +938,14 @@ static unsigned fx_budget_cost(const FxInstance *inst,unsigned frames)
 #if COMPUTE_WET
 enum { FX_WORKER_PORT_BYTES=
 #if COMPUTE_M7
-    LLFX_AUX_PORT_BYTES
+    LLFX_AUX_PORT_BYTES+32
 #else
     LLFX_PROCESS_BYTES
 #endif
  };
 static unsigned fx_worker_port_bytes(const uint8_t *image)
 {
-    return COMPUTE_M7 && fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS : LLFX_PROCESS_BYTES;
+    return COMPUTE_M7 && fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS+fx_service_shift(image) : LLFX_PROCESS_BYTES;
 }
 #if FX_HARDWARE_FFT
 #include "wet_fft.h"
@@ -1028,7 +1035,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #if COMPUTE_M7
 static void fx_raw_input_port(const uint8_t *image,uint8_t *params,const int32_t *raw)
 {
-    __builtin_memcpy(params+(fx_wide(image) ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),&raw,sizeof raw);
+    __builtin_memcpy(params+(fx_wide(image) ? LLFX_SNAPSHOT32_RAW+fx_service_shift(image) : LLFX_RAW_INPUT_OFFSET),&raw,sizeof raw);
 }
 
 static void fx_process_raw(void *opaque,int32_t *stereo,unsigned frames)
@@ -1059,7 +1066,7 @@ static void fx_process_midi(void *opaque,int32_t *stereo,unsigned frames)
     if (fx_raw_input_requested(inst->image)) fx_process_raw(inst,stereo,frames);
     else fx_process(inst,stereo,frames);
     midi_job_end(&midi_sync_job,inst);
-    midi_port_set(inst->value,NULL);
+    midi_port_set(inst->value+fx_service_shift(inst->image),NULL);
 }
 static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
 {
@@ -1069,11 +1076,11 @@ static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
         guitar_route.aux[1]==inst ? aux_slice.input : NULL,
         guitar_route.aux[0]==inst && aux_slice.send_valid, clock_frame
     };
-    llfx_aux_set(inst->value,&port);
+    llfx_aux_set(inst->value+fx_service_shift(inst->image),&port);
     if (inst->midi_flags) fx_process_midi(inst,stereo,frames);
     else if (fx_raw_input_requested(inst->image)) fx_process_raw(inst,stereo,frames);
     else fx_process(inst,stereo,frames);
-    llfx_aux_set(inst->value,NULL);
+    llfx_aux_set(inst->value+fx_service_shift(inst->image),NULL);
 }
 #endif
 
@@ -1485,7 +1492,7 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     int32_t send[2*EFFECT_FRAMES];
     LlfxAuxAudio port={send,input,1,0};
     if (ports) memcpy(input,signal,frames*SLOTS*sizeof *input);
-    if (ports&PROFILE_AUX) llfx_aux_set(params,&port);
+    if (ports&PROFILE_AUX) llfx_aux_set(params+fx_service_shift(inst->image),&port);
     if (ports&PROFILE_RAW) fx_raw_input_port(inst->image,params,input);
 #endif
     CpuStamp begin = cpu_stamp();
@@ -1497,7 +1504,7 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();
 #if COMPUTE_M7
-    if (ports&PROFILE_AUX) llfx_aux_set(params,NULL);
+    if (ports&PROFILE_AUX) llfx_aux_set(params+fx_service_shift(inst->image),NULL);
 #endif
     unsigned span = end.tick - begin.tick, irq = end.interrupts - begin.interrupts;
     return span > irq ? span - irq : 0;
@@ -1840,7 +1847,7 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
         fresh->hold_field=fx_seq_ref(fresh,2);
         fresh->free_rate_field=fx_seq_ref(fresh,1);
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
-        memcpy(fresh->value+(fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS : LLFX_SEQUENCE_PATTERNS),&bank,sizeof bank);
+        memcpy(fresh->value+(fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS+fx_service_shift(image) : LLFX_SEQUENCE_PATTERNS),&bank,sizeof bank);
     }
     if (image[33]>=3) {
         for (unsigned i=0;i<image[32];++i) {

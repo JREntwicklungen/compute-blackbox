@@ -335,12 +335,16 @@ static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
 // within their own namespace, so slot zero remains usable.
 #if COMPUTE_M7
 enum { MICRO_MAGIC=0x3155504d, MICRO2_MAGIC=0x3255504d,
-       MICRO_RECORD_BYTES=56, MICRO2_RECORD_BYTES=64 };
+       MICRO_RECORD_BYTES=56, MICRO2_RECORD_BYTES=64, MICRO3_RECORD_BYTES=96 };
+static unsigned micro_bytes(unsigned kind)
+{
+    return kind==2 ? MICRO3_RECORD_BYTES : kind==1 ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+}
 static unsigned micro_validate_record(const uint8_t *r,unsigned n)
 {
-    if (n!=MICRO_RECORD_BYTES && n!=MICRO2_RECORD_BYTES) return FX_FORMAT;
-    int wide=n==MICRO2_RECORD_BYTES;
-    if (!fx_u32(r) || (!wide && r[12]>192) || r[13]>3 || r[14]>1 || r[15]!=wide ||
+    if (n<MICRO_RECORD_BYTES || r[15]>2 || n!=micro_bytes(r[15])) return FX_FORMAT;
+    int wide=r[15];
+    if (!fx_u32(r) || (!wide && r[12]>192) || r[13]>3 || r[14]>1 ||
         (wide && !r[12] && r[14]) || !fx_label(r+16,16)) return FX_FORMAT;
     return FX_OK;
 }
@@ -351,7 +355,7 @@ static unsigned micro_validate_bank(const uint8_t *p,unsigned n)
     if ((magic!=MICRO_MAGIC && magic!=MICRO2_MAGIC) || !count || count>MICRO_USERS) return FX_FORMAT;
     for (unsigned i=0;i<count;++i) {
         if (n-4-offset<MICRO_RECORD_BYTES) return FX_FORMAT;
-        unsigned width=magic==MICRO2_MAGIC && p[offset+15] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+        unsigned width=magic==MICRO2_MAGIC ? micro_bytes(p[offset+15]) : MICRO_RECORD_BYTES;
         if (width>n-4-offset || micro_validate_record(p+offset,width)) return FX_FORMAT;
         offset+=width;
     }

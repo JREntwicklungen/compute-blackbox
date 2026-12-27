@@ -1488,7 +1488,7 @@ static void direct_back(void)
     if (direct_level==DIRECT_MICRO || direct_level==DIRECT_MICRO_NAME) {
         if (micro_panel_current()) {
             unsigned off=fx_parameter_offset(micro_target->image);
-            uint8_t port[LLFX_SNAPSHOT32_PATTERNS];
+            uint8_t port[LLFX_SNAPSHOT32_PATTERNS+32];
             memcpy(port+off,micro_original.values,micro_width(micro_target->image));
             unsigned rc=fx_admit_controls(micro_target,port);
             if (rc) { direct_message=module_result(rc); return; }

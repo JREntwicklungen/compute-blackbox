@@ -85,14 +85,15 @@ enum {
 #define LLFX_SNAPSHOT_BYTES 16
 #endif
 enum {
-    LLFX_SNAPSHOT32_BYTES=32, LLFX_SNAPSHOT32_VALUES=LLFX_PROCESS_BYTES,
+    LLFX_SERVICE_SHIFT=LLFX_SNAPSHOT_BYTES==64 ? 32 : 0,
+    LLFX_SNAPSHOT64_BYTES=64, LLFX_SNAPSHOT32_BYTES=32, LLFX_SNAPSHOT32_VALUES=LLFX_PROCESS_BYTES,
     LLFX_SNAPSHOT32_PATTERNS=LLFX_SNAPSHOT32_VALUES+LLFX_SNAPSHOT32_BYTES,
     LLFX_SNAPSHOT32_RAW=LLFX_SNAPSHOT32_PATTERNS+sizeof(const int8_t *),
     LLFX_SNAPSHOT32_PORT_BYTES=LLFX_SNAPSHOT32_RAW+sizeof(const int32_t *)
 };
 static inline const uint8_t *llfx_parameter_data(const uint8_t *p)
 {
-    return p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_VALUES :
+    return p+(LLFX_SNAPSHOT_BYTES>=32 ? LLFX_SNAPSHOT32_VALUES :
               LLFX_SNAPSHOT_BYTES==24 ? LLFX_SEQUENCE_VALUES : 0);
 }
 
@@ -105,14 +106,14 @@ static inline void llfx_sequence_playhead(void *state, unsigned one_based)
 static inline const int8_t *llfx_sequence_patterns(const uint8_t *p)
 {
     const int8_t *bank;
-    __builtin_memcpy(&bank,p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_PATTERNS :
+    __builtin_memcpy(&bank,p+(LLFX_SNAPSHOT_BYTES>=32 ? LLFX_SNAPSHOT32_PATTERNS+LLFX_SERVICE_SHIFT :
                              LLFX_SEQUENCE_PATTERNS),sizeof bank);
     return bank;
 }
 static inline const int32_t *llfx_raw_input(const uint8_t *p)
 {
     const int32_t *pcm;
-    __builtin_memcpy(&pcm,p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),sizeof pcm);
+    __builtin_memcpy(&pcm,p+(LLFX_SNAPSHOT_BYTES>=32 ? LLFX_SNAPSHOT32_RAW+LLFX_SERVICE_SHIFT : LLFX_RAW_INPUT_OFFSET),sizeof pcm);
     return pcm;
 }
 

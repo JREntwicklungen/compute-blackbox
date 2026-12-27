@@ -66,7 +66,7 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
         if (widget>UI_SEGMENTED) return FX_FORMAT;
         const uint8_t *c=fx_param(p,i);
         unsigned unit=c[19];
-        if (unit==LLFX_UNIT_SYNC && p[6]==5 && fx_control(p,count-1).unit==LLFX_UNIT_SYNC_ENABLE) unit=0;
+        if (unit==LLFX_UNIT_SYNC && p[6]>=5 && fx_control(p,count-1).unit==LLFX_UNIT_SYNC_ENABLE) unit=0;
         if (unit==LLFX_UNIT_SYNC_ENABLE) unit=LLFX_UNIT_SYNC;
         if (tree && d[0]==UI_SETUP) {
             if (unit!=LLFX_UNIT_TAILS && sync++) return FX_FORMAT;

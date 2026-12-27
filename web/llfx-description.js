@@ -31,7 +31,7 @@ export function describeModule(bytes) {
     hash(b.subarray(at,v+2*word));
     hash(b.subarray(v+3*word,v+3*word+(packed?4:word)));
     let choices=[];
-    if (b[6]===5 && (table&32768)) {
+    if (b[6]>=5 && (table&32768)) {
       compactScale(b,labels+(table&32767)-1,end,size,choices);
       const encoder=new TextEncoder();
       for (const c of choices) hash(encoder.encode(c.padEnd(12,"\0")));
@@ -53,10 +53,10 @@ export function describeModule(bytes) {
     params.push({name:b[33]===7 && i===2 ? "Volume" : text(b.subarray(at,at+width)),min,max,value,step,unit,choices,
       order:m?b[m+2]:255,promoted:m&&get16(b,m+6)?1+(get16(b,m+6)-min)/step:0,
       hidden:!!(m&&b[m+8]),rules:m?[[b[m+3],b[m+9],get16(b,m+4)],[b[m+10],b[m+11],get16(b,m+12)]]:[],
-      offset:packed?b[at+20]:i*(wide?16:8),bits:packed?b[at+21]:wide?16:8});
+      offset:packed?b[at+20]|((b[at+21]&224)<<3):i*(wide?16:8),bits:packed?b[at+21]&31:wide?16:8});
   }
   let ui=empty, layout=null, rules=[], limit=0;
-  const snapshotTag=b[4]&64 ? "X" : sequence ? "W" : b[33]===3 ? "N" : "P";
+  const snapshotTag=b[4]&32 ? "Z" : b[4]&64 ? "X" : sequence ? "W" : b[33]===3 ? "N" : "P";
   const migrations=[];
   if(meta) {
     let at=meta+10+14*count+((b[4]&64)?1+count:0)+(flags&4?7:0)+(flags&8?7:0);
@@ -81,7 +81,7 @@ export function describeModule(bytes) {
   const nam=b[33]===5 || b[33]===7;
   const factoryPatterns=(flags&1)?b.slice(payload+get16(b,28),payload+get16(b,28)+64):empty;
   const factory=[];
-  if((b[4]&63)===2) {
+  if((b[4]&31)===2) {
     const bank=b.length-4-get16(b,b.length-6), width=b[bank+6];
     for(let k=0;k<b[bank+5];k++) {
       const at=bank+8+k*(16+width), bits=b.subarray(at+16,at+16+width);

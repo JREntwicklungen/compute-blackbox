@@ -108,7 +108,7 @@ export async function updateInstalled(link,catalog,status,send,lib6=false) {
 // Serialize editor, Copilot and maintenance commands on the selected pedal.
 export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
-  const supports15=()=>selectedDevice?.demo || selectedDevice?.firmwareInfo?.abi==="1.5";
+  const supports15=()=>selectedDevice?.demo || ["1.5","1.6"].includes(selectedDevice?.firmwareInfo?.abi);
   const readState=(link,prev)=>readLive(link,prev,supports15());
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
@@ -380,7 +380,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       report("Installing in virtual library…");
       return Promise.resolve(link.installModule(bytes));
     }
-    if (persistent && bytes[6]===5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
+    if (persistent && bytes[6]>=5 && bytes[32] && bytes[68+24*(bytes[32]-1)+19]===12) {
       const {id,version}=checkModule(bytes);
       const old=(options.installed ?? installed).find(e=>e.id===id);
       if (old && old.version!==version && !confirm("This update changes SYNC. Back up first. Older Micro Presets for this effect may be incompatible. Continue?"))
@@ -1401,7 +1401,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           const file=importFile.files[0]; if (!file) return;
           if (file.size>4096) throw Error("Invalid Micro Preset file");
           const obj=JSON.parse(await file.text());
-          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64].includes(obj.record.length) ||
+          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64,96].includes(obj.record.length) ||
               obj.record.some(x=>!Number.isInteger(x)||x<0||x>255)) throw Error("Invalid Micro Preset file");
           transact(link=>request(link,7,obj.record));
         } catch(e) {status(e.message,true);}

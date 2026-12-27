@@ -4,7 +4,7 @@
 
 enum { LLFX_MIDI_USB=0, LLFX_MIDI_BLE, LLFX_MIDI_SYSTEM, LLFX_MIDI_MODULE, LLFX_MIDI_SOURCES };
 enum { LLFX_MIDI_MAX_BYTES=32, LLFX_MIDI_BLOCK_EVENTS=4, LLFX_MIDI_BUS_MAX=15,
-       LLFX_MIDI_BUS=16, LLFX_MIDI_PORT_BYTES=LLFX_SNAPSHOT32_PORT_BYTES+sizeof(void *) };
+       LLFX_MIDI_BUS=16, LLFX_MIDI_PORT_BYTES=LLFX_SNAPSHOT32_PORT_BYTES+LLFX_SERVICE_SHIFT+sizeof(void *) };
 
 typedef struct {
     uint32_t frame;
@@ -60,7 +60,7 @@ static inline const uint8_t *llfx_midi_bytes(const LlfxMidiBlock *block,unsigned
 static inline LlfxMidiBlock *llfx_midi(const uint8_t *parameters)
 {
     LlfxMidiBlock *block;
-    __builtin_memcpy(&block,parameters+LLFX_SNAPSHOT32_PORT_BYTES,sizeof block);
+    __builtin_memcpy(&block,parameters+LLFX_SNAPSHOT32_PORT_BYTES+LLFX_SERVICE_SHIFT,sizeof block);
     return block;
 }
 

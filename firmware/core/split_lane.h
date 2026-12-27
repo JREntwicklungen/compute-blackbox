@@ -245,7 +245,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (input) memcpy(input+2*spl.offset,pcm,2*n*sizeof *pcm);
         if (raw) {
             const int32_t *slice=raw+2*(frame-clock_frame);
-            __builtin_memcpy(inst->value+(fx_wide(inst->image) ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),&slice,sizeof slice);
+            __builtin_memcpy(inst->value+(fx_wide(inst->image) ? LLFX_SNAPSHOT32_RAW+fx_service_shift(inst->image) : LLFX_RAW_INPUT_OFFSET),&slice,sizeof slice);
         }
         LlfxHeadContext ctx={inst->value,resource,d+16+fx_u16(inst->image+28),ret,
                              exchange ? inst->value[LLFX_RESET] : spl.head_reset};
@@ -253,7 +253,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             midi_job_begin(&midi_sync_job,inst,frame,n,inst->value);
             inst->head(inst->state,&ctx,pcm,n);
             midi_job_end(&midi_sync_job,inst);
-            midi_port_set(inst->value,NULL);
+            midi_port_set(inst->value+fx_service_shift(inst->image),NULL);
         } else inst->head(inst->state,&ctx,pcm,n);
         if (exchange) {
             inst->value[LLFX_RESET]=0;

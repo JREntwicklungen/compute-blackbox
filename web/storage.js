@@ -149,8 +149,8 @@ function validMicroBank(bytes,version) {
   let offset=8;
   for (let i=0;i<count;++i) {
     const wide=bytes[offset+15];
-    if (wide!==0 && (wide!==1 || version!==2)) return false;
-    offset+=wide ? 64 : 56;
+    if (wide!==0 && (![1,2].includes(wide) || version!==2)) return false;
+    offset+=wide===2 ? 96 : wide ? 64 : 56;
   }
   return offset===bytes.length-4;
 }

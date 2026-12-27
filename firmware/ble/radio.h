@@ -122,7 +122,7 @@ unsigned bt_radio_epoch(void);
 uint32_t bt_radio_passkey(void);
 int bt_radio_receive(uint32_t *packet, uint32_t *ms, uint32_t *frame);
 int bt_radio_send(const uint8_t *bytes, unsigned n, uint32_t now);
-enum { BT_EDITOR_REQUEST=80, BT_EDITOR_REPLY=140 };
+enum { BT_EDITOR_REQUEST=112, BT_EDITOR_REPLY=140 };
 int bt_editor_access(void);
 int bt_editor_owns(uint32_t generation);
 uint32_t bt_editor_prompt(void);

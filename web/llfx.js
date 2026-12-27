@@ -230,19 +230,20 @@ export async function executionCapabilities(link,strict=false) {
     realFft2048:!!(flags&16),asyncDuck:!!(flags&32),splitFft256:!!(flags&64),namModels:!!(flags&128)};
 }
 
-async function require15(link,widgets=false) {
+async function require15(link,widgets=false,abi16=false) {
   if (link.demo) return;
   const {readFirmwareInfo}=await import("./firmware-info.js?v=editor-081");
   const info=await readFirmwareInfo(link);
   const [major,minor,patch]=firmwareVersion(info?.version) ?? [0,0,0];
   if (widgets && !major && (minor<8 || (minor===8 && patch<9)))
     throw Error("Update COMPUTE to 0.8.9 or later for LLFX widget hints.");
-  if (info?.abi!=="1.5") throw Error("This file requires COMPUTE 0.8.8 with LLFX ABI 1.5.");
+  if (abi16 && info?.abi!=="1.6") throw Error("Update COMPUTE to 0.9.0 for LLFX ABI 1.6.");
+  if (!["1.5","1.6"].includes(info?.abi)) throw Error("This file requires COMPUTE 0.8.8 with LLFX ABI 1.5.");
 }
 
 async function requireExecution(link,files) {
   const widgets=files.some(requiresWidgetHints);
-  if (widgets || files.some(file=>file[6]===5)) await require15(link,widgets);
+  if (widgets || files.some(file=>file[6]>=5)) await require15(link,widgets,files.some(file=>file[6]===6));
   const spl2=files.some(file=>file[35]===3);
   const minimumDma=files.some(minimumDmaDeclared);
   const menuUI=files.some(requiresMenuUI);
