@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "primary": ["MODE", "GAIN", "TONE", "CAB", "VOLUME"],
+  "controls": {
+    "MODE": {"widget":"segmented"},
+    "GAIN": {"widget":"knob"},
+    "TONE": {"widget":"bipolar"},
+    "CAB": {"widget":"toggle"},
+    "VOLUME": {"widget":"knob"}
+  }
+}
