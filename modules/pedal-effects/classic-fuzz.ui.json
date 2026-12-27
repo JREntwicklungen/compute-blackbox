@@ -5,20 +5,20 @@
     {"title": "MORE", "fields": ["BUFFER", "CLEAN UP", "Q1 BIAS", "Q2 BIAS", "TRANSISTORS"]}
   ],
   "controls": {
-    "FUZZ": {"widget": "knob"},
-    "TONE": {"widget": "bipolar"},
-    "VOLUME": {"widget": "knob"},
+    "FUZZ": {"widget": "slider"},
+    "TONE": {"widget": "slider"},
+    "VOLUME": {"widget": "slider"},
     "BUFFER": {"widget": "segmented"},
-    "CLEAN UP": {"widget": "knob", "visible": ["BUFFER", 0]},
-    "Q1 BIAS": {"widget": "bipolar"},
-    "Q2 BIAS": {"widget": "bipolar"},
+    "CLEAN UP": {"widget": "slider", "visible": ["BUFFER", 0]},
+    "Q1 BIAS": {"widget": "slider"},
+    "Q2 BIAS": {"widget": "slider"},
     "TRANSISTORS": {"widget": "segmented"}
   },
   "editor": {
     "columns": 1,
     "blocks": [
-      {"title": "CLASSIC FUZZ", "accent": 2, "rows": [["FUZZ", "TONE", "VOLUME"]]},
-      {"title": "MORE", "accent": 2, "rows": [["BUFFER", "CLEAN UP"], ["Q1 BIAS", "Q2 BIAS"], ["TRANSISTORS"]]}
+      {"title": "CLASSIC FUZZ", "accent": 2, "rows": [["FUZZ"], ["TONE"], ["VOLUME"]]},
+      {"title": "MORE", "accent": 2, "rows": [["BUFFER"], ["CLEAN UP"], ["Q1 BIAS"], ["Q2 BIAS"], ["TRANSISTORS"]]}
     ]
   }
 }

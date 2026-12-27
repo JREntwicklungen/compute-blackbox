@@ -11,6 +11,12 @@
 enum { FUZZ, TONE, VOLUME, BUFFER, CLEAN_UP, Q1_BIAS, Q2_BIAS, TRANSISTORS, KNOBS };
 enum { BC108, AC128, MOS };
 
+// AC128 at 27 C in the mirrored circuit with 20k/5.85k collectors.
+// Junction leakage is already in the DC point. Only the small reverse
+// current remains at cutoff, not its open-base beta multiple.
+#define GE_VB .227884f
+#define GE_VE .87209f
+
 // Constants are selected as immediates for the relocation-free LLFX ABI.
 #define DEVICE(t, si, ge, fet) ((t)==BC108 ? (si) : ((t)==AC128 ? (ge) : (fet)))
 
@@ -123,21 +129,34 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     Circuit *c = &s->c;
     (void)f;
     unsigned tr = p[TRANSISTORS];
-    const float rc1 = DEVICE(tr,20.f,36.f,20.f);
+    const float rc1 = 20.f;
     const float rc2 = DEVICE(tr,4.65f,5.85f,4.65f);
-    const float b2 = DEVICE(tr,330.f,120.f,330.f);
-    const float vbe1 = DEVICE(tr,.610f,.2064f,1.8798f);
-    const float vbe2 = DEVICE(tr,.622f,.2050f,.6206f);
-    const float ei = DEVICE(tr,.808f,.3408f,.7833f);
+    const float b2 = DEVICE(tr,330.f,105.f,330.f);
+    const float vbe1 = DEVICE(tr,.610f,GE_VB,1.8798f);
+    const float vbe2 = DEVICE(tr,.622f,.24975f,.6206f);
+    const float ei = DEVICE(tr,.808f,GE_VE,.7833f);
     const float supply = 9.22f, fb = 123.f;
-    float wiper = clamp(.01f*s->fuzz * CAL(FUZZ_WIPER), 0.f, 1.f);
+    // Equal dB steps in the midband. Sweep the remaining emitter
+    // resistance exponentially, then drive the pair up to 12 dB harder.
+    float travel = s->fuzz * (1.f/75.f);
+    float wiper = travel >= 1.f ? 1.f : (1.f-eq_exp2(-5.5f*travel))*1.02259640f;
+    float drive = travel > 1.f ? eq_exp2(.079726274f*(s->fuzz-75.f)) : 1.f;
+#ifdef CLASSIC_HOST_FIT
+    // The identification harness addresses the physical pot directly.
+    if (f) { wiper = .01f*s->fuzz; drive = 1.f; }
+#endif
+    wiper = clamp(wiper * CAL(FUZZ_WIPER), 0.f, 1.f);
     c->wiper = wiper/(wiper+.0051f);
     c->emitter_r = 1.f-wiper + .0051f*c->wiper;
     c->charge_step = 1000.f / (22e-6f * 1e6f * RATE * (wiper+.0051f));
+    // Transport the DC charge with the moving tap. At zero travel
+    // the capacitor is grounded, so use the filtered collector current.
+    if (s->init && c->charge_gain != wiper)
+        s->charge = wiper * (c->charge_gain > 0.f ? s->charge/c->charge_gain : -s->output_dc);
     c->charge_gain = wiper;
     float source = p[BUFFER] ? 10.f : 6.4f;
     c->source_step = 1000.f / (2.2f * RATE * source);
-    c->source_gain = p[BUFFER] ? CAL(INPUT_GAIN) : .90f*CAL(INPUT_GAIN);
+    c->source_gain = drive * (p[BUFFER] ? CAL(INPUT_GAIN) : .90f*CAL(INPUT_GAIN));
     c->input_hp = pole(CAL(BUFFER_HP_HZ), 48000.f);
     c->input_lp = pole(CAL(INPUT_LP_HZ), 48000.f);
     float to_rail = tr == MOS ? 1.f/680.f : 0.f;
@@ -148,8 +167,10 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     c->rail_bias = load*to_rail*supply;
     c->rc1 = rc1;
     c->vbe2 = vbe2;
-    c->leak = DEVICE(tr,0.f,.145f,0.f);
-    c->knee1 = DEVICE(tr,.027f,.040f,0.f)*CAL(Q1_KNEE);
+    c->leak = DEVICE(tr,0.f,.000125f,0.f);
+    // GE Q1: (1/gm + RE + RB/beta) * Ic at 396 uA. The fitted
+    // silicon knee would soften the active region of the Ge stage.
+    c->knee1 = DEVICE(tr,.027f*CAL(Q1_KNEE),.0356f,0.f);
     c->knee2 = DEVICE(tr,.040f,.072f,.036f)*CAL(Q2_KNEE);
     // Q1 injection and Q2 collector compliance are separate controls.
     float a = .02f*(s->bias1-50.f);
@@ -166,7 +187,7 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     c->inter_gain = active/c->emitter_r;
     c->resistance_cap = c->feedback*(1.f-active);
     c->q1_shift += c->rail_bias+c->feedback*active*(supply-c->vbe2);
-    c->base_current = load*DEVICE(tr,1.f/240.f,1.f/85.f,0.f);
+    c->base_current = load*DEVICE(tr,1.f/240.f,1.f/75.7f,0.f);
     float iq = (supply - vbe2 - (1.f+rc1/b2)*ei)/rc1;
     c->cap_start = -vbe1;
     if (tr == MOS) {
@@ -247,7 +268,7 @@ INL float pair(Classic *s, float x, unsigned transistor)
     float vbase = c->source_weight*input+c->feedback*emitter+c->rail_bias
                   - c->base_current*(current1-c->leak);
     if (transistor != MOS) {
-        float nominal = transistor == BC108 ? .610f : .2064f;
+        float nominal = transistor == BC108 ? .610f : GE_VB;
         vbase = clamp(vbase, nominal-.105f, nominal+.23f);
     }
     s->coupling += c->source_step*(input-vbase);
@@ -260,7 +281,11 @@ INL float pickup(Classic *s, float x, unsigned transistor, float amount)
     float lo;
     eq_integrate(&s->guitar, x, c->guitar_g, c->guitar_a1, c->guitar_a2, &lo);
     float loaded = x + DEVICE(transistor,.90f,.97f,.56f)*(lo-x);
-    return loaded + amount*(x-loaded);
+    float recovered = loaded + amount*(x-loaded);
+    // The buffer HP and this shelf never run together. Their shared
+    // integrator is reset at every BUFFER transition.
+    float low_band = low(recovered, &s->cutoff, pole(2200.f, 48000.f));
+    return recovered + (.41253754f*amount)*(recovered-low_band);
 }
 
 INL float buffer(Classic *s, float x, const float *f)
@@ -370,7 +395,7 @@ INL float dc_gate(const Circuit *c, unsigned tr, float k, float emitter, float t
         float u = soft > 0.f ? soft/(root(width+q*soft)+root(width)) : 0.f;
         forward = u*u;
     }
-    float nominal = tr == BC108 ? .610f : .2064f;
+    float nominal = tr == BC108 ? .610f : GE_VB;
     return clamp(gate-to_base*c->base_current*forward, nominal-.105f, nominal+.23f);
 }
 
@@ -378,9 +403,9 @@ INL void start(Classic *s, unsigned transistor)
 {
     const Circuit *c = &s->c;
     s->blocking = 0.f;
-    float current = DEVICE(transistor,.808f,.3408f,.7833f);
+    float current = DEVICE(transistor,.808f,GE_VE,.7833f);
     float gate = -c->cap_start;
-    if (s->fuzz >= 95.f || s->bias1 != 50.f || s->bias2 != 50.f) {
+    if (c->charge_gain >= .95f || s->bias1 != 50.f || s->bias2 != 50.f) {
         float reactance = c->wiper*c->charge_gain;
         float to_base = 1.f/(1.f-c->source_weight);
         float lo = 0.f, hi = 3.f;
