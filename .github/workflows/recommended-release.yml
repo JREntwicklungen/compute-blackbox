@@ -1,0 +1,37 @@
+name: Release published COMPUTE firmware
+on:
+  workflow_run:
+    workflows: ['Publish COMPUTE web distribution']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: recommended-firmware-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/recommended-release.mjs
+      - name: Confirm the live installer and publish once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/recommended-release.mjs --publish

@@ -1,12 +1,12 @@
 # <img src="docs/screenshots/compute-wordmark.svg" width="264" alt="COMPUTE" />
 
-**Built for the lowest possible latency on the M-VAVE Black Box.**
+COMPUTE is free, open-source custom firmware by Alex Knip (VOLGASTIMME) for the M-VAVE Black Box (ANNBLACKBOX) guitar and bass multi-effects pedal. Install effects individually, route them in series or parallel and edit presets in a browser. This independent project is unaffiliated with M-VAVE.
 
-Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for guitar, bass and experimental sound processing. [**0.792 ms from analog input to analog output**](#ll-modular-engine) in a hardware test with three effects active at 48 kHz.
+[**0.792 ms from analog input to analog output**](#ll-modular-engine) in a hardware test with three effects active at 48 kHz.
 
 **48 kHz · LL Modular Engine · LLFX · Legacy & Modern**
 
-[**COMPUTE website**](https://alexknip-volgastimme.github.io/compute.html) · [**Install / migrate**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**Library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) · [**Chocolate Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/chocolate.html) · [**Restore guide**](docs/RESTORE-STOCK.md)
+[**COMPUTE website**](https://alexknip-volgastimme.github.io/compute.html) · [**Firmware installer**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound Editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Player’s guide**](docs/LLP.md) · [**Restore guide**](docs/RESTORE-STOCK.md)
 
 <p align="center">
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
@@ -14,33 +14,19 @@ Open-source custom firmware for the M-VAVE Black Box (ANNBLACKBOX), built for gu
 
 <p align="center"><sub>Photo-based illustration of COMPUTE on the Black Box.</sub></p>
 
-Choose from 130 independently installable LLFX modules. Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
+Choose individual modules from the [LLFX effects library](https://alexknip-volgastimme.github.io/llfx.html). Turn a guitar or bass into a spectral or granular instrument, sequence pitch shifts live, or build a rig around measured analog pedals, amplifiers, cabinets and bucket-brigade modulation. [Explore the effects](#selected-effects) · [Circuit Profiling](#circuit-profiling)
 
-**We don’t have factory presets yet.** We’re a small workshop, building COMPUTE one effect at a time. You can play it today, build your own rigs and save them in 40 preset slots. We’re improving the firmware and effects every day. There’s no date yet for a factory bank. The optional Basic Pack installs 48 effects to build with.
+Start with the optional Basic Pack or choose your own modules. LIB6 starts with an empty DEFAULT bank. Save up to 40 presets per bank in up to eight banks including DEFAULT, subject to shared storage space.
 
 [**TRY DEMO EDITOR**](https://alexknip-volgastimme.github.io/compute-blackbox/demo.html) — explore the editor and LLFX library with a virtual pedal. No hardware or audio processing required.
 
-## Firmware and development
+## Recommended firmware
 
-[Install COMPUTE 0.9.4](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
+[Install the Recommended version](https://alexknip-volgastimme.github.io/compute-blackbox/) with **Connect → Install COMPUTE**. The installer detects the hardware and creates LIB6 with the DEFAULT bank directly from stock. Keep your backup folder for Resume. Installation replaces factory sounds and settings.
 
-Updating from 0.9.3 or 0.9.1 preserves user data and settings. Updating from 0.9.0 resets only Master EQ to OFF with three flat slots. For a compatible update leave **Clean install** and **Install Basic Pack** off to keep your data. [Upgrading from LIB5](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Changelog](CHANGELOG.md)
+Save edits and make a backup first. For compatible updates leave **Clean install** and **Install Basic Pack** off to keep your data. When prompted for a verified backup during an ABI upgrade, keep the entire folder for the same pedal. [Preset banks and LIB5 migration](docs/PRESET-BANK.md) · [Backup and Restore Stock](docs/RESTORE-STOCK.md) · [Firmware releases](https://github.com/alexknip-volgastimme/compute-blackbox/releases)
 
 Sound Editor and Copilot require **0.8.0-alpha or newer** over USB and Bluetooth. If the buffer jumps, keep the pedal powered and open **Settings → Diagnostics → Copy Diagnostics** in [Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) over USB.
-
-Recent LLFX additions include the new [OCTAVER](modules/pedal-effects/OCTAVER.md), [CABINET](modules/pedal-effects/cabinet/README.md), measured [MUFF PRO](modules/pedal-effects/MUFF-PRO.md), [HARMONIK FUZZ](modules/pedal-effects/harmonik-fuzz/README.md) and [MISTRESS](modules/pedal-effects/ELADY.md), plus independent dry levels on FET COMP and OPTO COMP. Modules can be updated separately from firmware.
-
-Recent milestones:
-
-- **Circuit Profiling:** measured pedal, amplifier and modulation models, including AMPERE DISTORTION, MUFF PRO, HARMONIK FUZZ, TOMMY OD, RED LLAMA, JVM AMP, CHORUS BBD and MISTRESS. [Modeling and hardware calibration](#circuit-profiling)
-- **Performance MIDI:** global commands, expression mapping to effect parameters and per-effect foot control, with ready-made Chocolate and Chocolate Plus templates. [MIDI guide](docs/MIDI-CONTROL.md)
-- **Master EQ:** three selectable global output EQ settings, independent of the installed effect chain. [Controls](#master-eq)
-- **Packed library (LIB5):** shared sectors for small objects and smaller CAB Short memory leases. [LIB5 layout and recovery](docs/LIB5.md)
-- **Dual-core LLFX:** optional CPU1 analysis or synthesis (SPL2), synchronous CPU0 processing and per-mode minimum DMA declarations. Modules can use the appropriate execution profile without changing DSP ABI 1.4.
-- **Audio continuity:** improved graph publication, deadline-aware adaptive DMA, USB Audio reservation handling, bounded recovery and soft-mute transitions. Heavy graphs still require a suitable DMA size; hardware stress qualification continues. [USB routing](docs/LLP.md#usb-audio) · [DMA measurements](docs/evidence/071-usbdma/README.md)
-- **Redesigned controls:** four visible parameter rows, scrolling and nested menus, a dedicated SETUP page, compact sequencers and shared functional groups in the responsive editor.
-- **Direct access in 0.7.0-midi** — FX, AMP, MOD, DLY, REV and CAB cycle through their assigned LLFX categories. A manual Panel Buttons assignment selects one instance instead.
-- **Migration Tool:** browser-based installation, stock restoration, full backups and backup restoration. V20 ↔ V23 boot-layout migration is now physically verified on the owner's pedal, including the 009 workflow without a pre-existing backup.
 
 ## Install, migrate and return to stock
 
@@ -49,33 +35,24 @@ Open the [COMPUTE installer and Migration Tool](https://alexknip-volgastimme.git
 | Action | Purpose |
 | --- | --- |
 | **Install COMPUTE** | Install or update the appropriate COMPUTE build. |
-| **Restore Stock** | Restore original Black Box V20 or V23, including its 20 amplifiers, 20 cabinets and 80 presets. Change the boot layout when the selected target requires it. |
+| **Restore Stock** | Restore native V20 on LIB6 Legacy or V23 on LIB6 Modern, including 20 amplifiers, 20 cabinets and 80 presets. Other migration routes depend on the verified layout. |
 | **Full Backup** | Save a verified device snapshot to a private local folder. |
 | **Restore Backup** | Restore a compatible snapshot of your own pedal. |
 
 The tool detects responding devices even when the MIDI port name differs. Manual input/output selection is available if automatic identification is ambiguous or unsuccessful. The protocol ID and actual Flash layout, not the USB name alone, determine compatibility.
 
-The current Migration Tool 009 creates the necessary backup during ordinary Restore Stock; you do not need an old COMPUTE backup to migrate a factory pedal. When direct Flash reading is unavailable, the snapshot is marked **staged**, because it already contains temporary service data. Keep these files private and follow the Resume instructions if a transfer is interrupted.
+The Migration Tool creates the necessary backup during ordinary Restore Stock; you do not need an old COMPUTE backup to migrate a factory pedal. When direct Flash reading is unavailable, the snapshot is marked **staged**, because it already contains temporary service data. Keep these files private and follow the Resume instructions if a transfer is interrupted.
 
 Original factory packages are obtained from their original sources; if the browser blocks automatic retrieval, the installer requests the missing files locally. The vendor firmware is not redistributed.
 
-**Physical results, 15 December 2026:**
-
-| Route | Result on the owner's Black Box |
-| --- | --- |
-| COMPUTE 0.4.0 → V20 → OpenPocket → COMPUTE 0.4.0 | Passed; the V20 bank was verified against M-EFCS. |
-| COMPUTE Legacy → V23 (SPL change) | Passed in 122.1 s; all 120 factory sounds matched. |
-| Stock V23 → V20 (SPL change) | Passed in 76.9 s; all 120 factory sounds matched. |
-| V20 ↔ V23, Migration Tool 009, without an old backup | Both directions passed in a subsequent owner-reported physical test. |
-
-These results establish boot and factory-bank verification on one physical Black Box; they are not a guarantee of every hardware revision, of analog audio or Bluetooth performance, or of recovery after arbitrary power loss. Direct COMPUTE → OpenPocket with the third-party installer is not supported; restore stock V20 first.
+V20 ↔ V23 was verified on one physical Black Box. Direct installation from V22 and V23 has emulator coverage. The installer checks the actual hardware before writing. Keep power and USB connected throughout. To return to OpenPocket, follow the restore guide first.
 
 [**Restore guide and compatibility routes**](docs/RESTORE-STOCK.md) · [Migration engineering notes](docs/MIGRATION-ENGINEERING.md) · [Offline ROM recovery](docs/RECOVERY.md)
 
 ## Play it on the pedal
 
-- Use up to 16 effect slots in series or create a parallel branch within the chain. Hold PARA on an effect and choose **Insert before → SPLIT**; on 0.8.8 choose SUM, L/R or STEREO and tap **MERGE** to set volume and pan for each branch. Earlier versions use a single balance control. DSP and memory determine actual capacity.
-- Store 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
+- Use up to 16 effect slots in series or create a parallel branch within the chain. SPLIT and MERGE occupy two slots, leaving up to 14 effects. Hold PARA on an effect and choose **Insert before → SPLIT**. Choose SUM, L/R or STEREO and tap **MERGE** to set volume and pan for each branch. DSP and memory determine actual capacity.
+- Store 40 named, color-coded presets per bank with four performance scenes (A/B/C/D). Scenes share routing and parameter settings while independently enabling or bypassing effects.
 - Recall and edit sounds without a computer. The pedal opens on CHAIN by default. Tap HOME for LIVE or double-tap for Presets. Short taps on the six effect keys cycle through their categories. Hold the open effect's key for 0.7 s to toggle bypass and keep holding to 1.4 s to open **Replace FX**. MOD waits for release so it can also work as Shift. On CHAIN, the longer hold opens replacement directly.
 - In **Global Settings → LIVE VIEW**, choose **SCENES** (default) or **NUMBERS** (01–40 for slots 00–39). Turn PARAM in LIVE to preview occupied presets. The last choice loads after 150 ms of inactivity, subject to PRESET CHANGE. Press PARAM to load sooner or, when idle, to open LIVE BANK.
 - Choose scene or preset navigation for LIVE footswitches. Assign external MIDI commands globally, map an expression pedal to one or more parameters, and control effect-specific hold, latch and ramp functions. [MIDI guide](docs/MIDI-CONTROL.md)
@@ -124,7 +101,7 @@ Set **Global Settings → Default Page → Live** and **Live FSW → Presets**. 
 
 LLFX is a native executable effects format, not a collection of fixed presets or a model-capture format. Each module supplies DSP code, instance state, parameters and UI descriptors. Modules install and update independently of firmware.
 
-The [active catalog](web/modules/catalog.json) has 127 entries, spanning original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) contains 48 native COMPUTE modules. Uncheck **Install basic modules** during updates to keep your installed module collection.
+The [active catalog](web/modules/catalog.json) includes original COMPUTE designs, measurement-driven circuit models and adaptations of other open-source projects. The [Basic Pack](web/basic/manifest.json) lists the optional starter modules. Uncheck **Install Basic Pack** during updates to keep your installed module collection.
 
 **[PLATFORM](modules/pedal-effects/platform.c)** — An ideal clean amp for both external pedals and COMPUTE’s built-in effects. Choose from three tone stacks and dial in just enough gain to reach the edge of breakup. Switch on Jazz to keep the EQ and bypass the nonlinear stages.
 
@@ -199,12 +176,12 @@ Preliminary physical measurement: 38 samples at 48 kHz / DMA8 after subtracting 
 | CPU1 | Shared worker resources for wet effects, convolution tails, split processing and optional module-specific analysis or synthesis (SPL2). |
 | DMA policy | MINIMAL adapts to the graph. FIXED offers 8, 16, 32, 64 or 128 frames. Modules may declare a static or mode-dependent minimum size. |
 | LLFX runtime | Native executable modules, independent instances, metadata-driven controls, compatibility and resource/deadline admission. |
-| LIB5 | Shared-sector packing for small objects, with 540 KiB of data pages before transaction reserve and packing overhead. |
+| LIB6 | Preset banks, LLFX, impulses and models share storage. Export a bank as .llb or one preset as .llp. Back up the full device to include installed resources. |
 | Performance | LLP, scenes, tempo, MIDI, micro presets and module footswitch services. |
 
 DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CPU1 resources are shared: NAM, long IR, wet workers and SPL2 may compete depending on the active graph. Not every combination is admissible. Per-preset overclock settings remain experimental.
 
-[Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Packed library (LIB5)](docs/LIB5.md) · [Bench measurements](docs/BENCH.md)
+[Architecture](docs/COMPUTE-SPEC.md) · [DMA recovery](docs/DMA-ADAPTIVE-RECOVERY.md) · [Minimum DMA](sdk/llfx/MINIMUM-DMA.md) · [SPL2](docs/LLFX-SPL2.md) · [Preset banks](docs/PRESET-BANK.md) · [Bench measurements](docs/BENCH.md)
 
 ### Master EQ
 
@@ -226,7 +203,7 @@ TONE3000 downloads require its authorization flow. Imported resources and saved 
 
 ## Hardware compatibility and limitations
 
-COMPUTE targets compatible AC791N M-VAVE Black Box units with 1 MiB NOR. Both Legacy (application at `0x4000`) and Modern (`0x6000`) COMPUTE packages are available from the same installer. The known stock V20 and V23 boot layouts can be migrated in both directions. Other factory versions (including V21/V22) may be recognized; writing requires a compatible verified boot layout and protocol. See the [route matrix](docs/RESTORE-STOCK.md#compatibility).
+COMPUTE targets compatible AC791N M-VAVE Black Box units with 1 MiB NOR. Both Legacy (application at `0x4000`) and Modern (`0x6000`) COMPUTE packages are available from the same installer. The known stock V20 and V23 boot layouts can be migrated in both directions. V8, V9, V17 and V22 have model coverage. Writing requires a verified boot layout, NOR and protocol. See the [route matrix](docs/RESTORE-STOCK.md#compatibility).
 
 **Development preview, not a stable release.** Hardware testing of every route and the following subsystems remains open:
 
