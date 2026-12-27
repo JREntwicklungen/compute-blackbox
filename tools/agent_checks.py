@@ -23,6 +23,7 @@ PROFILE = NATIVE_PROFILES[0]
 EDITOR = [
     "editor",
     "demo_editor",
+    "sound_pack",
     "chocolate",
     "library-reinstall",
     "delay_readouts",
@@ -37,7 +38,7 @@ BROWSER = (
     "editor_events_browser", "usb_incremental_browser", "demo_editor_browser",
     "chocolate_browser", "sequence_browser", "rom_browser", "firmware_identity",
     "effect_menu_browser", "wireless_library_browser", "telemetry_browser",
-    "lib6_browser", "lib6_connection",
+    "lib6_browser", "lib6_connection", "memory_browser", "cabinet_browser",
 )
 NATIVE_PROBES = {
     "chorus-bbd",
@@ -133,6 +134,8 @@ def select(paths, mode):
             groups.add("audit")
         elif name in ("tools/agent_limits.json", "tools/agent_limits.py"):
             groups.add("full")
+        elif name in {"tests/ui4_browser.py", "tests/editor_profile.py"}:
+            groups.add("browser")
         elif name in {f"tests/{test}.py" for test in BROWSER}:
             groups.add("browser")
         elif name in {f"tests/{test}.mjs" for test in EDITOR}:

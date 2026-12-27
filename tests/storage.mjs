@@ -601,6 +601,10 @@ try {
     assert.deepEqual((await live()).values.map(p=>p.value),maximum);
     assert.equal((await midi()).maps[0].field,count-1);
   }
+  if(six) {
+    await clear(link,status);
+    await (await import("./sound_pack.mjs")).interop(link);
+  }
   console.log("PASS DI CONSOLE Sound Editor install, widget hints, hidden frequency, scene, mapping and recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
