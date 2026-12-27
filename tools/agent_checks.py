@@ -784,6 +784,7 @@ def verify(plan, args, base):
         if fw:
             if args.profile in NATIVE_PROFILES:
                 check(PY, "tests/abi16_profiles.py", fw)
+                check(PY, "tests/llfx_soft_mute_compumulator.py", fw, out / "llfx-soft-mute")
             for name in SYSTEM_MODEL:
                 check(PY, f"tests/{name}.py", fw, out / name)
             check(
