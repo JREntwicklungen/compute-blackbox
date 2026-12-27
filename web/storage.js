@@ -244,11 +244,17 @@ function resources(b) {
   const objects=b.files.filter(f=>!["working","preset"].includes(f.kind));
   return b.format===3 ? ordered(objects) : objects;
 }
+function singleBankBackup(b) {
+  return ((b.format===1 && b.layout===undefined) || (b.format===2 && b.layout==="LIB5")) &&
+    b.llfx!=="1.6" && b.banks===undefined && b.activeBank===undefined &&
+    !b.files.some(f=>(f.kind==="preset" || f.kind==="working") && f.version>=6);
+}
 async function checkArchiveLayout(link,archive) {
   const firmware=await readFirmwareInfo(link,undefined,true),layout=firmware?.layout;
   if(archive.llfx==="1.6" && firmware?.abi!=="1.6") throw Error("LLP6 backups require COMPUTE 0.9.0.");
   if (archive.llfx==="1.5" && !["1.5","1.6"].includes(firmware?.abi))
     throw Error("Restore this backup on COMPUTE 0.8.8 or later. Older firmware cannot read all presets and modules.");
+  if(layout==="LIB6" && firmware.abi==="1.6" && singleBankBackup(archive)) return true;
   if(layout==="LIB6" || archive.format===3) {
     if(layout!=="LIB6" || archive.format!==3 || archive.layout!=="LIB6")
       throw Error("This user backup requires firmware with the same LIB storage generation.");
@@ -262,6 +268,13 @@ async function checkArchiveLayout(link,archive) {
 // Source records remain available for retry. Bank rows retain USB route
 // extensions not present in the 0.8.9 portable LLP export.
 export function planUpgrade(source,automatic=false) {
+  if(!automatic && singleBankBackup(source)) {
+    const positions=Array(40).fill(null);
+    for(const f of source.files) if(f.kind==="preset")
+      positions[f.id-1]=upgradeLLP(f.bytes).slice(8,-4);
+    source={...source,format:3,layout:"LIB6",activeBank:0,
+      banks:[{index:0,name:"DEFAULT",positions}]};
+  }
   if(source.format!==3 || source.layout!=="LIB6") throw Error("Expected a complete LIB6 backup.");
   const banks=source.banks.map(b=>({...b,positions:b.positions.map(p=>p&&expandPreset(p))}));
   if(automatic && source.dirtyWithoutWork) throw Error("Save your edited preset before installing. This firmware does not export unsaved changes with Keep Last State off.");
@@ -352,7 +365,7 @@ export async function verifyRestore(link,expected,status) {
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const packed=await checkArchiveLayout(link,b);
-  const wide=packed && b.format===3 && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
+  const wide=packed && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
   if(wide) b=planUpgrade(b);
   if ((b.liveFsw>1 || b.recallScene) && settingsPage(d.build)<11) throw Error("Update firmware to restore conditional Live FSW or Recall Scene.");
   if (b.liveFsw && settingsPage(d.build)<10) throw Error("Update firmware to restore Live FSW.");
@@ -409,8 +422,8 @@ export async function clear(link,status,preserve=false) {
   if ((await directory(link)).length) throw Error("The pedal library changed during reset. Run Factory reset again.");
 }
 export async function restore(link,b,status) {
-  await checkArchiveLayout(link,b);
-  const wide=b.format===3 && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
+  const packed=await checkArchiveLayout(link,b);
+  const wide=packed && (await readFirmwareInfo(link,undefined,true))?.abi==="1.6";
   if(wide) b=planUpgrade(b);
   await clear(link,status,wide);
   const presets=b.files.filter(f=>f.kind==="preset");

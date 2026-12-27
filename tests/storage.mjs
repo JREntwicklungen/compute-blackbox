@@ -90,6 +90,8 @@ try {
   const original=await snapshot();
   assert.equal(original.format,six ? 3 : 2);
   assert.equal(original.layout,six ? "LIB6" : "LIB5");
+  if(!six && process.argv.includes("--capture-lib5"))
+    await writeFile("build/host/lib5.compute-backup",new Uint8Array(await (await makeBackup(link,status)).arrayBuffer()));
   if(six) {
     const rows=await readBanks(link);
     const saved=await exportPositions(link,rows[0]);
@@ -123,6 +125,20 @@ try {
       await restore(link,converted,status);
       await verifyRestore(link,converted,status);
       console.log("PASS migration from 0.8.9, interrupted restore, verified retry");
+    }
+    if(process.argv.includes("--import-lib5")) {
+      const legacy=await parseBackup(new Blob([await readFile("build/host/lib5.compute-backup")]));
+      assert.equal(legacy.format,2);
+      assert.throws(()=>planUpgrade(legacy,true),/complete LIB6/);
+      for(const src of [legacy,{...legacy,format:1,layout:undefined}]) {
+        await prepareRestore(link,src,status);
+        await restore(link,src,status);
+        await verifyRestore(link,planUpgrade(src),status);
+        const b=await snapshot();
+        assert.equal(b.banks[0].name,"DEFAULT");
+        assert.deepEqual(b.banks[0].positions.map(Boolean),Array.from({length:40},(_,i)=>i===39));
+      }
+      console.log("PASS pre-bank Backup formats, sparse DEFAULT, resource and preset readback");
     }
     await prepareRestore(link,backup,status);
     await restore(link,backup,status);
