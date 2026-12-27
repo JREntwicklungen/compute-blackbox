@@ -268,16 +268,30 @@ fn main_run() -> Result<()> {
         // A wall-clock boot can differ by one block across firmware builds.
         // Match the exact number of silent frames processed by slot 0 for LFO parity.
         let target = j["slot0_warmup_frames"].as_u64().unwrap_or(0);
+        // SPL and bypassed instances can leave the slot counter at zero.
+        let transfers = j["dma_warmup_transfers"].as_u64().unwrap_or(0);
+        if transfers != 0 && target != 0 {
+            return Err("select one warmup counter".into());
+        }
+        let (target, name, rate) = if transfers != 0 {
+            let counter = match m.soc.periph.blackbox.last_words / 2 {
+                8 => "dma6.transfers",
+                16 => "dma5.transfers",
+                _ => return Err("DMA warmup requires 8 or 16 frames".into()),
+            };
+            (transfers, counter, 1)
+        } else {
+            (target, "slot0.budget_frames", 48)
+        };
         if target != 0 {
-            let name = "slot0.budget_frames";
-            let spec = watches.get(name).ok_or("slot0 warmup requires ELF")?;
+            let spec = watches.get(name).ok_or("counter warmup requires ELF")?;
             let counter = BTreeMap::from([(name.to_owned(), spec.clone())]);
-            let deadline = m.soc.periph.ms() + target / 48 + 100;
+            let deadline = m.soc.periph.ms() + target / rate + 100;
             loop {
-                let current = *snapshot(&mut m, &counter).get(name).ok_or("missing slot0")? as u64;
+                let current = *snapshot(&mut m, &counter).get(name).ok_or("missing warmup counter")? as u64;
                 if current == target { break; }
                 if current > target || m.soc.periph.ms() > deadline {
-                    return Err("unreachable slot0 warmup frame".into());
+                    return Err("unreachable warmup count".into());
                 }
                 run(&mut m, 211, &mut flash_trace)?;
             }

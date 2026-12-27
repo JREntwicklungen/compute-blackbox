@@ -103,6 +103,7 @@ def capture(args):
             "dma": dma,
             "warmup_ms": args.warmup_ms,
             "slot0_warmup_frames": scenario.integer(script.get("slot0_warmup_frames",0),0,480000),
+            "dma_warmup_transfers": scenario.integer(script.get("dma_warmup_transfers",0),0,480000),
             "firmware": str(args.firmware.resolve()),
             "frames": frames,
             "pcm": str(tmp / "input.pcm"),

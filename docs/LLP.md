@@ -2,6 +2,70 @@
 
 Each of 40 user slots holds a single LLP preset with up to 16 ordered module instances. A/B/C/D share the instances, parameters, routing and Gate. Each scene has its own enable mask. One optional Split/Merge and its Balance are shared across scenes. Duplicated module IDs have independent controls and DSP history. A fresh or cleared preset bank is empty. A scene switch changes the enable mask and keeps the shared parameter values.
 
+## Experimental COMPUTE 0.9.0
+
+For the experimental branch open `web/index.html?experiment=0.9.0` over
+HTTPS with Web MIDI. Check the displayed version before choosing **Install
+COMPUTE**. The default stays on 0.8.9. Keep the original .compute-backup
+outside the browser. A raw FWSC update skips the data transfer.
+
+The 0.8.9 update saves and verifies a logical backup, estimates placement
+including shared tails and temporary copies, then flashes the selected
+hardware profile. The installer initializes the new store, restores the
+original binaries and reads the data back. Space errors report the
+shortfall before OTA. Save any dirty preset first if Keep Last State is
+off. The source protocol cannot export that working sound. Master EQ and
+Bluetooth settings remain in place on the same pedal. Old backups lack
+inactive-bank cursors and can omit the extra USB routing bits of a dirty
+working copy. Saved bank rows supply those bits for stored sounds.
+
+After an interruption reconnect to the same experimental installer.
+Use **Resume** if still in the loader, then **Restore** with the original
+file on 0.9.0. An incompatible directory stays untouched until explicit
+initialization during Restore or Clean Install. Clean Install erases user
+data. Do not downgrade a converted library in place. Earlier single-bank
+user backups import into DEFAULT through manual Restore.
+
+### LLP6 and bank pages
+
+- Body size is 1248 bytes. The first 444 bytes include the first 16 bytes
+  for each instance. Sixteen 48-byte extensions follow. Bytes 1212–1247
+  contain the existing mapping ranges and mask. The portable LLP6 adds
+  an eight-byte header and CRC32 for a total of 1260 bytes. The web
+  converter preserves opaque slot data and zero-extends each old field
+  area independently. See [LLFX ABI 1.6](../sdk/llfx/ABI16.md).
+- The LIB6 sector map and UFS7/8 loaders stay in place. Two directories
+  and one shared rewrite spare leave 147 payload pages for banks and
+  objects. A BNK7 page has a 96-byte header and three rows, exactly
+  3840 bytes. Bank format 2 uses 14 page bits. A packed bank takes
+  zero pages when empty, one for 1–3 positions and 14 for 40. Deleting
+  a row leaves all logical positions unchanged. Partially filled pages
+  can persist. There is no background compaction.
+- Each journal side holds a 256-byte checkpoint area, 64 cursor deltas
+  and two 1280-byte working rows. On rollover the other side is sealed
+  before the previous checkpoint can be erased. USB storage info
+  revision zero indicates that recovery is needed. Operation 47 with
+  offset 0x906 initializes for Restore and 0x907 for Clean Install.
+  At least one directory with a valid CRC must remain.
+- See [bank commands and controller precedence](../sdk/llfx/MIDI.md#compute-bank-commands-in-090).
+  The editor groups positions by four independently of page boundaries.
+
+For migration tests compile `make CC=clang lib6-store-test` in the old
+and new checkouts. From the new checkout run the following with
+`OLD_STORE` pointing to the old build/host/lib6-store.
+
+```sh
+python3 tests/abi16.py
+python3 tests/abi16_profiles.py
+CAPTURE_089="$OLD_STORE" node tests/storage.mjs --lib6
+node tests/storage.mjs --lib6 --upgrade
+UNMOUNTED_089=1 node tests/storage.mjs --lib6
+python3 tests/upgrade_browser.py "$OLD_STORE"
+node tests/lib6.mjs
+```
+
+The following historical layout sections apply to earlier versions.
+
 ## Split/Merge
 
 Choose **SPLIT** at the end of the ADD FX category list. Hold PARA on an effect and choose **Insert before** to start there, or use the plus on an empty chain. The first two effects from that position become A and B. MERGE follows them. One effect leaves B dry. With no effects both lanes pass the input. Earlier effects stay in PRE. The merged signal passes through POST once.
