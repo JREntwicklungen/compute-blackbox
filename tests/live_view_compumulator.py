@@ -85,7 +85,31 @@ def main(folder, firmware):
     panel.at += 15000
     panel.check(page=15)
     capture("about", panel)
+    interrupt(folder, firmware, nor)
     reject(folder, firmware)
+
+
+def interrupt(folder, firmware, nor):
+    panel = Panel()
+    panel.at += 11000
+    panel.turn(2)
+    panel.check(live_target=40, llp_active=0)
+    panel.turn(-1)
+    panel.check(live_target=17, llp_active=0)
+    panel.turn(-1)
+    panel.check(live_target=0, llp_active=0)
+    panel.turn(1)
+    panel.events.append(dict(frame=panel.at, midi="b0 10 02"))
+    panel.at += 9000
+    panel.check(live_target=0, llp_active=0, **{"llp_edit.scene": 2})
+    panel.turn(-1)
+    panel.hold("up")
+    panel.at += 9000
+    panel.check(live_target=0, llp_active=0, **{"llp_edit.scene": 3})
+    report, _ = render(folder, "interrupt", firmware, nor, panel.events, panel.at)
+    assert report["after"]["preset_epoch"] == report["before"]["preset_epoch"]
+    assert report["last_dma_frames"] == report["peak_dma_frames"] == 8
+    assert not report["dma_gap_frames"] and not report["diagnostics"]
 
 
 def reject(folder, firmware):
