@@ -61,7 +61,7 @@ def history(fw, work, effect, mhz, baseline=False, prefix=()):
         pc = after["adaptive_reason"] - 0x02000120
         text = (fw.parent / "text.bin").read_bytes()
         assert 0 <= pc < len(text) and text[pc:].startswith(b"No compatible DMA\0")
-        return
+        return r["events"][0]["history_record"]
     assert after["fx_live.enabled"] == before["fx_live.enabled"]
     assert after[f"slot{slot}.crc"] == before[f"slot{slot}.crc"]
     assert after["dma_admission.result"] == 7 and after["dma_admission.selected"] == 8
@@ -78,6 +78,21 @@ def history(fw, work, effect, mhz, baseline=False, prefix=()):
     duration = muted[-1]["end"] - muted[0]["end"] + 8
     print(effect.stem, "muted ms", round(1000 * duration / RATE, 2), "probe frames",
           12000 + after["dma_admission.blocks"] * 8)
+    return r["events"][0]["history_record"]
+
+
+def restart_and_add(fw, work, effect, mhz, baseline, record):
+    # Carry exactly one vetoed record across boot. No runtime injection.
+    spec = dict(dma="minimal", modules=[], library_modules=[str(effect)], stale_dma_history=record,
+                events=[command(2400, 7, 0, effect)], allow_dma_gap_frames=500,
+                transitions=[dict(start=2400, end=8500, allow=["masked", "amp"])])
+    r = simulate(fw, work/"restart", spec, 12000, mhz)
+    assert not r["before"]["fx_live.enabled"]
+    assert r["before"]["timings.last_used"] == int(baseline)
+    assert list(map(status, r["usb"]["midi_received"])) == [6 if baseline else 0]
+    assert r["after"]["fx_live.enabled"] == int(not baseline)
+    assert r["after"]["dma_admission.attempts"] == 0 and r["last_dma_frames"] == 8
+    print("PASS first ADD after residual graph record", effect.stem)
 
 
 def new_and_add(fw, work, effect, mhz, cycles, empty=False):
@@ -145,7 +160,8 @@ if __name__ == "__main__":
     parser.add_argument("--stress", action="store_true", help="also force two real deadline failures at 360 MHz")
     parser.add_argument("--cycles", type=int, default=1)
     args = parser.parse_args()
-    history(args.firmware, args.output, args.module.resolve(), args.mhz, args.baseline)
+    record = history(args.firmware, args.output, args.module.resolve(), args.mhz, args.baseline)
+    restart_and_add(args.firmware, args.output, args.module.resolve(), args.mhz, args.baseline, record)
     if args.empty:
         new_and_add(args.firmware, args.output/"empty", args.module.resolve(), args.mhz, 1, empty=True)
     if not args.baseline:

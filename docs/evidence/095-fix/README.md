@@ -8,7 +8,7 @@ The released inputs `e15353f4ad16` are the merge base with `5f28e779b9f4`. Rebui
 
 On clean boots both releases admitted HARD GATE at DMA8. With a matching graph record vetoing all five sizes, REMOVE followed by ADD returned status 6 and the exact string `No compatible DMA` on both. The first rejection is in `plan_graph_for`. After resource filtering, `faults | budget` removes each mode from the ordinary selection. Preset recall via DMA_EDIT still offers these modes for measurement. DMA_TOPOLOGY previously left the probe mask empty. No timing trial ran.
 
-The 12 records occupy 2112 bytes in NOLOAD SRAM. A marker in the last record survived boot on both old builds. Their table addresses differ (0x01c623d8 and 0x01c61e38), and the planner checks a complete graph key. A dirty byte alone does not establish a matching stale record. The replay injects the matching veto separately. There is no trace of the first failure on the reported pedal.
+The 12 records occupy 2112 bytes in NOLOAD SRAM. A marker in the last record survived boot on both old builds. A second replay copies the entire 176-byte vetoed record into the last SRAM entry before booting the same build with an empty chain. Its first ADD fails on both old builds without any runtime injection. The fix clears that entry and starts at DMA8 without a probe. The table addresses differ between releases (0x01c623d8 and 0x01c61e38), and the planner checks a complete graph key. A dirty byte alone does not establish a matching stale record. There is no trace of the first failure on the reported pedal.
 
 ## Fix and safeguards
 

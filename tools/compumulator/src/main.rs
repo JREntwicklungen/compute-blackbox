@@ -12,6 +12,13 @@ mod modules;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Watches = BTreeMap<String, Vec<u32>>;
 
+// For a simulated warm reset carry a single complete GraphTiming record,
+// from its key through the final budget field. Use the guest's DWARF layout.
+fn history_size(watches: &Watches) -> Result<u32> {
+    let budget = watches.get("observing.budget").ok_or("missing DMA budget")?;
+    Ok(budget[2] + budget[1])
+}
+
 fn snapshot(m: &mut Machine, watches: &Watches) -> BTreeMap<String, u32> {
     watches
         .iter()
@@ -241,6 +248,16 @@ fn main_run() -> Result<()> {
     if j["stale_dma_history"] == true {
         let last = watches.get("timings.last_used").ok_or("missing DMA history")?;
         m.soc.write8(last[0], 0xa5);
+    } else if j["stale_dma_history"].is_array() {
+        let row: Vec<u8> = serde_json::from_value(j["stale_dma_history"].clone())?;
+        let last = watches.get("timings.last_used").ok_or("missing DMA history")?;
+        let used = watches.get("observing.used").ok_or("missing DMA used flag")?;
+        if row.len() != history_size(&watches)? as usize {
+            return Err("wrong GraphTiming record size".into());
+        }
+        for (i, byte) in row.into_iter().enumerate() {
+            m.soc.write8(last[0] - used[2] + i as u32, byte);
+        }
     }
     let dma = j["dma"].as_u64().unwrap_or(0);
     let mut failure = None;
@@ -432,7 +449,10 @@ fn main_run() -> Result<()> {
                         _ => return Err("unexpected GraphTiming field size".into()),
                     }
                 }
-                history.push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches)}));
+                let record: Vec<u8> = (0..history_size(&watches)?)
+                    .map(|i| m.soc.read8(base + i)).collect();
+                history.push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches),
+                                    "history_record":record}));
             } else if event.get("check").is_some() {
                 history
                     .push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches)}));
