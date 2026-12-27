@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {controlCache,controlKey,controlRecord} from "../web/control-cache.js";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
+import {effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,microList,microRequest,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
 
 import {localModule} from "../web/nam.js";
 import {encodeCab} from "../web/cab-wav.js";
@@ -58,6 +58,11 @@ for(const name of names) {
   const current=demo.install(await readFile(new URL(row.file,root)));
   assert.deepEqual(demo.presets[0].slots[0].values,[0,50,50,1,50]);
   assert.deepEqual(demo.working.slots[0].values,[2,18,72,0,45]);
+  const factory=await microList(demo.link(),0,demo.rev);
+  assert.deepEqual(factory[0],["Factory Default",0]);
+  await microRequest(demo.link(),0,demo.rev,2,0);
+  assert.deepEqual(demo.working.slots[0].values,[3,50,50,1,30]);
+  assert.deepEqual(demo.presets[0].slots[0].values,[0,50,50,1,50]);
   demo.seed([current]);
   assert.deepEqual(demo.working.slots[0].values,[3,50,50,1,30]);
   assert.equal(current.params[0].choices[3],"DIST");

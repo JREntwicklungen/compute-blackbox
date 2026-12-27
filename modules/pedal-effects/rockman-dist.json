@@ -1,6 +1,6 @@
 {
   "id": "0x524B5831",
-  "version": 2,
+  "version": 3,
   "name": "ROCKMAN DIST",
   "category": "DRV",
   "placement": "DRIVE",
@@ -15,6 +15,9 @@
     {"name":"TONE","bits":8,"min":0,"max":100,"default":50,"step":1},
     {"name":"CAB","bits":8,"min":0,"max":1,"default":1,"step":1,"choices":["OFF","ON"]},
     {"name":"VOLUME","bits":8,"min":0,"max":100,"default":30,"step":1}
+  ],
+  "micro_presets": [
+    {"name":"Factory Default","values":[3,50,50,1,30]}
   ],
   "metadata": {
     "stable": {"MODE":[0,8],"GAIN":[8,8],"TONE":[16,8],"CAB":[24,8],"VOLUME":[32,8]}
