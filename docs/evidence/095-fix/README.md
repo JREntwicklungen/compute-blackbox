@@ -1,6 +1,6 @@
 # COMPUTE 0.9.5-fix
 
-[Recommended 0.9.4](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Testing 0.9.5-fix](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.5-fix) · [Manifest](../../../web/firmware/0.9.5-fix/manifest.json)
+[Recommended 0.9.5-fix](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Rollback 0.9.4](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.4) · [Manifest](../../../web/firmware/0.9.5-fix/manifest.json)
 
 ## What the replay establishes
 

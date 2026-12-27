@@ -31,8 +31,8 @@ def main():
     version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
     if args.hardware_dsp:
         version += ".hwdsp.1"
-    if version == "0.9.5" or (version == "0.9.5-fix" and not (args.testing or check)):
-        parser.error("0.9.5 is withdrawn. Stage 0.9.5-fix only with --testing")
+    if version == "0.9.5":
+        parser.error("0.9.5 is withdrawn")
     if not re.fullmatch(semver, version):
         raise SystemExit("Invalid COMPUTE SemVer")
     dest = Path("web/firmware") / version
@@ -77,8 +77,7 @@ def main():
                'displayLabel:"COMPUTE · Hardware DSP diagnostic"},')
     archive = Path("web/firmware-archive.js")
     history = archive.read_text()
-    testing = args.testing or (check and version == "0.9.5-fix")
-    if testing:
+    if args.testing:
         marker = "const testing = [\n"
     # Historical diagnostic commands stage an offline archive entry only.
     if experimental:
@@ -108,15 +107,15 @@ def main():
         if source.count(marker) != 1 or f'version: "{version}"' in source + history or f'release("{version}",' in source + history:
             raise SystemExit("Unexpected catalog or duplicate version")
         previous = source[start:end]
-        if not (experimental or testing) and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
+        if not (experimental or args.testing) and previous and not re.fullmatch(r'  release\("[^"]+", "[0-9a-f]{64}"\),\n', previous):
             raise SystemExit("Expected one active firmware pair")
         split = history.index("=> [\n") + 5
         dest.mkdir()
         for name, data in files.items():
             (dest / name).write_bytes(data)
-        if not (experimental or testing):
+        if not (experimental or args.testing):
             archive.write_text(history[:split] + previous + history[split:])
-        catalog.write_text(source[:start] + row + "\n" + (previous if experimental or testing else "") + source[end:])
+        catalog.write_text(source[:start] + row + "\n" + (previous if experimental or args.testing else "") + source[end:])
     print(f"COMPUTE {version} · {common['build']} · manifest SHA-256 {digest}")
 
 

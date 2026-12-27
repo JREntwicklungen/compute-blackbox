@@ -1,9 +1,14 @@
 # COMPUTE changelog
 
-## 0.9.5 · Persistent Adaptive DMA Cache
+## 0.9.5-fix · Adaptive DMA recovery
+
+- Clear volatile graph history at boot. An explicit edit blocked by earlier failures can retry through muted admission with the existing cooldown and resource checks.
+- [Install 0.9.5-fix](https://alexknip-volgastimme.github.io/compute-blackbox/) for Legacy or Modern. A normal update from 0.9.4 keeps the library, banks and settings. Leave Clean Install and Install Basic Pack off. [Rollback to 0.9.4](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.4).
+- [Emulator results and outstanding hardware checks](docs/evidence/095-fix/README.md).
+
+## 0.9.5 · Withdrawn
 
 - The pedal can reuse measured LLFX costs across power cycles, preset changes and chain edits. LIB6 can reclaim the single 4 KiB cache sector at any time. [Replay and measurements](docs/evidence/095-dma/README.md)
-- [Install 0.9.5](https://alexknip-volgastimme.github.io/compute-blackbox/) for Legacy or Modern. A normal update from 0.9.4 keeps the library, banks and settings. Leave Clean Install and Install Basic Pack off.
 
 ## 0.8.7-switching · Experimental
 
