@@ -1235,8 +1235,8 @@ static __attribute__((noinline,minsize)) void about_view(void)
         {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
         {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
         {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD " COMPUTE_LLFX_ABI,119,SMALL,YEL},
-        {"Native 48 kHz",134,SMALL,WHT},{"GNU GPL V3",178,SMALL,WHT},{"2026",194,SMALL,WHT},
-        {"VOLGASTIMME",210,SMALL,WHT},{"ALEX KNIP",225,SMALL,WHT}
+        {"Native 48 kHz",134,SMALL,WHT},{"GNU GPL V3",150,SMALL,WHT},{"2026",166,SMALL,WHT},
+        {"VOLGASTIMME",182,SMALL,WHT},{"ALEX KNIP",198,SMALL,WHT}
     };
     static unsigned row;
     if (ui_screen!=ABOUT_SCREEN) {row=0; ui_screen=ABOUT_SCREEN;}
@@ -1244,7 +1244,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
     unsigned y=lines[row].y;
     const op_font *font=faces[lines[row].face];
     unsigned end=row+1<sizeof lines/sizeof *lines ? lines[row+1].y : 240;
-    unsigned mark=y==194 ? 12 : 0;
+    unsigned mark=y==166 ? 12 : 0;
     ft_box(mark,y,240-mark,lines[row].text,font,lines[row].color,BLK,1);
     if (mark) {
         // The panel font is ASCII. Draw the copyright glyph before the credit.
