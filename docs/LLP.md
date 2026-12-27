@@ -64,6 +64,13 @@ python3 tests/upgrade_browser.py "$OLD_STORE"
 node tests/lib6.mjs
 ```
 
+The fixture generator also writes COMPUMULATOR scenarios
+`build/host/fixtures/recall32.json` and `recall64.json`. Run the former
+on both firmware versions and the latter on 0.9.0 with `--mode strict
+--mhz 360`. Both switch 16 instances from position 00 to 39 at frame
+1104. Inspect the active mask, stack peaks and masked DMA completions
+even when strict exits with a diagnostic.
+
 The following historical layout sections apply to earlier versions.
 
 ## Split/Merge
