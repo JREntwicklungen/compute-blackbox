@@ -166,6 +166,23 @@ def run():
             page.set_viewport_size({"width":width,"height":844})
             expect(page.locator(".junction")).to_have_count(2)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if width > 700:
+                # Center short chains over the editor and keep both ends of long chains reachable.
+                assert page.locator("#live-chain").evaluate("""chain=>{
+                  const [input,output]=chain.querySelectorAll(".io");
+                  const rect=e=>e.getBoundingClientRect();
+                  const mid=e=>rect(e).left+rect(e).width/2;
+                  const axis=mid(chain.closest(".sound"));
+                  if(Math.abs(mid(document.getElementById("block"))-axis)>1) return false;
+                  if(chain.scrollWidth<=chain.clientWidth)
+                    return Math.abs((rect(input).left+rect(output).right)/2-axis)<=1;
+                  chain.scrollLeft=0;
+                  const start=rect(input).left>=rect(chain).left-1;
+                  chain.scrollLeft=chain.scrollWidth;
+                  const end=rect(output).right<=rect(chain).right+1;
+                  chain.scrollLeft=0;
+                  return start && end;
+                }""")
         page.set_viewport_size({"width":390,"height":844})
         page.locator('[data-section="B"] .append').click()
         expect(page.locator("#add-position")).to_have_value("20")
