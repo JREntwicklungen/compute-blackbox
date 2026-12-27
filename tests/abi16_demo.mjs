@@ -17,6 +17,8 @@ const old={exchange:async header=>{
 }};
 await assert.rejects(upload(old,image),/1.6/);
 for(const corrupt of [
+  b=>b.write("#36c9G6",b.indexOf("#36c9D6")),
+  b=>b.write("var(-x)",b.indexOf("#36c9D6")),
   b=>b.write("<script>",b.indexOf("Controls")),
   b=>b.write('"onload"',b.indexOf('"accent"')),
   b=>b[68+33*24+21]&=31,
@@ -28,6 +30,8 @@ for(const corrupt of [
   assert.throws(()=>checkModule(b));
 }
 const fx=pedal.install(Uint8Array.from(image));
+assert.equal(fx.layout.editor.blocks[0].accent,"#36c9D6");
+assert.equal(fx.layout.editor.blocks[1].accent,5);
 pedal.seed([fx]);
 const slot=pedal.presets[0].slots[0];
 slot.values=fx.params.map(p=>p.max);

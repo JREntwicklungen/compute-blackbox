@@ -54,7 +54,7 @@ controls. The editor also exposes Depth and Bias.
     "blocks": [
       {"title": "Main", "span": 2, "accent": 2,
        "rows": [["Type", "Mode"], ["Gate", "Level"]]},
-      {"title": "Detail", "fold": false, "accent": 5,
+      {"title": "Detail", "fold": false, "accent": "#36C9D6",
        "table": [["Depth", "Bias"]]}
     ]
   }
@@ -66,7 +66,11 @@ controls. The editor also exposes Depth and Bias.
   still use the descriptor, snapshot, MIDI Learn and micro preset paths.
   LMD1 control byte 8 is 0 for ordinary, 1 for hidden and 2 for editor-only.
 - The editor has 1–8 columns and 1–64 blocks. A block spans 1 through the
-  declared column count and may use accent 0–7 from the preset palette.
+  declared column count. Optional `accent` accepts a preset palette index
+  (integer 0–7) or a string of exactly six hexadecimal digits prefixed by
+  `#`, such as `"#36C9D6"`. Both letter cases work. The color applies to
+  the browser block and its controls. The pedal palette stays unchanged.
+  Editors predating HEX support require numeric accents.
   Use a title of 1–48 characters without angle brackets or control characters.
   Omit fold for a fixed section. True starts collapsed and false starts open.
 - Choose rows or a rectangular table, with 1–16 controls per row.
