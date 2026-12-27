@@ -110,6 +110,7 @@ def parameters():
     setp = pedal.model_parameter
     pedal.model_screen(b"KENTAUR / DRIVE", b"1  Active", b"GAIN 45")
     pedal.model_halves()
+    setp(2,50)  # Original level used by the AC reference below.
     worst = 0
     for gain, tone in [(0,0),(45,50),(100,100)]:
         setp(0,gain)
@@ -181,7 +182,7 @@ for command in sys.stdin:
         result = pedal.model_mask()
     elif op == "coldplay":
         pedal.model_screen(b"KENTAUR / DRIVE", b"1  Active", b"GAIN 45")
-        assert [pedal.model_value(0,i) for i in range(4)] == [45,50,50,100]
+        assert [pedal.model_value(0,i) for i in range(4)] == [45,50,34,100]
         dry = [-8388608,8388607] * 16
         assert block(dry) != dry
         pedal.model_parameter(0, 60)

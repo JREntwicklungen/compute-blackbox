@@ -1,6 +1,6 @@
 {
   "id": "0x524c4d31",
-  "version": 2,
+  "version": 3,
   "name": "RED LLAMA",
   "category": "DRV",
   "abi_minor": 4,
@@ -10,6 +10,6 @@
   "latency_frames": 0,
   "parameters": [
     {"name":"GAIN", "min":0, "max":100, "bits":8, "default":50, "step":1},
-    {"name":"VOLUME", "min":0, "max":100, "bits":8, "default":32, "step":1}
+    {"name":"VOLUME", "min":0, "max":100, "bits":8, "default":28, "step":1}
   ]
 }

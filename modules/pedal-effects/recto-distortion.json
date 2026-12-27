@@ -1,6 +1,6 @@
 {
   "id": "0x52435444",
-  "version": 1,
+  "version": 2,
   "name": "RECTO DISTORTION",
   "lcd_name": "RECTO DIST",
   "category": "DRV",
@@ -23,7 +23,7 @@
       "bits": 8,
       "min": 0,
       "max": 100,
-      "default": 75,
+      "default": 65,
       "step": 1
     },
     {
