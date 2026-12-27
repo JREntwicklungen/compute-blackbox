@@ -136,11 +136,13 @@ def profile(browser, mode):
     edit=mem=lib=latency=mem_ops=None
     if mode!='Offline':
         a=snap()
-        latency=page.evaluate("""async()=>{let times=[];for(let i=0;i<32;i++){
-        const s=document.querySelector('#block input[type=range]'),t=performance.now();
+        latency=page.evaluate("""async()=>{const times=[],s=document.querySelector('#block input[type=range]');
+        s.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+        for(let i=0;i<32;i++){
+        const t=performance.now();
         s.value=+s.min+(i%10+1)*s.step;s.dispatchEvent(new Event('input',{bubbles:true}));
         await new Promise(requestAnimationFrame);times.push(performance.now()-t);
-        await new Promise(r=>setTimeout(r,36))}return times.sort((a,b)=>a-b)[29].toFixed(1)}""")
+        await new Promise(r=>setTimeout(r,36))}return times.sort((a,b)=>a-b)[30].toFixed(1)}""")
         page.evaluate("document.querySelector('#block input[type=range]').dispatchEvent(new Event('change'))")
         page.wait_for_timeout(250)
         edit=diff(a)

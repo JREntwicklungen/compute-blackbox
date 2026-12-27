@@ -229,7 +229,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   const definitions=controlCache(), samples=new Map(), intents=new Map();
   const manualTalk=new Map();
   let draining=false, activeIntent=null;
-  let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
+  let gesture=null, pointerGesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   const interrupted=Symbol("foreground command");
   let eventStream=null, eventTimer=0;
   const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
@@ -487,7 +487,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     dragSlot=null; $("live-chain").classList.remove("moving");
     midi=null; midiKey=""; midiRevision=null; globalMidiKey="";
     $("midi-rows").replaceChildren(); $("midi-commands").replaceChildren();
-    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
+    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=pointerGesture=null;
     document.body.classList.remove("inspecting");
     lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
     state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
@@ -539,7 +539,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     if ([edit.route,edit.param,edit.enable,edit.scene].includes(op)) {
       if (!state || locked || working) return;
       if ((op===edit.param || op===edit.route) && (intents.has("scene") || activeIntent?.key==="scene")) return;
-      if (op===edit.scene) gesture=null;
+      if (op===edit.scene) gesture=pointerGesture=null;
       const key=momentary ? Symbol() : op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
       if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
       const queued=intents.has(key);
@@ -698,7 +698,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
           if(!$("sound-feedback").hidden)soundFeedback("");
           if(maskChanged)updateMasks(state);
           else if(dirtyChanged)paintStatus(state);
-          if(!$("settings").hidden)requestAnimationFrame(()=>{
+          // Record discrete edits without updating hidden timing text on every drag step.
+          if (!$("settings").hidden || (!gesture && !intents.size)) requestAnimationFrame(()=>{
             if (selectedDevice===intent.device)
               $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
                 Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms"+
@@ -707,12 +708,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
         });
       } catch(error) {
         if (intent.device===selectedDevice) {
-          gesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
+          gesture=pointerGesture=null; intents.clear(); state=null; samples.clear(); detailDue=true; controls();
           status(error.message,true,true); onStage(selectedDevice,"Synchronizing");
         }
       } finally {
         activeIntent=null;
-        if (!intents.has(intent.key)) markPending();
+        // Keep a dragged control stable between acknowledgements.
+        if (pointerGesture!==intent.key && !intents.has(intent.key)) markPending();
       }
     }
   }
@@ -1054,9 +1056,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       const finish=()=>{
         controlScene=lastSubmitted=null;
         if (gesture===key) gesture=null;
+        if (pointerGesture===key) {pointerGesture=null;markPending();}
         if (!draining && detailDue) window.setTimeout(poll,0);
       };
-      slider.onpointerdown=()=>{if (valid()) begin();};
+      slider.onpointerdown=()=>{if (valid()) {begin(); pointerGesture=key;}};
       slider.oninput=()=>{
         display();
         if (valid()) {if (controlScene===null) begin(); submit();}
@@ -1774,8 +1777,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       controls();
     }
-    const banks=await syncBanks(link,device,s);
-    await memory.sync(link,device,s,interrupted,banks);
+    // Bluetooth initialization holds the controls locked. The first
+    // interruptible poll can read the eight bank slots after Sound is ready.
+    const deferBanks=locked && !state && device.transport==="Bluetooth" && soundSelected();
+    const banks=await syncBanks(link,device,s,deferBanks);
+    if (!deferBanks) await memory.sync(link,device,s,interrupted,banks);
     if (selectedDevice!==device) return;
     if (!fast && soundSelected() && !device.demo && device.transport!=="Bluetooth" && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
@@ -1918,13 +1924,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
       // open, try those against the last synced inventory before spending a
       // BLE round trip on ED_STATE. Events and periodic polls stay authoritative.
       if (openingMemory && device.transport==="Bluetooth" && !event && state && !detailDue && state.library===libraryRevision) {
-        const banks=await syncBanks(background,device,state);
-        await memory.sync(background,device,state,interrupted,banks,true);
-        // Always validate bank changes and idle DMA cache writes, even
-        // when neither the directory revision nor free space changed.
+        const banks=syncBanks.cached(device,state);
+        if (banks || device.firmwareInfo?.layout!=="LIB6")
+          await memory.sync(background,device,state,interrupted,banks,true);
       }
-      // Revision values can wrap or collide. Only the authoritative read
-      // orders state; never apply notification values to the editor.
+      // Always recheck banks and idle DMA cache writes. Revision values
+      // can wrap or collide, so never apply notification values as state.
       await sync(background,device,fromEvent);
       if (event && stream===eventStream) {
         const now=performance.now();

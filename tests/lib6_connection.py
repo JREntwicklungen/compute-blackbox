@@ -43,6 +43,7 @@ class Pedal(EventPedal):
             entry = struct.pack("<IIIBBBH20s", 101, 1, 1, 0, 0, 0, 3840, b"Effect A")
             return [*body[:7], 0, *struct.pack("<IBBB", 1, 148, 144, 0), *entry]
         if op == 67:
+            self.ops.append(op)
             assert body[7] == 0
             idx = body[8]
             name = (b"DEFAULT", b"Live")[idx] if idx < 2 else b""
@@ -160,6 +161,11 @@ def editor(browser, ble):
     choices = page.locator("#bank-list")
     expect(choices).to_have_value("0")
     expect(choices.locator("option")).to_have_count(2)
+    if ble:
+        # The eight bank requests must not hold up the first effect controls.
+        assert model.ops.index(36) < model.ops.index(67), model.ops
+        assert model.ops.count(67) == 8
+        expect(page.locator("#banks")).to_have_js_property("inert", False)
     model.bank = 1
     model.rev += 1
     model.emit(page, ble)
@@ -176,9 +182,15 @@ def editor(browser, ble):
     live = tiles.filter(has_text="Live")
     expect(live).to_contain_text("2/40")
     # A save in an existing page changes the count without allocating more space.
+    if ble:
+        page.locator("#tab-sound").click()
     model.bank_count = 3
     model.rev += 1
-    model.emit(page, ble)
+    if ble:
+        # No event. Opening a cached map must still reconcile the bank list.
+        page.locator("#tab-memory").click()
+    else:
+        model.emit(page, ble)
     expect(live).to_contain_text("3/40", timeout=12000)
     expect(page.locator("#memory-used")).to_have_text("11.25 KiB")
     assert not errors, errors

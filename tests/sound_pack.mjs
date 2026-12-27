@@ -56,6 +56,11 @@ assert.equal(target.library,revision);
 // Missing modules remain referenced. An incomplete pack needs explicit consent.
 await removeEffect(to,target.modules.get(comp.id));
 const copyBank={...bank,id:target.banks[1].uid,name:target.banks[1].name};
+// A missed bank switch must not discard the new working preset on deletion.
+const savedRow=(await readBanks(to))[1];
+const stale={...copyBank,count:savedRow.count,active:savedRow.index!==savedRow.active};
+await assert.rejects(execute(to,"delete",[stale],{...settings,ask:()=>assert.fail("Stale bank offered for deletion")}),/Memory changed/);
+assert.equal((await readBanks(to))[1].uid,copyBank.id);
 let warnings=0;
 assert.equal(await download(to,[copyBank],"with",{...settings,ask:async(title,problem)=>{
   assert.equal(title,"Incomplete export");

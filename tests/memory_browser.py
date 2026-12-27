@@ -23,7 +23,10 @@ def check(page):
     page.evaluate("""()=>{
       const send=peer.exchange.bind(peer);
       window.requests=[];
-      peer.exchange=(header,data)=>{requests.push(header[0]);return send(header,data);};
+      // The pedal is persisted as data. Keep the probe non-enumerable.
+      Object.defineProperty(peer,"exchange",{configurable:true,value:(header,data)=>{
+        requests.push(header[0]);return send(header,data);
+      }});
     }""")
     page.locator("#tab-memory").click()
     expect(page.locator("#memory-view")).to_have_accessible_name("Memory")
@@ -34,10 +37,18 @@ def check(page):
     # One state probe for DMA cache and directory pages, no bank scans.
     assert page.evaluate("requests.includes(5) && requests.every(op=>op===5 || op===35)")
     page.locator("#tab-sound").click()
-    page.evaluate("requests.length=0")
-    page.locator("#tab-memory").click()
+    page.set_viewport_size({"width":390,"height":844})
+    # Check before the first resize callback as well as after layout.
+    assert page.evaluate("""()=>{
+      requests.length=0;
+      document.getElementById("tab-memory").click();
+      return document.documentElement.scrollWidth<=innerWidth;
+    }""")
     expect(bank).to_be_visible()
+    page.wait_for_function("document.getElementById('memory-map').scrollWidth<=innerWidth")
+    page.set_viewport_size({"width":1280,"height":900})
     assert page.evaluate("requests")==[35]
+    page.evaluate("delete peer.exchange")
     tiles.filter(has_text="Free space").click()
     expect(page.locator("#memory-menu")).to_contain_text("From Computer")
     page.keyboard.press("Escape")
