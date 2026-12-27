@@ -5,16 +5,16 @@
     {"title": "MORE", "fields": ["MODE"]}
   ],
   "controls": {
-    "GAIN": {"widget": "knob"},
-    "BASS": {"widget": "bipolar"},
-    "TREBLE": {"widget": "bipolar"},
-    "VOLUME": {"widget": "knob"},
+    "GAIN": {"widget": "slider"},
+    "BASS": {"widget": "slider"},
+    "TREBLE": {"widget": "slider"},
+    "VOLUME": {"widget": "slider"},
     "MODE": {"widget": "segmented"}
   },
   "editor": {
     "columns": 1,
     "blocks": [
-      {"title": "HYPER FUZZ", "accent": 2, "rows": [["GAIN", "BASS", "TREBLE", "VOLUME"], ["MODE"]]}
+      {"title": "HYPER FUZZ", "accent": 2, "rows": [["GAIN"], ["BASS"], ["TREBLE"], ["VOLUME"], ["MODE"]]}
     ]
   }
 }

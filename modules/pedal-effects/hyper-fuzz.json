@@ -1,12 +1,12 @@
 {
   "id": "0x48465A32",
   "name": "HYPER FUZZ",
-  "version": 1,
+  "version": 2,
   "category": "DRV",
   "abi_minor": 6,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 168,
+  "state_bytes": 144,
   "latency_frames": 1,
   "parameters": [
     {"name":"GAIN",   "bits":8,"min":0,"max":100,"default":50,"step":1},

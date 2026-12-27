@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // HYPER FUZZ. Equivalent FZ-2 stages identified in drive-profiler/hyperfuzz.
-// The offline captures have no voltage calibration. Use codec FS throughout.
+// Use codec FS throughout. V2 calibrates the pair on the loaded analog circuit.
 #include "drive-common.h"
 
 #ifndef HYPER_OS
-#define HYPER_OS 2
+#define HYPER_OS 3
 #endif
-_Static_assert(HYPER_OS == 1 || HYPER_OS == 2, "oversampling ratio");
+_Static_assert(HYPER_OS == 1 || HYPER_OS == 3, "oversampling ratio");
 #define RATE (48000.f * HYPER_OS)
 
 typedef struct {
-    float drive, bandwidth, rc, offset, idle, leak, feedback, output;
+    float drive, bandwidth, rc;
     float bass, boost, treble, shelf;
 } Controls;
 
@@ -20,7 +20,7 @@ typedef struct {
     unsigned key, transition;
     float gain, bass, treble;
     float input, roll, previous, rc, coupling, charge, dc;
-    float full1, full2, half1;
+    float tail, last;
     float flat, high, bottom, top;
     EqHistory gyrator;
     float bright;
@@ -64,11 +64,6 @@ static void configure(Hyper *s)
     c->drive = 3.44969f*((3.7f + 50.f*w)/13.7f);
     c->bandwidth = pole(3405.f - 2505.f*hi, 48000.f);
     c->rc = pole(1138.f + 2062.f*hi, RATE);
-    c->offset = -.89763f - .05121f*hi;
-    c->idle = soft(c->offset);
-    c->leak = -.11157f - .00623f*hi;
-    c->feedback = .64266f - .0195f*hi;
-    c->output = 1.f - .24986f*hi;
 
     // IC2, separate the two loaded wipers. Zbass = 1/sC20 + R36
     // + s R36 R37 C21. Ztreble = 1/sC19 + R35. Resistances in kOhm.
@@ -94,27 +89,29 @@ INL void ramp(LlfxVolume *v, float target)
     }
 }
 
-INL float fuzz(Hyper *s, float x)
+static __attribute__((noinline)) float fuzz(Hyper *s, float x)
 {
     const Controls *c = &s->c;
-    float v = soft(x + c->offset) - c->idle;
+    // Keep an asymmetric input knee, but avoid losing one phase on hard hits.
+    float v = soft(x - .59084f) - soft(-.59084f);
     float split = low(v, &s->rc, c->rc);
     split -= low(split, &s->coupling, pole(20.17f, RATE));
 
     // Q5 drives Q6/Q7 in opposite phase. Their common collector current
     // folds both halves of the signal. Mismatch leaves an odd component.
-    const float knee = .00844f;
+    const float knee = .00984f;
     float q = split*split + knee*knee;
     float folded = q*inverse_root(q) - (knee*knee)*inverse_root(knee*knee);
-    float pair = folded + split*(c->leak - .39187f*folded);
+    float pair = folded + split*(-.19062f - .09832f*folded);
 
-    // Emitter bypass charge moves the conduction threshold. The two
-    // polarities see different headroom through C10 and the shunt pair.
-    float u = 43.264f*pair - c->feedback*s->charge;
-    float width = 1.f + .11484f*s->charge;
-    float d = 43.264f*folded - s->charge;
+    // Loaded Q6/Q7 collector and D2/D3. Fit to clamp volts with 1.62 Vpk/FS.
+    // The small-signal knee and charge-dependent width are separate so a
+    // decaying note still reaches the limiter without overdriving Q2..Q4.
+    float u = pair - .65249f*s->charge;
+    float width = .001927f + .2f*s->charge;
+    float d = folded - s->charge;
     s->charge += (d > 0.f ? 208.38f/RATE : 192.89f/RATE)*d;
-    return (u < 0.f ? 1.683f*u : u)*inverse_root(u*u + width*width);
+    return u*inverse_root(u*u + width*width);
 }
 
 INL float color(Hyper *s, float x)
@@ -163,20 +160,23 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
         float x = llfx_mono(pcm)*(1.f/LLFX_FS);
         x -= low(x, &s->input, pole(48.54f, 48000.f));
         x = s->c.drive*low(x, &s->roll, s->c.bandwidth);
-#if HYPER_OS == 2
-        float half = fuzz(s, .5f*(x+s->previous));
+#if HYPER_OS == 3
+        float step = (x - s->previous)*(1.f/3.f);
+        float a = fuzz(s, s->previous + step);
+        float b = fuzz(s, x - step);
         float full = fuzz(s, x);
         s->previous = x;
-        // Symmetric 1,4,6,4,1 decimator. One input frame of FIR delay.
-        float y = (full+s->full2 + 4.f*(half+s->half1) + 6.f*s->full1)*.0625f;
-        s->full2 = s->full1; s->full1 = full; s->half1 = half;
+        // Decimate [1,4,8,10,8,4,1]/36 at 144 kHz. Accumulate the
+        // earlier taps in advance. The center is one 48 kHz frame back.
+        float y = (s->tail + 8.f*a + 4.f*b + full)*(1.f/36.f);
+        s->tail = s->last + 4.f*a + 8.f*b + 10.f*full;
+        s->last = full;
 #else
         float y = fuzz(s, x);
 #endif
-        y *= s->c.output;
         y -= low(y, &s->dc, pole(7.79f, 48000.f));
         y = color(s,y)*llfx_volume_tick(&s->volume);
         pcm[0] = pcm[1] = llfx_audio_sample(y*LLFX_FS);
     }
 }
-_Static_assert(sizeof(Hyper)==168, "manifest state_bytes");
+_Static_assert(sizeof(Hyper)==144, "manifest state_bytes");
