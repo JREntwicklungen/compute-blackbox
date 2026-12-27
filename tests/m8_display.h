@@ -1566,14 +1566,22 @@ static void test_display(void)
     panel_turn(1);
 #endif
     assert(setup_group==ABOUT_ENTRY);
+    status_bar(78,DMA48_8,0,50,1890);
+    memcpy(reference_frame,framebuffer,24*sizeof *framebuffer);
     panel_push(); assert(page==ABOUT_VIEW);
+    status_bar(78,DMA48_8,1,50,1900);
     for (unsigned i=0;i<16;++i) ui_graphic(50,0,0,1900+i);
     assert(ui_screen==ABOUT_SCREEN);
+    status_bar(78,DMA48_8,0,50,1918);
+    for (unsigned y=0;y<15;y++) for (unsigned x=0;x<240;x++)
+        assert(framebuffer[y][x]==BLK);
     for (unsigned y=0;y<36;y++) for (unsigned x=0;x<162;x++) {
         unsigned bit=logo_bits[y/6*LOGO_STRIDE+x/48] & (128u>>(x/6%8));
-        assert(framebuffer[20+y][39+x]==(bit ? COMPUTE_YELLOW : BLK));
+        assert(framebuffer[15+y][39+x]==(bit ? COMPUTE_YELLOW : BLK));
     }
     panel_push(); assert(page==SETTINGS_HUB && setup_group==ABOUT_ENTRY);
+    status_bar(78,DMA48_8,0,50,1940);
+    assert(!memcmp(reference_frame,framebuffer,24*sizeof *framebuffer));
     frame(1940,50); check_frame(2000,50);
     keys_at(KEY_HOME,2300); keys_at(0,2340); keys_at(0,2620);
     assert(page==CHAIN_VIEW && !live_mode);

@@ -1298,7 +1298,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
     static unsigned row;
     if (ui_screen!=ABOUT_SCREEN) {
         row=0; ui_screen=ABOUT_SCREEN;
-        lcd_win(0,20,240,36);
+        lcd_win(0,15,240,36);
         for (unsigned y=0;y<36;++y) {
             for (unsigned x=0;x<39;++x) lcd_px(BLK);
             for (unsigned x=0;x<27;++x) {
@@ -1313,6 +1313,7 @@ static __attribute__((noinline,minsize)) void about_view(void)
     }
     if (row>=sizeof lines/sizeof *lines) return;
     unsigned y=lines[row].y;
+    if (!row) lcd_rect(0,51,240,y-51,BLK);
     const op_font *font=faces[lines[row].face];
     unsigned end=row+1<sizeof lines/sizeof *lines ? lines[row+1].y : 240;
     unsigned mark=y==182 ? 12 : 0;
@@ -1353,7 +1354,6 @@ static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsign
     if (!prompt && tap_mode) { tap_view(); return 1; }
     if (!prompt && page==TUNER) {tuner_view(); return 1;}
     if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
-    if (ui_screen==ABOUT_SCREEN) lcd_rect(0,20,240,4,BLK);
     int preview=mod_replace_preview && !mod_used;
     if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ?

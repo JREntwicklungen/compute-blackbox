@@ -57,7 +57,12 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     static unsigned last_middle;
     static char last_right[16];
     static int last_mode=-2,last_dirty=-1;
-    if (tap_mode || page==TUNER || page==SEQUENCE_VIEW) {
+    int about=page==ABOUT_VIEW;
+#if COMPUTE_BLE
+    if (bt.prompt) about=0;
+#endif
+    if (tap_mode || page==TUNER || page==SEQUENCE_VIEW || about) {
+        if (about && ui_screen!=ABOUT_SCREEN) lcd_rect(0,0,240,15,BLK);
         if (tap_mode && ui_screen!=TAP_SCREEN) lcd_rect(0,0,240,24,BLK);
         last_title=0;
         last_middle=last_right[0]=0;
@@ -65,7 +70,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         last_dirty=-1;
         return;
     }
-    if ((ui_screen==TUNER_SCREEN || ui_screen==SEQ_SCREEN) && !last_title) lcd_rect(0,0,240,24,BLK);
+    if ((ui_screen==TUNER_SCREEN || ui_screen==SEQ_SCREEN || ui_screen==ABOUT_SCREEN) && !last_title) lcd_rect(0,0,240,24,BLK);
     if (panel_dirty || now-checked>=200) {
         ui_unsaved=sound_changed();
         checked=now;
