@@ -415,9 +415,11 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
     const op_font *f=&FT_MD;
     int glyph=ft_glyph(f,'A'+scene);
     unsigned advance=f->adv[glyph],pad=(w-2*advance)/2;
+    // A..D occupy source rows 9..18. Center their ink in the compact tiles.
+    unsigned first=live_numbers ? 5 : 3;
     lcd_win(x,y,w,36);
     for (unsigned r=0;r<36;++r) {
-        uint32_t bits=f->pixels[ft_pattern(f,glyph,3+r/2)];
+        uint32_t bits=f->pixels[ft_pattern(f,glyph,first+r/2)];
         for (unsigned col=0;col<w;++col) {
             if (col<pad || col>=pad+2*advance) lcd_px(bg);
             else {
@@ -439,7 +441,6 @@ static __attribute__((noinline,minsize)) void live_tile(unsigned i,uint16_t colo
     unsigned w=LIVE_TILE_W,h=LIVE_TILE_H;
     if (live_numbers) {
         w=60; h=48; x=i*w; y=164;
-        if (!active) fg=color;
     }
     lcd_rect(x,y,w,margin,BLK); lcd_rect(x,y+h-margin,w,margin,BLK);
     lcd_rect(x,y+margin,margin,h-2*margin,BLK); lcd_rect(x+w-margin,y+margin,margin,h-2*margin,BLK);
@@ -516,7 +517,7 @@ static __attribute__((noinline,minsize)) void live_view(unsigned faults)
     }
     for (unsigned i=0;i<4;++i) {
         int active=llp_has_working() && llp_edit.scene==i;
-        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : numbers ? llp_edit.scene_color[i] : 0;
+        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
         if ((valid&(1u<<i)) && state[i]==key) continue;
         live_tile(i,llp_edit.scene_color[i],active);
         valid|=1u<<i; state[i]=key;
