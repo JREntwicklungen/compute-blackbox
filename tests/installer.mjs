@@ -61,6 +61,7 @@ assert.equal(defaultBuild,"0.9.3");
 assert.equal(candidate,defaultBuild);
 for(const modern of [false,true]) {
   const active=await loadBuild(candidate,modern);
+  assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
   assert.equal((await loadBuild("0.9.1",modern)).build,"b5342d6d7c21");
   assert.equal((await loadBuild("0.9.0",modern)).build,"fdff3aca66b8");
   assert.equal(active.llfxAbi,"1.6");
