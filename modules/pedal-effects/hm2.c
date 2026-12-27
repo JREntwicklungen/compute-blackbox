@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// HM2 v2: two loaded transistor stages, diode feedback, series Ge and shunt Si,
+// HM2: two loaded transistor stages, diode feedback, series Ge and shunt Si,
 // then the three-gyrator color circuit. Audio nodes work in volts from bias.
 #include "calibration.h"
 #include "volume.h"
@@ -344,7 +344,9 @@ INLINE float distort(HM2 *s, float x, const float *diodes)
 
 INLINE void level_set(LlfxVolume *level, unsigned p)
 {
-    float target = HM2_OUTPUT_SCALE*curve(p, HM2_LEVEL_TAPER);
+    // +5.84 dB on wet only. Taper(81) / taper(63) keeps the v3 factory output.
+    const float makeup = 1.9583219f;
+    float target = (HM2_OUTPUT_SCALE*makeup)*curve(p, HM2_LEVEL_TAPER);
     if (!level->phase) {
         level->gain = level->target = target;
         level->phase = 1;
