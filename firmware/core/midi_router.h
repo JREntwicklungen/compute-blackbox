@@ -45,7 +45,7 @@ typedef struct {
 static MidiVoiceState midi_voices[LLFX_MIDI_VOICES] __attribute__((section(".fx_states")));
 static uint8_t midi_voices_ready;
 static volatile uint32_t midi_voice_pending, midi_voice_instances;
-static volatile uint8_t midi_voice_connected;
+static volatile uint8_t midi_voice_connected, midi_voice_batch;
 
 // Called with the audio IRQ masked. Keep sent notes until each port has
 // accepted its own Note Off, even if the instance bank is immediately reused.
@@ -188,7 +188,9 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
             v->reset=0;
         }
     }
-    if (inst->midi_flags&MIDI_IN) {
+    // A compact voice reader can fit a whole USB chord. Leave the input
+    // cursor untouched if this IRQ interrupted its foreground delivery.
+    if ((inst->midi_flags&MIDI_IN) && !(block->voice_count && midi_voice_batch)) {
         uint32_t end=midi_rx_write, at=inst->midi_read;
         int long_read=0;
         uint32_t target=1u<<(inst-fx_instances);
