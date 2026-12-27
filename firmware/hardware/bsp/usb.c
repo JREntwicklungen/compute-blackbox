@@ -1130,6 +1130,10 @@ static void midi_in_event(uint32_t pkt)                 /* one USB-MIDI event pa
  * 8 slots stay for TRS MIDI, which shares the ring and cannot wait (31250 baud: about 3 messages a half).
  * The update loader never drains the ring (it wants SysEx only): no back-pressure there. */
 #define EP1_ROOM (16u + 8u)
+// Only active OUT packets need the MIDI parser, not every USB poll.
+#if COMPUTE_M7 && COMPUTE_UNIFIED && FELUCCA_OTA
+__attribute__((noinline,section(".xip_cold")))
+#endif
 static int ep1_take(const uint8_t *b, uint32_t n)
 {
     uint32_t i;
