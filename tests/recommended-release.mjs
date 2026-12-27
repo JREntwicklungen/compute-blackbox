@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {identity, selectTag, release, verifyLive} from "../tools/recommended-release.mjs";
+import {changelogNotes, identity, selectTag, release, verifyLive} from "../tools/recommended-release.mjs";
 
 const meta = identity();
 const base = "v" + meta.version;
@@ -31,4 +31,12 @@ test("incomplete or stale Pages deployment cannot pass verification", async () =
       path.split("?")[0].endsWith(suffix) ? Buffer.from("stale") : read(path)), /Pages mismatch/);
   }
   await assert.rejects(verifyLive(meta, () => { throw Error("offline"); }), /offline/);
+});
+
+test("notes match the exact release and link to immutable documentation", () => {
+  const log = "## 1.0.10\n- Other version\n## 1.0.1 · Update\n- [Guide](docs/LLP.md)\n- package.fwsc\n## 1.0.0\n- Old";
+  const notes = changelogNotes(log, {version:"1.0.1", staged:"abc"});
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /blob\/abc\/docs\/LLP.md/);
+  assert.deepEqual(changelogNotes(log, {version:"1.0.2"}), []);
 });

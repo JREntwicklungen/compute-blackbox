@@ -69,7 +69,21 @@ export async function verifyLive(meta, get = download) {
   }
 }
 
-function changes(meta) {
+export function changelogNotes(markdown, {version, staged}) {
+  const section = markdown.split(/^## +/m).slice(1)
+    .find(text => text.split(/\s/, 1)[0] === version);
+  if (!section) return [];
+  return section.split("\n").filter(line => /^- /.test(line) && !/\.fwsc/i.test(line))
+    .slice(0, 4).map(line => line.slice(2).replace(/\]\((docs\/[^)]+)\)/g,
+      `](https://github.com/${repo}/blob/${staged}/$1)`));
+}
+
+function changes(meta, rebuild) {
+  // Pin user-facing notes to the published pair. Rebuilds need their own delta.
+  if (!rebuild) {
+    const notes = changelogNotes(git("show", meta.staged + ":CHANGELOG.md"), meta);
+    if (notes.length) return notes;
+  }
   if (meta.build === "e15353f4ad16") return [
     "Preset recall repacks verified LLFX and resumes after split processing without waiting for the panel timer.",
     "USB MIDI now paces incoming editor messages and keeps packet handling out of the timer polling path."
@@ -87,7 +101,7 @@ export function release(meta, tag) {
   const name = "COMPUTE " + version + (tag === "v" + version ? "" : " · Build " + build);
   const body = [
     `Recommended COMPUTE ${version} · Build ID [\`${build}\`](https://github.com/${repo}/commit/${source}) · LLFX ABI ${llfxAbi}`,
-    changes(meta).map(line => "- " + line).join("\n"),
+    changes(meta, tag !== "v" + version).map(line => "- " + line).join("\n"),
     "Development preview for compatible M-VAVE Black Box pedals (AC791N, 1 MiB NOR). Back up first. Use the installer over USB for automatic Legacy or Modern selection. Installing from stock replaces factory sounds and settings.",
     `[Installer](${installer}) · [Sound Editor](${installer}editor.html) · [Documentation](https://github.com/${repo}/blob/main/docs/LLP.md) · [Product page](${site}compute.html)`
   ].join("\n\n");
@@ -114,7 +128,10 @@ async function main(publish) {
   const payload = release(meta, tag);
   console.log(payload);
   if (!publish) return;
-  assert.equal(git("ls-remote", "origin", "refs/heads/main").split(/\s/)[0], git("rev-parse", "HEAD"), "main advanced, retry on current main");
+  // An unrelated README or editor update during Pages deployment must not
+  // strand a release. Stop if another firmware pair superseded this one.
+  git("fetch", "--quiet", "origin", "main");
+  git("diff", "--quiet", "HEAD", "FETCH_HEAD", "--", "web/catalog.js", "web/firmware/" + meta.version);
   execFileSync("gh", ["api", "--method", "POST", `repos/${repo}/releases`, "--input", "-", "--jq", ".html_url"],
     {input:JSON.stringify(payload), stdio:["pipe","inherit","inherit"]});
 }
