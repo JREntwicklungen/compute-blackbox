@@ -17,6 +17,8 @@ enum { BC108, AC128, MOS };
 #define GE_VB .227884f
 #define GE_VE .87209f
 
+#define RC1_KOHM 20.f
+
 // Constants are selected as immediates for the relocation-free LLFX ABI.
 #define DEVICE(t, si, ge, fet) ((t)==BC108 ? (si) : ((t)==AC128 ? (ge) : (fet)))
 
@@ -69,7 +71,7 @@ static const float fitted[] = {
 // Kept as states rather than a look-up table so bias and transistor changes
 // remain continuous and interact with the input and emitter capacitors.
 typedef struct {
-    float rc1, vbe1, vbe2, leak, knee1, knee2, rail2;
+    float limit_knee, vbe1, vbe2, leak, width, knee2, rail2;
     float feedback, source_weight, rail_bias, inter_gain, resistance_cap, base_current, gain1;
     float wiper, charge_step, charge_gain, cap_start, cap_offset, q1_shift;
     float emitter_r, limit_gain, source_step, source_gain, input_lp, input_hp;
@@ -98,6 +100,12 @@ _Static_assert(sizeof(Classic) == 312, "manifest state_bytes");
 INL float clamp(float x, float lo, float hi)
 {
     return x < lo ? lo : (x > hi ? hi : x);
+}
+
+// Share a single control-rate polynomial across all five sites.
+static __attribute__((noinline)) float control_exp2(float x)
+{
+    return eq_exp2(x);
 }
 
 INL float pole(float hz, float rate)
@@ -129,18 +137,19 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     Circuit *c = &s->c;
     (void)f;
     unsigned tr = p[TRANSISTORS];
-    const float rc1 = 20.f;
+    const float rc1 = RC1_KOHM;
     const float rc2 = DEVICE(tr,4.65f,5.85f,4.65f);
     const float b2 = DEVICE(tr,330.f,105.f,330.f);
     const float vbe1 = DEVICE(tr,.610f,GE_VB,1.8798f);
     const float vbe2 = DEVICE(tr,.622f,.24975f,.6206f);
     const float ei = DEVICE(tr,.808f,GE_VE,.7833f);
     const float supply = 9.22f, fb = 123.f;
-    // Equal dB steps in the midband. Sweep the remaining emitter
+    // Near-uniform dB steps in the midband. Sweep the remaining emitter
     // resistance exponentially, then drive the pair up to 12 dB harder.
+    // Normalize with 1/(1-2^-5.5). The extension adds 0.48 dB/step.
     float travel = s->fuzz * (1.f/75.f);
-    float wiper = travel >= 1.f ? 1.f : (1.f-eq_exp2(-5.5f*travel))*1.02259640f;
-    float drive = travel > 1.f ? eq_exp2(.079726274f*(s->fuzz-75.f)) : 1.f;
+    float wiper = travel >= 1.f ? 1.f : (1.f-control_exp2(-5.5f*travel))*1.02259640f;
+    float drive = travel > 1.f ? control_exp2(.079726274f*(s->fuzz-75.f)) : 1.f;
 #ifdef CLASSIC_HOST_FIT
     // The identification harness addresses the physical pot directly.
     if (f) { wiper = .01f*s->fuzz; drive = 1.f; }
@@ -165,13 +174,14 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     c->feedback = load/fb;
     c->source_weight = load/source;
     c->rail_bias = load*to_rail*supply;
-    c->rc1 = rc1;
     c->vbe2 = vbe2;
     c->leak = DEVICE(tr,0.f,.000125f,0.f);
     // GE Q1: (1/gm + RE + RB/beta) * Ic at 396 uA. The fitted
     // silicon knee would soften the active region of the Ge stage.
-    c->knee1 = DEVICE(tr,.027f*CAL(Q1_KNEE),.0356f,0.f);
+    float knee = DEVICE(tr,.027f*CAL(Q1_KNEE),.0356f,0.f);
+    c->width = knee*2.7f;
     c->knee2 = DEVICE(tr,.040f,.072f,.036f)*CAL(Q2_KNEE);
+    c->limit_knee = c->knee2*1.6f;
     // Q1 injection and Q2 collector compliance are separate controls.
     float a = .02f*(s->bias1-50.f);
     float b = .02f*(s->bias2-50.f);
@@ -195,9 +205,13 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
         c->vbe1 = vbe1 - root(iq*.04444444f);
     } else {
         float forward = iq-c->leak;
-        float width = c->knee1*2.7f;
-        float resistance = c->base_current + feedback_resistance + c->knee1/iq;
-        float knee_input = forward >= width ? forward : 2.f*root(width*forward)-width;
+        float resistance = c->base_current + feedback_resistance + knee/iq;
+        // Both nominal currents exceed the soft knee. Only trial fits
+        // can move that knee into the quiescent operating point.
+        float knee_input = forward;
+#ifdef CLASSIC_HOST_FIT
+        if (f && forward < c->width) knee_input = 2.f*root(c->width*forward)-c->width;
+#endif
         c->gain1 = 1.f/resistance;
         c->vbe1 = vbe1 + c->base_current*forward + feedback_resistance*iq - knee_input*resistance;
     }
@@ -208,18 +222,18 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
 
     // Loaded 470k audio pot and output coupling. Fit endpoint poles on
     // the two buffered series; interpolate across the wiper travel.
-    float volume = (eq_exp2(.04f*p[VOLUME])-1.f)*(1.f/15.f);
+    float volume = (control_exp2(.04f*p[VOLUME])-1.f)*(1.f/15.f);
     // Give the center of the control a useful gain without changing
     // the two identified hardware positions, 80 and 100.
     if (p[VOLUME] < 80) {
         float u = p[VOLUME]*(1.f/80.f);
         volume += 1.05f*u*u*(1.f-u);
     }
-    float position80 = (eq_exp2(3.2f)-1.f)*(1.f/15.f);
+    float position80 = (control_exp2(3.2f)-1.f)*(1.f/15.f);
     float sweep = clamp((volume-position80)/(1.f-position80), 0.f, 1.f);
     c->output_hp = pole(CAL(V80_HP_HZ) + (CAL(V100_HP_HZ)-CAL(V80_HP_HZ))*sweep, 48000.f);
     c->output_gain *= volume*(1.f + (CAL(V80_TAPER)-1.f)*(1.f-sweep));
-    c->shelf = eq_exp2(.01993f*((float)p[TONE]-50.f))-1.f;
+    c->shelf = control_exp2(.01993f*((float)p[TONE]-50.f))-1.f;
     c->cleanup = .01f*p[CLEAN_UP];
 
     // Bilinear coefficients for 8.6k, 4 H and 570 pF with each load.
@@ -239,15 +253,15 @@ INL float first_current(const Circuit *c, float base, unsigned transistor)
         float linear = 2.f*over/(root(.04444f+4.f*c->gain1*over)+.2108185f);
         return linear*linear;
     }
-    return positive(base*c->gain1, c->knee1*2.7f) + c->leak;
+    return positive(base*c->gain1, c->width) + c->leak;
 }
 
 INL float second_current(const Circuit *c, float current1, float k)
 {
-    float inter = 9.22f-c->rc1*current1;
+    float inter = 9.22f-RC1_KOHM*current1;
     float limit = (c->rail2-k)*c->limit_gain;
     float ie = positive((inter-c->vbe2-k)*c->inter_gain, c->knee2);
-    return clamp(ie-positive(ie-limit, c->knee2*1.6f), 0.f, 3.f);
+    return clamp(ie-positive(ie-limit, c->limit_knee), 0.f, 3.f);
 }
 
 INL float pair(Classic *s, float x, unsigned transistor)
@@ -388,7 +402,7 @@ INL float dc_gate(const Circuit *c, unsigned tr, float k, float emitter, float t
     float bias = c->resistance_cap*k+c->q1_shift-c->vbe1;
     float p = (c->source_weight*gate+bias)*c->gain1;
     float q = c->source_weight*to_base*c->base_current*c->gain1;
-    float width = c->knee1*2.7f;
+    float width = c->width;
     float forward = p/(1.f+q);
     if (forward < width) {
         float soft = p+width;
@@ -399,7 +413,7 @@ INL float dc_gate(const Circuit *c, unsigned tr, float k, float emitter, float t
     return clamp(gate-to_base*c->base_current*forward, nominal-.105f, nominal+.23f);
 }
 
-INL void start(Classic *s, unsigned transistor)
+static __attribute__((noinline)) void start(Classic *s, unsigned transistor)
 {
     const Circuit *c = &s->c;
     s->blocking = 0.f;
