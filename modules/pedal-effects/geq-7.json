@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x47455137",
-  "version": 1,
+  "version": 2,
   "name": "GEQ-7",
   "category": "EQ",
   "abi_minor": 5,

@@ -4,14 +4,19 @@
 
 enum { SHELF = 6, BANDS = 7, VOLUME = 7, MODE = 8, ZERO = 15 };
 
+// Change coordinates in eq_integrate: d = z1/g - z2, t = 2*z2.
+// For node input x the band output is g*a1*(x+d). Fold g*a1 into
+// both weights and both state updates once per control change.
+typedef struct { float d, t; } History;
+
 typedef struct {
-    EqHistory z[2];
-    float g, a1, mix, feedback;
+    History z[2];
+    float t_scale, d_scale, mix, feedback;
 } Branch;
 
 typedef struct {
     Branch filter[BANDS];
-    float dry, fb_dry, inverse, gain, target, step;
+    float dry, fb_dry, shelf_g, inverse, target, step;
     int8_t level[BANDS]; // eighths of a dB
     uint8_t active, cuts, bass, trim, ramp;
 } Graphic;
@@ -21,7 +26,7 @@ _Static_assert(sizeof(Graphic) == 260, "GEQ-7 manifest state size");
 
 // Each branch contributes to both sides of the common summing amplifier.
 // Store the difference for the output and the inverting share for feedback.
-static inline void tune(Graphic *s, unsigned i, int level)
+static __attribute__((noinline)) void tune(Graphic *s, unsigned i, int level)
 {
     Branch *b = &s->filter[i];
     float g, width, drive, impedance;
@@ -91,10 +96,21 @@ static inline void tune(Graphic *s, unsigned i, int level)
             feedback = (.5f*drive/impedance)*(1.f-u);
         }
     }
-    b->g = g;
-    b->a1 = 1.f/(1.f+g*(g+k));
-    b->mix = mix;
-    b->feedback = feedback*b->a1;
+    float a1 = 1.f/(1.f+g*(g+k));
+    if (i == SHELF) {
+        // Only the shelf changes g during a sweep. Preserve the original
+        // integrators across the change. On first use both states are zero.
+        float ratio = s->shelf_g/g;
+        for (unsigned j=0; j<2; ++j) {
+            float low = .5f*b->z[j].t;
+            b->z[j].d = (b->z[j].d+low)*ratio-low;
+        }
+        s->shelf_g = g;
+    }
+    b->t_scale = 4.f*g*g*a1;
+    b->d_scale = 2.f*(1.f-g*g)*a1;
+    b->mix = mix*(g*a1);
+    b->feedback = feedback*(g*a1);
 }
 
 static inline void update(Graphic *s, const uint8_t *p)
@@ -122,63 +138,73 @@ static inline void update(Graphic *s, const uint8_t *p)
             Branch *b = &s->filter[i];
             unsigned bit = 1u<<i;
             if (!s->active || (s->bass && !(s->active & bit))) {
-                b->z[0] = b->z[1] = (EqHistory){0};
+                b->z[0] = b->z[1] = (History){0};
                 continue;
             }
             if (!previous || (changed & bit)) tune(s,i,s->level[i]);
             if (b->feedback != 0.f) {
                 s->cuts |= bit;
-                d += b->feedback*b->g + (i==SHELF ? s->fb_dry : 0.f);
+                d += b->feedback + (i==SHELF ? s->fb_dry : 0.f);
             }
         }
         s->inverse = 1.f/d;
     }
     if (first || p[VOLUME] != s->trim) {
+        // Reconstruct the current gain even if a new edit interrupts a ramp.
+        float gain = s->target-s->step*s->ramp;
         s->trim = p[VOLUME];
         s->target = eq_exp2(((int)s->trim-ZERO)*.166096405f);
-        if (first) s->gain = s->target;
-        else {
-            s->step = (s->target-s->gain)*(1.f/255);
+        if (!first) {
+            s->step = (s->target-gain)*(1.f/255);
             s->ramp = 255;
         }
     }
 }
 
-// Shared summing node H = (1 + sum boost)/(1 + sum cut). Solve the
-// feedback current from the histories and direct terms before integrating
-// either channel. This preserves reciprocal curves without a sample delay.
+// Solve the shared summing node before advancing either channel.
+// Iterate set bits only. In GUITAR, centered bands still load the node
+// through the feedback mask when any band is off center.
 static inline void stereo(Graphic *s, int32_t *pcm)
 {
     float l = pcm[0], r = pcm[1];
+    Branch *b = s->filter+SHELF;
+    unsigned mask = s->active | s->cuts;
     if (s->cuts) {
-        for (unsigned i=0; i<BANDS; ++i) {
-            if (!(s->cuts & (1u<<i))) continue;
-            const Branch *b = &s->filter[i];
-            float w = b->feedback;
-            float v = w*b->g + (i==SHELF ? s->fb_dry : 0.f);
-            l -= w*b->z[0].z1-v*b->z[0].z2;
-            r -= w*b->z[1].z1-v*b->z[1].z2;
+        for (unsigned m = s->cuts; m;) {
+            unsigned i = 31-__builtin_clz(m);
+            m ^= 1u<<i;
+            const Branch *p = s->filter+i;
+            l -= p->feedback*p->z[0].d;
+            r -= p->feedback*p->z[1].d;
+        }
+        if (s->cuts & (1u<<SHELF)) {
+            l += s->fb_dry*(.5f*b->z[0].t);
+            r += s->fb_dry*(.5f*b->z[1].t);
         }
         l *= s->inverse;
         r *= s->inverse;
     }
     float left = pcm[0], right = pcm[1];
-    for (unsigned i=0; i<BANDS; ++i) {
-        if (!((s->active | s->cuts) & (1u<<i))) continue;
-        Branch *b = &s->filter[i];
-        if (i==SHELF) {
-            left += s->dry*(l-b->z[0].z2);
-            right += s->dry*(r-b->z[1].z2);
-        }
-        float low;
-        float bl = eq_integrate(b->z, l, b->g, b->a1, b->g*b->a1, &low);
-        float br = eq_integrate(b->z+1, r, b->g, b->a1, b->g*b->a1, &low);
-        left += b->mix*bl;
-        right += b->mix*br;
+    if (mask & (1u<<SHELF)) {
+        left += s->dry*(l-.5f*b->z[0].t);
+        right += s->dry*(r-.5f*b->z[1].t);
     }
-    if (s->ramp) s->gain = --s->ramp ? s->gain+s->step : s->target;
-    pcm[0] = llfx_audio_sample(left*s->gain);
-    pcm[1] = llfx_audio_sample(right*s->gain);
+    for (unsigned m = mask; m;) {
+        unsigned i = 31-__builtin_clz(m);
+        m ^= 1u<<i;
+        Branch *p = s->filter+i;
+        float bl = p->z[0].d+l, br = p->z[1].d+r;
+        p->z[0].d = p->d_scale*bl-p->z[0].d-p->z[0].t;
+        p->z[1].d = p->d_scale*br-p->z[1].d-p->z[1].t;
+        p->z[0].t += p->t_scale*bl;
+        p->z[1].t += p->t_scale*br;
+        left += p->mix*bl;
+        right += p->mix*br;
+    }
+    float gain = s->target;
+    if (s->ramp) gain -= s->step*(--s->ramp);
+    pcm[0] = llfx_audio_sample(left*gain);
+    pcm[1] = llfx_audio_sample(right*gain);
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -187,7 +213,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     while (frames) {
         update(s,p);
         unsigned count = frames>8 ? 8 : frames;
-        if (s->active || s->ramp || s->gain != 1.f)
+        if (s->active || s->ramp || s->target != 1.f)
             for (unsigned j=0; j<count; ++j) stereo(s,pcm+2*j);
         pcm += 2*count;
         frames -= count;
