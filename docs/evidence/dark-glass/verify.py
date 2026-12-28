@@ -37,6 +37,15 @@ def native(tmp, factor):
     void run(void *s, unsigned char *p, int *x, int n) {{
         for (int i=0; i<n; i+=8) llfx_process(s,p,x+2*i,8);
     }}
+    void drive_stage(unsigned char *p, float *x, int n) {{
+        Glass s = {{0}};
+        controls(&s,p);
+        for (int i=0; i<n; i++) {{
+            float v=x[i];
+            v-=lp(&s.buffer,v,.00010405f);
+            x[i]=preamp(&s,v);
+        }}
+    }}
     """
     subprocess.run(['cc', '-std=c11', '-O2', '-ffp-contract=off', '-fPIC', '-shared',
                     '-DLLFX_SAMPLE_RATE=48000', '-DLLFX_HEADROOM=1', f'-DDG_OS={factor}',
@@ -45,6 +54,16 @@ def native(tmp, factor):
     lib = ct.CDLL(str(library))
     lib.run.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_void_p, ct.c_int]
     lib.run.restype = None
+    lib.drive_stage.argtypes = [ct.c_char_p, ct.c_void_p, ct.c_int]
+    lib.drive_stage.restype = None
+    # Black Mirror AC fixture, in -> drive, before GRUNT, LEVEL and master.
+    # At DRIVE 50 the reverse-log pot plus end stops gives Rg = 21.175 kOhm.
+    t = np.arange(FS)/FS
+    for hz, expected in [(40, -1.81), (110, 9.75), (220, 16.27), (1000, 24.55)]:
+        x = np.asarray(.0001*np.sin(2*np.pi*hz*t), dtype=np.float32)
+        lib.drive_stage(bytes(DEFAULT+[0]*4), x.ctypes.data, len(x))
+        gain = db(rms(x[FS//2:])*np.sqrt(2)/.0001)
+        assert abs(gain-expected) < .2, (hz, gain, expected)
 
     def render(p, x, state=None):
         assert len(x) % 8 == 0 and len(p) == 12
@@ -127,7 +146,8 @@ def checks(run):
     assert not run([50, 50, 50, 0]+DEFAULT[4:], x).any()
     assert max(abs(2*run([50, 50, 50, 25]+DEFAULT[4:], x)-run(DEFAULT, x))) < 2e-6
     impulse = np.zeros(FS)
-    impulse[0] = .03
+    # Keep the EQ impulse above PCM quantization noise and below limiting.
+    impulse[0] = .05
     flat = np.fft.rfft(run(dry, impulse))
     for j, freqs in enumerate([[100], [250, 500, 1000], [1500, 3000], [5000]], 4):
         for k, freq in enumerate(freqs):

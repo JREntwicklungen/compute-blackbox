@@ -3,10 +3,51 @@
 Mono Drive (FX), 48 kHz, ID `0x44474c31`. Synchronous CPU0, existing
 ABI 1.6, 16-byte snapshot. Bytes 0–11 follow the manifest in order.
 UI 4 supplies the four main dials, centered EQ dials and MORE switches.
-The [v2 package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
-`680288bb529b3c0ee7bb79fcc9fee1c07436c4708025c1d81675644438c62d1d`.
+The [v3 package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+`fea3010632a0f66ecd9602939ad9b93d82e19aca576814fc4dfb83aa39b54e38`.
+
+## v3 preamp gain
+
+The previous J201 reduction dropped a loaded-drain zero and cancelled the
+bootstrap zero against an assumed C2 pole. Both drawings specify 1 nF.
+The new reduction preserves the 144.69 Hz input pole and 14.47 Hz zero.
+With frequency in Hz, the remaining closely spaced factors reduce to one
+zero at 219.22 × 259.78 / 283.61 = 200.80 Hz. This keeps both asymptotes
+and uses the same states. The TL072 still spans 4.16× to 77.74× at low
+frequency. The intermediate reverse-log pot taper remains an estimate.
+
+Small-signal gain from input to TL072 output in dB, DRIVE 50, ATTACK FLAT.
+Use `rg=21.175k` in [the AC fixture](black-mirror.cir). The host
+[regression](verify.py) checks this node before GRUNT, CMOS and mixing.
+
+| Hz | v2 | v3 | Nominal SPICE |
+|---:|---:|---:|---:|
+| 40 | −7.18 | −1.77 | −1.81 |
+| 110 | 5.86 | 9.81 | 9.75 |
+| 220 | 14.02 | 16.37 | 16.27 |
+| 1000 | 24.37 | 24.59 | 24.55 |
+
+With the NO CAB settings below, 1 dB fundamental compression at 110 Hz
+moved from −33 to −37 dBFS peak (capture −39). Sweep −54 to −2 dBFS in
+2 dB steps, interpolate against mean gain from −50 to −44 dBFS. The
+captures lack calibrated input dBu. Using the five levels below, NO CAB
+50 Hz–8 kHz magnitude / phase MAE changed from 3.08 dB / 9.96° to
+2.30 dB / 6.93°. Sol at estimated settings changed from 4.12 dB / 12.28°
+to 5.22 dB / 8.88°. The 30 Hz NO CAB cancellation at −12 dBFS remains
+unmatched. These are capture comparisons, not physical measurements.
+
+Post-limiter trim fell 1.63 dB, including at BLEND 0. Default strict chord
+RMS is −31.175 dBFS vs −31.168 in v2. Both 0.9.6 profiles passed all
+18 COMPUMULATOR cases at FIXED DMA8 / 360 MHz. Default DSP is 12.85 pp
+on each, peak IRQ 31.52 µs. The default comparison allowed 0.04 pp CPU0
+and 0.01 µs peak locally for signal-dependent clipping. Scene bypass
+peak rose from 41.02 to 52.26 µs. Worst slack across all chains is
+66.94 µs. Package, state and delay remain 5362 B, 428 B and three frames.
 
 ## v2 CPU optimization
+
+The [v2 package](https://github.com/alexknip-volgastimme/compute-blackbox/blob/0b6271a52b226566bbf6ccd00024cd7832ae9afc/web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+`680288bb529b3c0ee7bb79fcc9fee1c07436c4708025c1d81675644438c62d1d`.
 
 The halfband cascades share delay history. The CMOS integrator can use
 one region for both quadrature points and the endpoint when both ends
@@ -80,9 +121,7 @@ along a cubic curve over 128 updates spaced eight frames apart.
 
 The following are effective values in the reduced model.
 
-* C2 uses 10 nF in place of 1 nF. The lower corner improves phase on both
-  captures with known or estimated controls. This also permits cancelling
-  one nearby pole and zero.
+* The v1 and v2 reduction assumed 10 nF for C2. See the v3 correction above.
 * C33 uses the 2.2 nF BOM reading. The 22 nF drawing gives a 339 Hz peak in
   the AC fixture versus 1072 Hz at 2.2 nF. The mid sections preserve the
   10:1 capacitor ratio and retune the centers to the switch labels.
@@ -101,7 +140,7 @@ mean absolute deviations are about 1.43 dB and 20° wrapped. The model
 reaches +3.6 dB at 2.5 kHz and −16.1 dB at 7 kHz. Phase at 1 kHz is
 +62° versus about +41°. This fit only checks the shape of the blend.
 
-## Private reference measurements
+## v1 and v2 private reference measurements
 
 Run `python3 docs/evidence/dark-glass/verify.py` from the repository root
 with NumPy and a host C compiler. It checks both rates, mono output,

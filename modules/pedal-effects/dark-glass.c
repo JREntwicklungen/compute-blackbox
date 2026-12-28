@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// DARK GLASS v2. Excursions in volts about the DC operating point.
+// DARK GLASS v3. Excursions in volts about the DC operating point.
 // Component numbers refer to Black Mirror VII 1.6. See docs/evidence/dark-glass.
 #include "calibration.h"
 #include "volume.h"
@@ -85,10 +85,11 @@ INLINE float section(EqHistory *z, float x, float g, float a, float ag,
 // limited BEFORE the passive C5/C9/C6 bridge (non-minimum-phase zeros).
 INLINE float preamp(Glass *s, float x)
 {
-    // Effective C2 pole at 14.47 Hz cancels the bootstrap zero.
-    // Measured phase of both Ultra captures favors this over the nominal 1 nF.
-    x=section(&s->source,x,.030282055f,.935558034f,.02833062f,1,1.5980955f,.5960946f);
-    float d=-3.3583f*section(&s->drain,x,.018131979f,.990144279f,.017953275f,1,-.530769f,-1);
+    // C2 (1 nF) and R4+R5 put a pole at 144.69 Hz. Keep the 14.47 Hz
+    // bootstrap zero. Reduce (s+219.22)(s+259.78)/(s+283.61) to s+200.80
+    // in Hz to retain the drain gain at both ends without an extra state.
+    x=section(&s->source,x,.021629368f,.943984603f,.020417791f,1,2.602033561f,1.865667665f);
+    float d=-3.3583f*section(&s->drain,x,.018131979f,.990144279f,.017953275f,1,-.47860167f,-1);
     // Vd=4.73 V, Vs=.38 V. Soft entry into cutoff and triode.
     if (__builtin_expect(d>1.5f,0)) d=3.97f-6.1009f/(d+.97f);
     if (__builtin_expect(d< -1.1f,0)) d=-4.15f+9.3025f/(1.95f-d);
@@ -334,8 +335,8 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         eq=mid_tick(&s->lo,&s->mid[0],eq);
         eq=mid_tick(&s->hi,&s->mid[1],eq);
         // Effective make-up (R29/R28 plus trim), TL074 swing and master.
-        // 2.9 V peak * .545 at nominal master fits a unity DAC path.
+        // Match nominal chord RMS after the output limiter, independent of DRIVE.
         float out=swing(2.644f*eq);
-        pcm[0]=pcm[1]=llfx_volts_to_pcm(out*.545f*master);
+        pcm[0]=pcm[1]=llfx_volts_to_pcm(out*.452f*master);
     }
 }
