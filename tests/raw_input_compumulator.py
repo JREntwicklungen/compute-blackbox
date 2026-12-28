@@ -37,7 +37,7 @@ def render(name, modules, params, dma=8, **options):
 raw, drive, amp = "raw-input", "BLUES-DRIVER-v4", "PLATFORM-v1"
 ref = render("thru", [raw], {"0": {"RAW INPUT": 0}})
 assert list(ref[32:]) == [x//4 for x in pcm.read(str(out/"di.wav"))[:-32]]
-assert not any(render("null", [raw], {"0": {"PHASE": 1}}, dma="minimal", expect_silence=True))
+assert not any(render("null", [raw], {"0": {"POLARITY": 1}}, dma="minimal", expect_silence=True))
 assert list(render("sum", [raw], {})) == [2*x for x in ref]
 # Static 7 + live 5. Switch off oversampling and then bypass the drive.
 dry = render("serial", [drive, amp, raw], {"1": {"OVERSAMPLE": 1}, "2": {"THRU": 0}},

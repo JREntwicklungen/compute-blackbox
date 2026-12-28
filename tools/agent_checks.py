@@ -119,6 +119,7 @@ def select(paths, mode):
     probes["tests/hard_gate_strict.py"] = "hard-gate"
     probes["tests/multigate_strict.py"] = "multigate"
     probes["tests/env_shaper.c"] = probes["tests/env_shaper_compumulator.py"] = "env-shaper"
+    probes["tests/raw_input_compumulator.py"] = "raw-input"
     probes["tests/doubletrack.c"] = "doubletrack"
     probes["tests/harmonisator.c"] = probes["tests/harmonisator_strict.py"] = "harmonisator"
     rows = (
