@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "dsp.h"
+#include "vcf-lfo.h"
 
 enum { LP24, LP12, BP, HP };
-enum { TRI, SAW, INV_SAW, HOLD, RANDOM };
-enum { TICK=16 };
+enum { TICK=VCF_TICK };
 typedef struct { float a, b, c; } Coeff;
 typedef struct {
     Filter first, second;
@@ -14,8 +13,8 @@ typedef struct {
     Channel ch[2];
     float peak, envelope, base, res, amount, depth, width, rate, damping;
     float dry, wet, dry_step, wet_step, dry_end, wet_end;
-    float previous, current, next;
-    unsigned phase, seed, tick, ready, mode, rate_key;
+    VcfLfo lfo;
+    unsigned tick, ready, mode, rate_key;
     float target_rate;
 } Vcf;
 _Static_assert(sizeof(Vcf)==212, "STEREO VCF manifest");
@@ -25,36 +24,6 @@ INLINE float glide(float x,float y,float k)
 {
     float d=y-x, t=x+k*d;
     return __builtin_fabsf(d)<.00001f || t==x ? y : t;
-}
-
-INLINE float draw(Vcf *s)
-{
-    s->seed=1664525u*s->seed+1013904223u;
-    return (int)(s->seed>>8)*(1.f/8388608.f)-1.f;
-}
-
-INLINE void advance(Vcf *s)
-{
-    unsigned old=s->phase;
-    s->phase+=(unsigned)(int)(s->rate*(4294967296.f*TICK/48000.f));
-    if(s->phase<old) {
-        s->previous=s->current; s->current=s->next; s->next=draw(s);
-    }
-}
-
-// Right reads the same timeline up to half a cycle behind left. Keep the
-// preceding knot so crossing the seam needs neither a second RNG nor a delay.
-INLINE float wave(const Vcf *s,unsigned shape,float p)
-{
-    unsigned prior=p<0.f;
-    if(prior) p+=1.f;
-    if(shape==TRI) return 1.f-4.f*__builtin_fabsf(p-.5f);
-    if(shape==SAW) return 2.f*p-1.f;
-    if(shape==INV_SAW) return 1.f-2.f*p;
-    float a=prior?s->previous:s->current;
-    if(shape==HOLD) return a;
-    float b=prior?s->current:s->next;
-    return a+(b-a)*p*p*(3.f-2.f*p);
 }
 
 // ENV SHAPER's prewarped TPT map. Interpolate all three coefficients
@@ -91,7 +60,7 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
     if(first || key!=s->rate_key) {
         s->rate_key=key;
         s->target_rate=p[10] ? llfx_tempo_hz(bpm,p[11]) :
-            .02f*exp2_control(cap(p[5],100)*.099657843f);
+            vcf_free_hz(p[5]);
     }
     float dry=.01f*cap(p[8],200), wet=.01f*cap(p[9],200);
     // Once the last ramp has landed, a static patch only needs its clock.
@@ -99,7 +68,7 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
     if(s->ready==2 && !amount && !depth && s->base==base && s->res==res &&
        s->mode==mode && s->dry==dry && s->wet==wet && s->width==width &&
        s->rate==s->target_rate) {
-        advance(s);
+        vcf_advance(&s->lfo,s->rate);
         s->tick=TICK;
         return;
     }
@@ -107,8 +76,7 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
         s->base=base; s->res=res; s->amount=amount;
         s->depth=depth; s->width=width; s->rate=s->target_rate;
         s->mode=mode;
-        s->phase=0; s->seed=0x53564346u;
-        s->previous=draw(s); s->current=draw(s); s->next=draw(s);
+        vcf_start(&s->lfo);
         s->envelope=s->peak=0.f;
         s->ch[0].first=s->ch[1].first=(Filter){0};
         s->ch[0].second=s->ch[1].second=(Filter){0};
@@ -143,11 +111,11 @@ INLINE void control_tick(Vcf *s,const uint8_t *p)
     if(s->amount!=0.f) center+=s->amount*s->envelope/(.125f+s->envelope);
     float left=center, right=center;
     if(s->depth!=0.f) {
-        float phase=(int)(s->phase>>8)*(1.f/16777216.f);
-        left+=s->depth*wave(s,p[6],phase);
-        right=s->width==0.f ? left : center+s->depth*wave(s,p[6],phase-s->width);
+        float phase=(int)(s->lfo.phase>>8)*(1.f/16777216.f);
+        left+=s->depth*vcf_wave(&s->lfo,p[6],phase);
+        right=s->width==0.f ? left : center+s->depth*vcf_wave(&s->lfo,p[6],phase-s->width);
     }
-    advance(s);
+    vcf_advance(&s->lfo,s->rate);
     // Q=.707..10, or .707..sqrt(10) per LP24 stage.
     float r=1.f-s->res;
     float floor_k=s->mode==LP24?.31622777f:.1f;

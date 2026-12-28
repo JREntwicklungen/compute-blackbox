@@ -282,7 +282,7 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 
 # A sidecar changes the packed image even when no C file changed.
 $(foreach ui,$(wildcard $(PEDAL_FX)/*.ui.json),$(eval build/modules/pedal-effects/$(notdir $(ui:.ui.json=.llfx)): $(ui)))
-build/modules/pedal-effects/di-console.llfx: sdk/llfx/eq_svf.h
+build/modules/pedal-effects/di-console.llfx build/modules/pedal-effects/wah.llfx: sdk/llfx/eq_svf.h
 build/modules/pedal-effects/classic-fuzz.llfx: sdk/llfx/attack.h
 build/modules/pedal-effects/volume.llfx: sdk/llfx/volume.h
 build/modules/pedal-effects/platform.llfx: $(PEDAL_FX)/ritmik-amp/tone.h sdk/llfx/calibration.h

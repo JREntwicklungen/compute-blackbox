@@ -48,6 +48,25 @@ for(const name of names) {
   await command(edit.remove,[0]);
   modules.push(m);
 }
+// A pre-drive MOD keeps its expression assignment on manual moves.
+{
+  const demo=new DemoPedal(), client=demo.link();
+  async function insert(name) {
+    const row=catalog.find(m=>m.name===name);
+    const m=demo.install(await readFile(new URL(row.file,root)));
+    await editorEdit(client,demo.rev,edit.add,[...le32(m.id),...le32(m.generation),64]);
+    return m.id;
+  }
+  const amp=await insert("JVM AMP"),drive=await insert("KENTAUR");
+  const gate=await insert("HARD GATE"),wah=await insert("WAH");
+  assert.deepEqual(demo.working.slots.slice(0,4).map(s=>s.id),[gate,wah,drive,amp]);
+  demo.working.maps[0]=[1,0,11];
+  for (const [from,to] of [[1,3],[3,0],[0,2],[2,1]]) {
+    await editorEdit(client,demo.rev,edit.move,[from,to]);
+    assert.equal(demo.working.slots[to].id,wah);
+    assert.deepEqual(demo.working.maps[0],[to,0,11]);
+  }
+}
 // Changing factory defaults must preserve saved and working v1 settings.
 {
   const demo=new DemoPedal();

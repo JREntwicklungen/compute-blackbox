@@ -1,0 +1,27 @@
+{
+  "version": 4,
+  "primary": [
+    "PEDAL", "ENV", "LFO DEPTH", "LFO RATE", "DIVISION",
+    {"title": "MORE", "fields": ["MODEL", "DECAY", "LFO TYPE", "DRY MIX", "WAH LEVEL"]}
+  ],
+  "setup": {"fields": ["FOOT LATCH"]},
+  "controls": {
+    "PEDAL": {"widget": "slider"},
+    "ENV": {"widget": "bipolar"},
+    "LFO DEPTH": {"widget": "slider"},
+    "LFO RATE": {"widget": "slider"},
+    "MODEL": {"widget": "segmented"},
+    "DECAY": {"widget": "slider"},
+    "LFO TYPE": {"widget": "segmented"},
+    "DRY MIX": {"widget": "slider"},
+    "WAH LEVEL": {"widget": "slider"},
+    "FOOT LATCH": {"widget": "toggle"}
+  },
+  "editor": {
+    "columns": 1,
+    "blocks": [
+      {"title": "WAH", "accent": 4, "rows": [["PEDAL"], ["ENV"], ["LFO DEPTH"], ["LFO RATE", "DIVISION"]]},
+      {"title": "MORE", "accent": 4, "rows": [["MODEL"], ["DECAY"], ["LFO TYPE"], ["DRY MIX"], ["WAH LEVEL"]]}
+    ]
+  }
+}
