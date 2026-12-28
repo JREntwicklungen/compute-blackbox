@@ -1,0 +1,25 @@
+{
+  "id": "0x44474c31",
+  "version": 1,
+  "name": "DARK GLASS",
+  "category": "DRV",
+  "abi_minor": 6,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 472,
+  "latency_frames": 3,
+  "parameters": [
+    {"name":"DRIVE",  "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"BLEND",  "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"LEVEL",  "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"VOLUME", "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"BASS",   "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"LO MID", "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"HI MID", "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"TREBLE", "bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"GRUNT",  "bits":8,"min":0,"max":2,"default":1,"step":1,"choices":["THIN","RAW","FAT"]},
+    {"name":"ATTACK", "bits":8,"min":0,"max":2,"default":1,"step":1,"choices":["CUT","FLAT","BOOST"]},
+    {"name":"LO MID FREQ","bits":8,"min":0,"max":2,"default":2,"step":1,"choices":["250 Hz","500 Hz","1000 Hz"]},
+    {"name":"HI MID FREQ","bits":8,"min":0,"max":1,"default":1,"step":1,"choices":["1500 Hz","3000 Hz"]}
+  ]
+}

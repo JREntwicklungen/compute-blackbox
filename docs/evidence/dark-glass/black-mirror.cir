@@ -1,0 +1,113 @@
+* DARK GLASS calibration fixture. Black Mirror VII 1.6 p.9, with nominal devices.
+* ATTACK open (FLAT), GRUNT RAW, DRIVE ~50, unloaded LEVEL top.
+.param cfb=220p cg=51.7n rg=20k
+Vcc vcc 0 8.7
+Vb vb 0 4.35
+Vin in 0 dc 0 ac 1 sin(0 0.1 110)
+C1 in buf 100n
+R2 buf vb 1meg
+E1 dry 0 buf 0 1
+C2 dry x 1n
+R4 x g 100k
+R5 g 0 1meg
+.model j njf(vto=-.7 beta=1.1m lambda=.012)
+J1 d g s j
+J2 vcc b d j
+R6 s 0 3.3k
+C3 s 0 220n
+R9 vcc b 1meg
+R10 b 0 1meg
+C4 b d 22n
+R7 d u 200k
+C5 d a 22n
+R12 a 0 6.8k
+C9 a m 22n
+R14 m 0 22k
+C6 m u 22n
+R8 u h 470k
+R11 h 0 470k
+* C8 h 0 220p (CUT), C8 h u 220p (BOOST); open for FLAT
+C7 h p 100n
+R13 p vb 1meg
+R15 drive neg 330k
+C10 drive neg 47p
+Rg neg vb {rg}
+B2 drive vb V=2.9*tanh(1e5*v(p,neg)/2.9)
+Cg drive grunt {cg}
+R16 grunt gate 6.8k
+R18 gate inv 330k
+C14 gate inv {cfb}
+* First-order unbuffered CMOS pair, finite output resistance.
+.model mn nmos(level=1 vto=1.57 kp=5.1m lambda=.03)
+.model mp pmos(level=1 vto=-.485 kp=.822m lambda=.06)
+Mn inv gate 0 0 mn w=10u l=10u
+Mp inv gate vcc vcc mp w=10u l=10u
+C15 inv t 2.2u
+R20 t z 10k
+R21 z vb 1meg
+E3 post 0 z 0 1
+R22 post n 100k
+C17 n 0 22n
+R23 n notch 33k
+C16 post notch 680p
+R24 notch l 10k
+R25 l f 22k
+C27 f 0 1n
+C18 l stage 1n
+E4 stage 0 f 0 1
+R26 stage l2 22k
+R27 l2 f2 47k
+C20 f2 0 1n
+C19 l2 wet 2.2n
+E5 wet 0 f2 0 1
+* Independent post-blend AC fixture. Unity blend source, before R28/R29.
+* B,T,L,H are wiper positions (0..1). Small end stops keep R finite.
+.param B=.5 T=.5 L=.5 H=.5 cmid=2.2n
+E6 mix vb in 0 -2.2
+C21 mix feed 100n
+R33 feed b1 10k
+R34 bx b2 10k
+Rb1 b1 bass {1+100k*(1-B)}
+Rb2 bass b2 {1+100k*B}
+C25 b1 bass 22n
+C26 b2 bass 22n
+R35 bass sum 10k
+C28 feed t1 10n
+C29 bx t2 10n
+Rt1 t1 treble {1+100k*(1-T)}
+Rt2 treble t2 {1+100k*T}
+R36 treble sum 3.3k
+R37 bx sum 1meg
+C30 bx sum 47p
+E7 bx vb vb sum 100000
+C31 bx lm_in 2.2u
+R38 lm_in l1 2.2k
+R39 lm_out lm_b 2.2k
+Rl1 l1 lm {1+100k*(1-L)}
+Rl2 lm lm_b {1+100k*L}
+C32 l1 lm_b 22n
+C33 lm lm_sum {cmid}
+R41 lm_in lm_sum 220k
+R40 lm_out lm_sum 220k
+E8 lm_out vb vb lm_sum 100000
+R42 lm_out h1 2.2k
+R43 eq_out h2 2.2k
+Rh1 h1 hm {1+100k*(1-H)}
+Rh2 hm h2 {1+100k*H}
+C34 h1 h2 6.8n
+C35 hm hm_sum 680p
+R44 lm_out hm_sum 220k
+R45 eq_out hm_sum 220k
+E9 eq_out vb vb hm_sum 100000
+.control
+op
+print v(s) v(d) v(inv) @j1[gm] @mn[gm] @mp[gm] @mn[gds] @mp[gds]
+set wr_singlescale
+ac dec 100 1 1meg
+wrdata ac.dat v(d) v(p) v(drive) v(inv) v(notch) v(wet)
+wrdata eq.dat v(bx) v(lm_out) v(eq_out)
+tran 2u 100m 50m 2u
+wrdata tran.dat v(in) v(d) v(p) v(drive) v(inv) v(wet)
+quit
+.endc
+.end

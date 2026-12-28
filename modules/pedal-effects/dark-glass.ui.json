@@ -1,0 +1,24 @@
+{
+  "version": 4,
+  "primary": [
+    "DRIVE", "BLEND", "LEVEL", "VOLUME",
+    {"title":"EQ", "fields":["BASS","LO MID","HI MID","TREBLE"]},
+    {"title":"MORE", "fields":["GRUNT","ATTACK","LO MID FREQ","HI MID FREQ"]}
+  ],
+  "controls": {
+    "DRIVE":{"widget":"knob"}, "BLEND":{"widget":"knob"},
+    "LEVEL":{"widget":"knob"}, "VOLUME":{"widget":"knob"},
+    "BASS":{"widget":"bipolar"}, "LO MID":{"widget":"bipolar"},
+    "HI MID":{"widget":"bipolar"}, "TREBLE":{"widget":"bipolar"},
+    "GRUNT":{"widget":"segmented"}, "ATTACK":{"widget":"segmented"},
+    "LO MID FREQ":{"widget":"segmented"}, "HI MID FREQ":{"widget":"segmented"}
+  },
+  "editor": {
+    "columns": 1,
+    "blocks": [
+      {"title":"DARK GLASS", "accent":2, "rows":[["DRIVE","BLEND","LEVEL","VOLUME"]]},
+      {"title":"EQ", "accent":4, "rows":[["BASS","LO MID","HI MID","TREBLE"]]},
+      {"title":"MORE", "accent":2, "rows":[["GRUNT","ATTACK"],["LO MID FREQ","HI MID FREQ"]]}
+    ]
+  }
+}
