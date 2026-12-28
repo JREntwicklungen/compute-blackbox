@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "primary": [
+    {
+      "view": "graph"
+    }
+  ],
+  "graph": {
+    "title": "GEQ-7",
+    "columns": [
+      "BAND 1",
+      "BAND 2",
+      "BAND 3",
+      "BAND 4",
+      "BAND 5",
+      "BAND 6",
+      "BAND 7",
+      "VOLUME"
+    ],
+    "alternate": "MODE"
+  },
+  "setup": {
+    "fields": [
+      "MODE"
+    ]
+  },
+  "controls": {
+    "BAND 1": {"widget": "bipolar"},
+    "BAND 2": {"widget": "bipolar"},
+    "BAND 3": {"widget": "bipolar"},
+    "BAND 4": {"widget": "bipolar"},
+    "BAND 5": {"widget": "bipolar"},
+    "BAND 6": {"widget": "bipolar"},
+    "BAND 7": {"widget": "bipolar"},
+    "VOLUME": {"widget": "bipolar"}
+  }
+}

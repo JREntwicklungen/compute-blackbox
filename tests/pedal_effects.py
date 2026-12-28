@@ -47,6 +47,62 @@ def band_power(rendered, hz):
     return power
 
 
+def geq_response(process, State, spec):
+    p = controls(spec, "default")
+    assert list(p[:9]) == [15]*8+[0]
+    hot = [67108863, -67108864, 17000001, -17000001]*8
+    for mode in (0, 1):
+        p[8] = mode
+        assert call(process, State(), p, hot) == hot
+
+    def measure(mode, settings, probes, tolerance=.05):
+        p[:9] = [settings.get(i, 0)+15 for i in range(8)]+[mode]
+        state = State()
+        scale = 1 << 22
+        impulse = []
+        for i in range(512):
+            out = call(process, state, p, [0 if i else scale]+[0]*31)
+            assert not any(out[1::2])
+            impulse.extend(out[::2])
+        assert impulse[0] != 0
+        for hz, db in probes:
+            angle = math.tau*hz/48000
+            z = complex(math.cos(angle), -math.sin(angle))
+            h = 0j
+            for sample in reversed(impulse):
+                h = h*z+sample
+            actual = 20*math.log10(abs(h)/scale)
+            assert abs(actual-db) < tolerance, (mode, settings, hz, db, actual)
+
+    # Nominal peak, half-height edge, high shelf and common-node interaction.
+    for mode, centers, edges in [
+            (0, [100, 200, 400, 800, 1600, 3200], [131, 264, 527, 1052, 2377, 4762]),
+            (1, [50, 120, 400, 500, 800, 4500], [114, 278, 485, 607, 1151, 6409])]:
+        for i, (hz, edge) in enumerate(zip(centers, edges)):
+            measure(mode, {i: 15}, [(hz, 15), (edge, 7.5)], .15)
+            measure(mode, {i: -15}, [(hz, -15)])
+        for sign in (-1, 1):
+            measure(mode, {6: sign*15}, [(3462, sign*7.5), (10000, sign*14.81)] if mode
+                    else [(6400, sign*7.63), (16000, sign*12.92)])
+        measure(mode, {2: 15, 3: 15}, [(400, 16.05 if mode else 16.94)])
+        measure(mode, {2: 15, 3: -15}, [(400, 8.35 if mode else 13.01)])
+
+    state = State()
+    p[:9] = [15]*9
+    p[8] = 0
+    pcm = [1000000, -1000000]*8
+    assert call(process, state, p, pcm) == pcm
+    for db in (-15, 15):
+        p[7] = 15+db
+        ramp = []
+        for _ in range(33):
+            out = call(process, state, p, pcm)
+            assert out[::2] == [-x for x in out[1::2]]
+            ramp.extend(out[::2])
+        assert abs(ramp[-1]-1000000*10**(db/20)) < 10
+        assert max(abs(a-b) for a,b in zip(ramp,ramp[1:])) < 22000
+
+
 def console_response(process, State, spec):
     fields = spec["parameters"]
     defaults = [f["default"] for f in fields]
@@ -439,7 +495,7 @@ def check(path, work, source, package):
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6] in (4, 5, 6) else 64+16*blob[32]
     code_size = int.from_bytes(blob[28:30], "little")
     code, entry = blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little")
-    if services or path.stem in ("blues-driver", "fluerescent-micro"):
+    if services or path.stem in ("blues-driver", "fluerescent-micro", "geq-7"):
         native = interpreted(code, entry, work, state_bytes, host.reference_fft if services else None)
     else:
         try:
@@ -511,6 +567,8 @@ def check(path, work, source, package):
         assert bytes(actual) == bytes(short), path.stem
     if path.stem == "muff-pro-6":
         muff_pro_response(native, State, spec)
+    if path.stem == "geq-7":
+        geq_response(native, State, spec)
     if path.stem == "di-console":
         console_response(native, State, spec)
     if path.stem == "triangle-muff":

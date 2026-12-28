@@ -1,0 +1,36 @@
+{
+  "audio_headroom": true,
+  "id": "0x47455137",
+  "version": 1,
+  "name": "GEQ-7",
+  "category": "EQ",
+  "abi_minor": 5,
+  "sample_rate": 48000,
+  "state_bytes": 260,
+  "latency_frames": 0,
+  "no_jump_tables": true,
+  "parameters": [
+    {"name": "BAND 1", "lcd_name": "100|50", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 2", "lcd_name": "200|120", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 3", "lcd_name": "400", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 4", "lcd_name": "800|500", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 5", "lcd_name": "1.6k|800", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 6", "lcd_name": "3.2k|4.5k", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "BAND 7", "lcd_name": "6.4k|10k", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "VOLUME", "lcd_name": "VOL", "min": 0, "max": 30, "default": 15, "step": 1, "bits": 8, "choices": ["-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB", "+11 dB", "+12 dB", "+13 dB", "+14 dB", "+15 dB"]},
+    {"name": "MODE", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "choices": ["GUITAR", "BASS"]}
+  ],
+  "metadata": {
+    "stable": {
+      "BAND 1": [0, 8],
+      "BAND 2": [8, 8],
+      "BAND 3": [16, 8],
+      "BAND 4": [24, 8],
+      "BAND 5": [32, 8],
+      "BAND 6": [40, 8],
+      "BAND 7": [48, 8],
+      "VOLUME": [56, 8],
+      "MODE": [64, 8]
+    }
+  }
+}
