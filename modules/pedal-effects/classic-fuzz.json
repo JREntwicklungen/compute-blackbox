@@ -1,13 +1,13 @@
 {
   "id": "0x43465A5A",
   "name": "CLASSIC FUZZ",
-  "version": 4,
+  "version": 5,
   "category": "DRV",
   "abi_minor": 6,
   "raw_input": true,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 300,
+  "state_bytes": 312,
   "latency_frames": 1,
   "parameters": [
     {"name":"FUZZ", "bits":8, "min":0, "max":100, "default":50, "step":1},
