@@ -18,9 +18,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 STRESS = OUT / "coincident.llfx"
 MAX = dict(DETUNE=50, DENSITY=100, WIDTH=100, CHOIR=100, MIX=100)
 EDIT = dict(
-    mappings=[[21, 0, 8, "stable", 1, 9], [22, 0, 16, "stable", 0, 100],
-              [23, 0, 24, "stable", 0, 100], [24, 0, 32, "stable", 0, 100],
-              [25, 0, 0, "stable", 0, 50], [26, 0, 40, "stable", 0, 100]],
+    mappings=[[21, 0, 1], [22, 0, 2], [23, 0, 3], [24, 0, 4], [25, 0, 0], [26, 0, 5]],
     events=[dict(frame=1000, cc=21, value=0),
             dict(frame=2400, expect={"slot0.param_byte1": 1}),
             dict(frame=3000, cc=22, value=106), dict(frame=3600, cc=21, value=127),
@@ -52,14 +50,14 @@ def stress_build():
 
 
 def cases():
+    yield "edits", [U], dict(MAX, VOICES=9), EDIT
+    yield "forced-edits", [STRESS], dict(MAX, VOICES=9), EDIT
     yield "empty", [], {}, {}
     for n in (1, 2, 4, 6, 9):
         yield f"unison-{n}", [U], dict(VOICES=n), {}
         yield f"max-{n}", [U], dict(MAX, VOICES=n), {}
     for n in (2, 4, 6):
         yield f"ensemble-{n}", [C], dict(VOICES=n), {}
-    yield "edits", [U], dict(MAX, VOICES=9), EDIT
-    yield "forced-edits", [STRESS], dict(MAX, VOICES=9), EDIT
     yield "minimal-9", [U], dict(MAX, VOICES=9), dict(dma="minimal")
     for name in ("poly24", "organoid"):
         yield name + "-4", [BANK / (name + ".llfx"), U], dict(VOICES=4), {}
@@ -82,6 +80,8 @@ def run(case):
     out.with_suffix(".log").write_text(p.stdout)
     if p.returncode:
         print("FAIL", name, p.stdout[-1800:], flush=True)
+        if (out / "report.json").is_file():
+            print("Details", name, json.loads((out / "report.json").read_text())["diagnostics"][:2])
         return None
     r = json.loads((out / "report.json").read_text())
     row = {k: r[k] for k in ("cpu0_irq_percent", "irq_peak_us", "minimum_slack_us",

@@ -6,7 +6,7 @@
 // samples of travel. Furthest read: 12 + 1024 + 576 + 7.51 < 2047.
 enum { MASK = 2047, FADE = 256, RAMP = 128, MAX_VOICES = 9 };
 typedef struct {
-    uint32_t phase, step, fade;
+    uint32_t phase, step, fade, last;
     float slope, origin, spread;
     float l, r, dl, dr, target_l, target_r;
 } Voice;
@@ -18,7 +18,7 @@ typedef struct {
     float choir, dry, wet, dry_target, wet_target, dd, dw;
     unsigned mix_key, mix_ramp;
 } Unison;
-_Static_assert(sizeof(Unison) == 8684, "UNISON manifest");
+_Static_assert(sizeof(Unison) == 8720, "UNISON manifest");
 
 // Positive half of the grid. The outer pair and the centre are exact.
 // For the possible interior fractions reduce to [0.75,1.5) and
@@ -97,6 +97,11 @@ INLINE void configure(Unison *s, const uint8_t *p)
     unsigned live = n > old ? n : old;
     for (unsigned i = 0; i < live; ++i) {
         Voice *v = &s->voice[i];
+        // A subsequent width edit must not restart a departing voice.
+        if (i >= n) {
+            if (i >= s->count) continue;
+            v->last = s->write + RAMP - 1;
+        }
         if (i >= old) {
             v->phase = 3027951944u + i*2710124363u;
             v->origin = (i & 1) ? 12.f : 1036.f;
@@ -158,6 +163,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
             v->phase = phase + v->step;
             if (v->phase < phase) v->fade = FADE;
             if (s->ramp) {
+                // Higher indices retire first or on the same frame.
+                if (i >= s->count && w == v->last) {
+                    s->live = i;
+                    break;
+                }
                 v->l += v->dl;
                 v->r += v->dr;
             }

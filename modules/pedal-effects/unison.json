@@ -6,7 +6,7 @@
   "origin": "COMPUTE",
   "abi_minor": 5,
   "audio_headroom": true,
-  "state_bytes": 8684,
+  "state_bytes": 8720,
   "latency_frames": 0,
   "parameters": [
     {"name": "DETUNE",  "min": 0, "max": 50,  "default": 12,  "step": 1, "bits": 8},

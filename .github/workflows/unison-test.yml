@@ -33,6 +33,11 @@ jobs:
           printf 'UNISON_PACKAGE='
           base64 -w0 build/modules/pedal-effects/unison.llfx
           echo
+      - name: Check host signal, pitch, transitions and editor UI
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx -fsanitize=address,undefined tests/unison.c -lm -o build/unison-host
+          build/unison-host
+          node tests/unison_ui.mjs
       - name: Source and native parity
         id: parity
         continue-on-error: true
@@ -42,7 +47,9 @@ jobs:
       - name: Strict DMA8 and MINIMAL with unchanged firmware
         run: |
           sh tools/build.sh m12-unified
-          python3 tests/unison_strict.py "$(python3 tools/build_artifacts.py build/m12-unified)"
+          fw="$(python3 tools/build_artifacts.py build/m12-unified)"
+          echo "05bbaffba0cd4d48a137561a4adbdabf8e28f63127827dea98513f1a8e6fbeb5  $fw" | sha256sum -c
+          python3 tests/unison_strict.py "$fw"
       - name: Require parity
         if: steps.parity.outcome != 'success'
         run: exit 1
