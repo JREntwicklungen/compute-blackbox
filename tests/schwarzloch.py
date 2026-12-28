@@ -19,11 +19,19 @@ package = Path("build/modules/pedal-effects/schwarzloch.llfx")
 State = ct.c_uint8 * spec["state_bytes"]
 Params = ct.c_uint8 * 44
 modes = spec["parameters"][0]["choices"]
-# Nine byte-aligned controls, then one host tail bit followed by SYNC.
+# LOW CUT occupies nine bits before host-owned Tails, Division and Sync.
 tails = spec["host_tails"]
-assert tails["index"] == 9 and tails["bits"] == 1 and spec["parameters"][9]["unit"] == "sync"
-defaults = [v["default"] for v in spec["parameters"]]
-defaults[9] = (defaults[9] << 1) | int(tails["default"])
+assert tails["index"] == 10 and tails["bits"] == 1
+assert spec["parameters"][9]["name"] == "LOW CUT" and spec["parameters"][10]["unit"] == "sync"
+defaults = [v["default"] for v in spec["parameters"][:9]]
+defaults.extend([120, int(tails["default"]) << 1 | (4 << 2)])
+
+
+def set_cut(knobs, hz):
+    knobs[9] = hz & 255
+    knobs[10] = (knobs[10] & ~1) | (hz >> 8)
+
+
 zero = [0] * 64
 return_gain = 10 ** (8 / 20)
 return_ceiling = math.ceil(7460000 * return_gain) + 2
@@ -33,11 +41,14 @@ def packaged_entry(work):
     b = package.read_bytes()
     assert b[6] == 5 and b[32] == len(spec["parameters"]) + 2 and b[35] == 0
     assert b[60:62] == bytes(2) and int.from_bytes(b[62:64], "little") == 600
+    cut = 68 + 24*9
+    assert b[cut:cut+8] == b"LOW CUT\0"
+    assert b[cut+19:cut+22] == bytes((9,72,9))
     option = 68 + 24*tails["index"]
-    assert b[option:option+6] == b"TAILS\0" and b[option+19:option+22] == bytes((4,72,1))
+    assert b[option:option+6] == b"TAILS\0" and b[option+19:option+22] == bytes((4,81,1))
     assert b[option+16] == int(tails["default"])
-    assert b[option+43:option+46] == bytes((6,73,5))
-    assert b[option+67:option+70] == bytes((12,78,1))
+    assert b[option+43:option+46] == bytes((6,82,5))
+    assert b[option+67:option+70] == bytes((12,87,1))
     assert int.from_bytes(b[-4:], "little") == zlib.crc32(b[:-4])
     assert int.from_bytes(b[26:28], "little") + (int.from_bytes(b[38:40], "little") << 16) == ct.sizeof(State)
     payload = (68 + 24*b[32] + int.from_bytes(b[64:68], "little") + 15) & ~15
@@ -57,6 +68,7 @@ def compare(native, host):
             if job >= 1400 and job % 31 == 0:
                 for i in range(1, 9):
                     knobs[i] = rng.randint(0, spec["parameters"][i]["max"])
+                set_cut(knobs, rng.randrange(20,501,5))
             if job == 2800:
                 knobs[0] = (mode + 1) % 3
             knobs[16] = int(job in (0, 2799))
@@ -124,7 +136,12 @@ def automation(host):
     for i, param in enumerate(spec["parameters"]):
         probe = State.from_buffer_copy(state)
         changed = Params.from_buffer_copy(knobs)
-        changed[i] = param["max"] if i < 9 else (param["max"] << 1) | (knobs[9] & 1)
+        if i < 9:
+            changed[i] = param["max"]
+        elif i == 9:
+            set_cut(changed, param["max"])
+        else:
+            changed[10] = (param["max"] << 2) | (knobs[10] & 3) | 128
         y = call(host, probe, changed, signal)
         if i not in (7, 8):
             assert max(abs(a-b) for a,b in zip(y[:2], ref[:2])) < 4000, param["name"]
@@ -149,12 +166,35 @@ def automation(host):
 
     dry = Params(*defaults)
     dry[7] = 0
-    assert call(host, State(), dry, signal) == signal
+    for hz in (20, 120, 500):
+        set_cut(dry, hz)
+        assert call(host, State(), dry, signal) == signal
     state = State()
     call(host, state, dry, signal)
     dry[8] = 0
     fade = sum((call(host, state, dry, [64000, -64000]*8) for _ in range(8)), [])
     assert fade == [x for i in range(63, -1, -1) for x in (1000*i, -1000*i)]
+
+
+def low_cut(host):
+    # With motion off and a short Plate tail, changing the input high-pass
+    # scales each sustained tone identically in both return channels.
+    for freq in (40, 120, 500, 3000):
+        x = [round(300000*math.sin(2*math.pi*freq*i/48000)) for i in range(48000)]
+        levels = []
+        for hz in (20, 120, 500):
+            knobs = Params(0, 65, 0, 100, 0, 32, 0, 61, 0)
+            set_cut(knobs, hz)
+            state, out = State(), []
+            for t in range(0, len(x), 32):
+                out.extend(call(host, state, knobs, [v for a in x[t:t+32] for v in (a, -a)]))
+            levels.append([sum(v*v for v in out[48000+ch::2]) for ch in range(2)])
+            w = math.tan(math.pi*freq/24000)
+            expected = (w*w + math.tan(math.pi*20/24000)**2)/(w*w + math.tan(math.pi*hz/24000)**2)
+            for a,b in zip(levels[0], levels[-1]):
+                assert abs(10*math.log10(b/a/expected)) < .05, (freq, hz, a, b)
+        print(f"{freq} Hz wet, LOW CUT 120 / 500 vs 20 Hz (dB):",
+              *(round(10*math.log10(sum(v)/sum(levels[0])), 2) for v in levels[1:]))
 
 
 def acoustics(host):
@@ -241,13 +281,12 @@ def acoustics(host):
     t = np.arange(48000*12)/48000
     x = np.zeros((len(t),2), dtype=np.int32)
     x[:] = (8200000*np.sin(2*np.pi*82.41*t))[:, None]
-    render(x, Params(2, 100, 100, 100, 100, 100, 0, 61, 0))
+    render(x, Params(2, 100, 100, 100, 100, 100, 0, 61, 0, 20))
     assert 7000000 * return_gain < np.abs(x).max() <= return_ceiling
 
 
 def compare_baseline(host, old):
-    # At zero pre-delay the v9 worker returns exactly what was played
-    # 64 frames later. Compare before transport, including the host mix.
+    # Compare both tanks before transport at the same input cutoff.
     rng = random.Random(712)
     for mode in range(3):
         knobs = Params(*defaults)
@@ -266,7 +305,7 @@ def compare_baseline(host, old):
             for a, b in ((0,16), (16,48), (48,64)):
                 got.extend(call(host, state, knobs, pcm[a:b]))
             assert got == ref, (mode, job)
-    print("PASS exact v9 PCM before transport, stereo automation, sync and level ramps")
+    print("PASS exact v9 tank PCM at matched 120 Hz input, stereo automation, sync and level ramps")
 
 
 if __name__ == "__main__":
@@ -283,6 +322,18 @@ if __name__ == "__main__":
         if args.baseline:
             old_source = work/"v9.c"
             source = subprocess.check_output(["git", "show", args.baseline+":"+str(src/"schwarzloch.c")], text=True)
+            # Match the one deliberate input change in the test-only reference.
+            # Pin its 120 Hz coefficient independently of the parameter decoder.
+            # low_cut() above checks the shipped transfer function separately.
+            old_dc = "c->dc += .003f * (x - c->dc);\n    return x - c->dc;"
+            assert source.count(old_dc) == 1
+            source = source.replace(old_dc, """
+    const float w = 120.f * (3.14159265f / 24000.f);
+    const float g = w + w*w*w*(1.f/3.f);
+    float d = x - c->dc;
+    float v = d * (g/(1.f+g));
+    c->dc += v+v;
+    return d-v;""")
             old_source.write_text('#include "levels.h"\n#define llfx_process worker\n' + source + """
 #undef llfx_process
 typedef struct { Reverb rev; LlfxLevels levels; } Reference;
@@ -307,5 +358,6 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames) 
         compare(packaged_entry(work), host)
         stereo_and_predelay(host)
         automation(host)
+        low_cut(host)
         if args.acoustics:
             acoustics(host)

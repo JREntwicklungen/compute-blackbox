@@ -1,13 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x5343485a",
-  "version": 11,
+  "version": 12,
   "name": "SCHWARZLOCH",
   "category": "REV",
   "abi_minor": 5,
   "sync_target": "MOD RATE",
   "sample_rate": 48000,
-  "state_bytes": 64820,
+  "state_bytes": 64824,
   "latency_frames": 0,
   "sync_tail_ms": 600,
   "parameters": [
@@ -304,6 +304,22 @@
       "bits": 8
     },
     {
+      "name": "LOW CUT",
+      "min": 20,
+      "max": 500,
+      "default": 120,
+      "step": 5,
+      "bits": 9,
+      "display": {
+        "unit": "Hz",
+        "curve": "linear",
+        "points": [
+          20,
+          500
+        ]
+      }
+    },
+    {
       "name": "SYNC",
       "min": 0,
       "max": 18,
@@ -313,8 +329,39 @@
     }
   ],
   "host_tails": {
-    "index": 9,
+    "index": 10,
     "default": true,
     "bits": 1
+  },
+  "metadata": {
+    "stable": {
+        "MODE":[0,8], "SIZE":[8,8], "DECAY":[16,8],
+        "DAMPING":[24,8], "MOD DEPTH":[32,8], "MOD RATE":[40,8],
+        "PRE-DELAY":[48,8], "WET":[56,8], "DRY":[64,8],
+        "SYNC":[72,5], "TAILS":[77,2], "LOW CUT":[79,9]
+    },
+    "legacy": [
+      {"tag":"N","count":12,"schema":"0xf01534df",
+       "fields":{
+        "MODE":[0,8], "SIZE":[8,8], "DECAY":[16,8],
+        "DAMPING":[24,8], "MOD DEPTH":[32,8], "MOD RATE":[40,8],
+        "PRE-DELAY":[48,8], "WET":[56,8], "DRY":[64,8],
+        "TAILS":[72,1], "DIVISION":[73,5], "SYNC":[78,1]
+       }},
+      {"tag":"N","count":11,"schema":"0x7eb05b69",
+       "fields":{
+        "MODE":[0,8], "SIZE":[8,8], "DECAY":[16,8],
+        "DAMPING":[24,8], "MOD DEPTH":[32,8], "MOD RATE":[40,8],
+        "PRE-DELAY":[48,8], "WET":[56,8], "DRY":[64,8],
+        "TAILS":[72,1], "DIVISION":[73,5], "SYNC":[73,5]
+       }},
+      {"tag":"P","count":10,"schema":"0x62154ee9",
+       "fields":{
+        "MODE":[0,8], "SIZE":[8,8], "DECAY":[16,8],
+        "DAMPING":[24,8], "MOD DEPTH":[32,8], "MOD RATE":[40,8],
+        "PRE-DELAY":[48,8], "WET":[56,8], "DRY":[64,8],
+        "TAILS":[72,1]
+       }}
+    ]
   }
 }

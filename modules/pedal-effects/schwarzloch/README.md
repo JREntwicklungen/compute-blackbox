@@ -1,14 +1,18 @@
-# SCHWARZLOCH v10
+# SCHWARZLOCH v12
 
-Install **Reverb → SCHWARZLOCH** from the COMPUTE editor. On the pedal, open its REV slot, turn PARA to select a control, and press PARA to edit. Requires LLFX 1.4 with UI 2. The module ID, parameter layout and presets carry over from v9. [Download the module](../../../web/modules/pedal-effects-v1/schwarzloch.llfx) · [Open the library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library)
+Install **Reverb → SCHWARZLOCH** from the COMPUTE editor. On the pedal, open its REV slot, turn PARA to select a control, and press PARA to edit. Requires LLFX 1.5 with UI 2. The module ID is unchanged. [Download the module](../../../web/modules/pedal-effects-v1/schwarzloch.llfx) · [Open the library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library)
+
+**DIFFUSION → LOW CUT** follows MOD DEPTH. Set it from 20 to 500 Hz in 5 Hz steps. The default is 120 Hz, including when opening a v11 preset. A first-order high-pass (6 dB/octave) filters each wet input before pre-delay. Changes glide over about 20 ms. The dry path and feedback damping stay independent.
+
+For v11 presets with MIDI assignments on TAILS, DIVISION or SYNC, open each preset in the editor and save it once to store the converted assignments before standalone use.
 
 | Mode | Sound and tuning | Decay 62 | Decay 100 |
 |---|---|---:|---:|
-| PLATE | Close, dense onset, short feedback lines, stronger early diffusion and narrow modulation. | 4.2 s | 8.5 s |
-| HALL | Longer reflection spacing, lighter diffusion and wider stereo movement. | 8.0 s | 18.1 s |
-| BLACKHOLE | Soft onset, longest lines, slower and deeper movement in both feedback rotations. | 33.1 s | 76.6 s |
+| PLATE | Close, dense onset, short feedback lines, stronger early diffusion and narrow modulation. | 4.0 s | 8.2 s |
+| HALL | Longer reflection spacing, lighter diffusion and wider stereo movement. | 7.8 s | 17.0 s |
+| BLACKHOLE | Soft onset, longest lines, slower and deeper movement in both feedback rotations. | 30.4 s | 68.5 s |
 
-Times are RT60 estimates from the −5 to −25 dB slope of the integrated stereo impulse response, filtered to 100–1000 Hz. Size 65, Damping +40%, Mod Depth 65 and Mod Rate 32. The upper frequencies decay faster.
+Times are RT60 estimates from the −5 to −25 dB slope of the integrated stereo impulse response, filtered to 100–1000 Hz. Low Cut 120 Hz, Size 65, Damping +40%, Mod Depth 65 and Mod Rate 32. The upper frequencies decay faster.
 
 **Size** changes reflection spacing. **Decay** controls feedback. **Damping** is bipolar: −100% emphasizes and extends high-frequency reflections, 0% (default) exactly matches v6 at Damping 0, and +100% retains the original maximum damping. The boost is in the feedback arms, with a bounded peak loop gain; at long Decay settings the shelf may shorten low-frequency decay to preserve stability. Existing v6 raw damping values are not remapped automatically; reselect Damping after updating old presets. **Mod Depth** brings two detuned voices in alongside the centre signal and varies the delay of two diffusers inside the feedback loop. **Mod Rate** sets their speed. Try HALL at Depth 85, Rate 35 and Wet −2 dB on a sustained chord. Turn Depth to zero for a stationary tank. **Pre-delay** ranges from 0 to 125 ms. At zero the return starts 64 frames (1.33 ms) earlier than v9. The full 0–125 ms setting now runs inside the effect. **Dry** sets the direct stereo level, default 0 dB. **Wet** sets the return level, including the ringing tail, default −8 dB. The stereo return receives a fixed +8 dB after tank protection and before the Wet fader. Each fader goes from mute to +6 dB.
 
@@ -16,11 +20,11 @@ Times are RT60 estimates from the −5 to −25 dB slope of the integrated stere
 
 Each stereo input feeds a centre voice and a moving fractional-delay tap before diffusion. Two of the four tank allpasses sweep against the input voices. The other two allpasses have fixed delays. The read heads move smoothly between 32-frame control updates, with a speed limit during depth and rate edits. Two independently modulated orthogonal rotations redistribute energy in the feedback network. Different stereo projections pick up the late field. Changing Size, Mode or Pre-delay crossfades fixed read taps over 43 ms. Other controls slew independently. The peak feedback magnitude is capped at 0.9985 per pass, including the bright shelf, and a stereo-linked return limiter protects against resonant sustained notes.
 
-The 48 kHz stereo stream feeds a 24 kHz tank through a polyphase half-band filter. Reconstructing the stereo return uses the complementary phases. In separate steady-tone tests the 16 kHz input produced 61.9 dB less wet energy than the 8 kHz input. The synchronous entry uses 64,820 bytes of state (912 fewer than v9) and an 8,052-byte package. Six power-of-two banks share one cursor. Integer taps skip the second read. Zero modulation depth keeps the input histories and phase clocks running for later edits. The feedback shelf only runs on the bright side.
+The 48 kHz stereo stream feeds a 24 kHz tank through a polyphase half-band filter. Reconstructing the stereo return uses the complementary phases. In separate steady-tone tests the 16 kHz input produced 61.9 dB less wet energy than the 8 kHz input. The synchronous entry uses 64,824 bytes of state and a 6,118-byte package. Six power-of-two banks share one cursor. Integer taps skip the second read. Zero modulation depth keeps the input histories and phase clocks running for later edits. The feedback shelf only runs on the bright side.
 
 CPU0 applies the SDK level law and 64-frame ramp with no added dry latency. TAILS On keeps the tank running on silence until the return stays quiet for 600 ms. This window restarts on audible output, so a long BLACKHOLE decay can ring for much longer. TAILS Off discards history on bypass.
 
-## Using NAM and CAB IR Short
+## Using NAM and CAB IR Short (historical v10 measurements)
 
 Save **NAM → CAB IR Short → SCHWARZLOCH** with **MINIMAL**. On the published Modern `0.5.0-alpha-nam4` firmware, COMPUMULATOR strict at 360 MHz selected DMA8 in PLATE, HALL and BLACKHOLE. Starting this three-effect preset directly in FIXED 8 failed admission in all three modes. The firmware estimates 4,325 timer ticks against a 3,920-tick ceiling before playback, including the 480-tick minimum for the synchronous effect. Switching to FIXED 8 after MINIMAL established the route worked. FIXED 16 also started directly. SCHWARZLOCH declares no higher DMA minimum.
 
@@ -34,7 +38,7 @@ Save **NAM → CAB IR Short → SCHWARZLOCH** with **MINIMAL**. On the published
 
 Each capture used the 12,000-frame stereo probe after 1,500 ms warmup, with factory NAM DUAL v4 and Atlanta where applicable. Size, Decay, Mod Depth and Mod Rate started at 100, Pre-delay at 125 ms and Damping at an extreme. The tests exercised MIDI edits and scene bypass, with separate TAILS On/Off runs. The active routes had no late, overwritten or masked blocks, missing DMA frames or NAM misses. The full chain declares 154,028 bytes of instance state and loads 32,508 bytes of images, excluding host and cabinet workspace. Physical timing and listening remain open.
 
-Build with `make schwarzloch`. Run `make schwarzloch-test` and `make schwarzloch-host-test`. With NumPy and SciPy, `python3 tests/schwarzloch.py --acoustics --baseline cb332b31871c9ffeb8c9c6fbdd8c5712dd4a0f0e` compares the v9 worker plus its level mix at zero pre-delay before transport, including parameter changes and tempo sync. Host PCM matched exactly. In separate strict HALL captures, static taps gave identical PCM at 12 and 125 ms. With modulation depth 65 at 12 ms the RMS difference was −0.19 dB (correlation 0.9988). Separate boots do not align LFO phases.
+Build with `make schwarzloch`. Run `make schwarzloch-test` and `make schwarzloch-host-test`. With NumPy and SciPy, `python3 tests/schwarzloch.py --acoustics --baseline cb332b31871c9ffeb8c9c6fbdd8c5712dd4a0f0e` compares the tank and level mix against the v9 worker with its input filter matched to 120 Hz. The separate frequency test checks both wet channels at 20, 120 and 500 Hz cutoff. In historical v10 strict HALL captures, static taps gave identical PCM at 12 and 125 ms. With modulation depth 65 at 12 ms the RMS difference was −0.19 dB (correlation 0.9988). Separate boots do not align LFO phases.
 
 ## Design references
 

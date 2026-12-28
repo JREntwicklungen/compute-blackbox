@@ -10,7 +10,8 @@
       "fields": [
         "PRE-DELAY",
         "MOD RATE", "DIVISION",
-        "MOD DEPTH"
+        "MOD DEPTH",
+        "LOW CUT"
       ]
     },
     {
@@ -23,6 +24,7 @@
     }
   ],
   "controls": {
+    "LOW CUT": {"widget": "slider"},
     "DAMPING": {
       "widget": "slider"
     }

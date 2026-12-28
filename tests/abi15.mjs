@@ -22,8 +22,34 @@ for (const row of previous) {
   const prior=read((row.archived?archive:dir)+row.file);
   assert.equal(createHash("sha256").update(prior).digest("hex"),row.sha256);
   assert(prior[6]<5 && row.name!=="MIDIMASCHINE");
-  const latest=current.find(x=>x.id===row.id),file=dir+latest.file,b=read(file);
-  images.set(row.name,b);
+  const latest=current.find(x=>x.id===row.id),active=dir+latest.file,image=read(active);
+  images.set(row.name,image);
+  // Keep the original ABI-only comparison against v11. The subsequent
+  // LOW CUT release changes both the tank input and the control layout.
+  const file=row.name==="SCHWARZLOCH" ? "archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx" : active;
+  const b=file===active ? image : read(file);
+  if (file!==active) {
+    const next=describeModule(image);
+    assert.equal(next.params[9].name,"LOW CUT");
+    assert.deepEqual(next.params[9].choices,Array.from({length:97},(_,i)=>(20+5*i).toFixed(2)+" Hz"));
+    for (const source of [prior,b]) for (const sync of [0,1]) {
+      const pedal=new DemoPedal();
+      pedal.seed([pedal.install(source)]);
+      const values=pedal.working.slots[0].values;
+      values[9]=1-sync;
+      values[10]=source===b ? 14 : sync*14;
+      if (source===b) values[11]=sync;
+      pedal.install(image);
+      assert.deepEqual(pedal.working.slots[0].values,
+        [...values.slice(0,9),120,1-sync,values[10]||1,sync]);
+    }
+    files.push(active);
+    expected.push(String(next.schema));
+    for (const p of next.params) {
+      expected.push(...p.choices);
+      labels+=p.choices.length;
+    }
+  }
   if (!row.archived) continue;
   assert.equal(b[6],5);
   const old=describeModule(prior),m=describeModule(b);

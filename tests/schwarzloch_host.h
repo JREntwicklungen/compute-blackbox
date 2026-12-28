@@ -34,6 +34,47 @@ static void schwarzloch_panel(FxInstance *rev, unsigned *settings, unsigned *vis
     }
 }
 
+static void schwarzloch_upgrade(FxInstance *rev)
+{
+    static uint8_t original[FX_CAPACITY];
+    unsigned n=read_file("archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx",original,sizeof original);
+    assert(!fx_validate(original,n) && original[32]==12 && rev->image[32]==13);
+    assert(fx_u32(original+12)==fx_u32(rev->image+12));
+    FxInstance old={.image=original}, fresh={.image=rev->image};
+    for (unsigned i=0;i<9;++i) fx_put(original,old.value,i,fx_control(original,i).max);
+    for (unsigned div=1;div<=18;++div) for (unsigned sync=0;sync<=1;++sync) {
+        fx_put(original,old.value,9,div&1);
+        fx_put(original,old.value,10,div);
+        fx_put(original,old.value,11,sync);
+        LlpPreset saved=llp_edit;
+        fx_live.slot[3]=&old;
+        llp_capture(&saved);
+        for (unsigned i=0;i<3;++i) saved.midi[i]=(LlpMapping){1,30+i,3,10+i};
+        MicroRecord micro;
+        micro_capture(&old,&micro);
+        fx_live.slot[3]=rev;
+        llp_restore_controls(&fresh,&saved,3);
+        assert(!micro_check(&fresh,&micro));
+        const uint8_t *layout=micro_legacy_layout(rev->image,&micro);
+        assert(layout && micro_control(&fresh,&micro,layout,9)==120 && fx_get(&fresh,9)==120);
+        for (unsigned i=0;i<12;++i) {
+            unsigned k=i+(i>=9);
+            assert(fx_get(&fresh,k)==fx_get(&old,i));
+            assert(micro_control(&fresh,&micro,layout,k)==fx_get(&old,i));
+        }
+        fx_put(rev->image,fresh.value,9,500);
+        fx_live.slot[3]=&fresh;
+        llp_capture(&saved);
+        fx_live.slot[3]=rev;
+        for (unsigned i=0;i<3;++i) assert(midi_field(&saved.midi[i])==10+i);
+        memset(fresh.value,0,sizeof fresh.value);
+        llp_restore_controls(&fresh,&saved,3);
+        assert(fx_get(&fresh,9)==500 && fx_get(&fresh,10)==(div&1));
+        assert(fx_get(&fresh,11)==div && fx_get(&fresh,12)==sync);
+    }
+    puts("PASS v11 preset, MIDI, user micro preset and v12 stable recall");
+}
+
 static int test_schwarzloch_host(char **paths)
 {
     wet_fft_failed=1; // Host has no FFT registers. COMPUMULATOR covers accelerated CAB.
@@ -46,6 +87,7 @@ static int test_schwarzloch_host(char **paths)
     FxInstance *rev = fx_live.slot[3];
     assert(rev && !wet.owner && rev->process == schwarzloch_process);
     assert(!strcmp(fx_choice(rev->image,0,2), "BLACKHOLE"));
+    schwarzloch_upgrade(rev);
     panel_effect_open(3);
     unsigned tails=fixture_control_index(rev,"TAILS");
     unsigned dry=fixture_control_index(rev,"DRY");
@@ -55,6 +97,7 @@ static int test_schwarzloch_host(char **paths)
     schwarzloch_panel(rev,settings,&visited,tails);
     assert(visited & (1u<<tails));
     assert(visited & (1u<<dry));
+    assert((visited & (1u<<9)) && settings[9]==125);
     // Restore unity dry after exercising every panel control.
     fx_put(rev->image,rev->value,dry,LLFX_LEVEL_UNITY);
     settings[dry]=LLFX_LEVEL_UNITY;

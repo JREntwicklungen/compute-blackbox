@@ -35,7 +35,7 @@ typedef struct {
     Taps taps[2];
     unsigned bank, geometry, cursor, age;
     float fade;
-    float gain, damping, diffusion, early, depth, rate, angle;
+    float low_cut, gain, damping, diffusion, early, depth, rate, angle;
     float phase_l, phase_r, peak;
     float travel_l, travel_r;
     float pole[4];
@@ -50,7 +50,7 @@ typedef struct {
     Control s;
     float ring[RING];
 } Reverb;
-_Static_assert(sizeof(Reverb) == 64820, "manifest state size");
+_Static_assert(sizeof(Reverb) == 64824, "manifest state size");
 
 INLINE unsigned bank_mask(unsigned base)
 {
@@ -137,11 +137,15 @@ INLINE float fast(float *s, float x)
     return section(s + 1, section(s, x, .2729425f), .8290067f);
 }
 
-INLINE float down(Channel *c, int32_t even, int32_t odd)
+INLINE float down(Channel *c, int32_t even, int32_t odd, float cut)
 {
     float x = .5f * (fast(c->in + 2, (float)even) + slow(c->in, (float)odd));
-    c->dc += .003f * (x - c->dc);
-    return x - c->dc;
+    // One-pole high-pass before pre-delay. The integrator state survives
+    // cutoff changes and the passband stays at unity for every setting.
+    float delta = x - c->dc;
+    float v = cut * delta;
+    c->dc += 2.f * v;
+    return delta - v;
 }
 
 INLINE float magnitude(float x) { return __builtin_fabsf(x); }
@@ -224,6 +228,12 @@ INLINE void update(Control *s, const uint8_t *p)
         s->geometry = key;
     }
     float smooth = first ? 1.f : .032f;  // about 20 ms at the 32-frame job rate
+    // Bilinear prewarp at 24 kHz. At 500 Hz the cubic approximation
+    // of tan(pi*f/fs) has less than 0.002 Hz cutoff error.
+    unsigned hz = llfx_bits(p, 72, 9);
+    float w = (hz >= 20 && hz <= 500 ? hz : 120) * (3.14159265f / 24000.f);
+    float g = w + w * w * w * (1.f / 3.f);
+    s->low_cut = approach(s->low_cut, g / (1.f + g), smooth);
     unsigned plate = p[0] == 0, hall = p[0] == 1;
     float size = .38f + .0062f * p[1];
     float decay = .01f * p[2];
@@ -313,7 +323,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float in[2];
         for (unsigned ch = 0; ch < 2; ++ch) {
             unsigned pre = ch ? PRE_R : PRE_L;
-            float x = down(&s->channel[ch], pcm[ch], pcm[ch+2]);
+            float x = down(&s->channel[ch], pcm[ch], pcm[ch+2], s->low_cut);
             write_tap(r, pre, x);
             in[ch] = (a->pred || s->fade) ? blended(r, pre, a->pred, b->pred) : x;
         }
