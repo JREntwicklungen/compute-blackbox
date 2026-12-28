@@ -68,7 +68,10 @@ for(const modern of [false,true]) {
   const prior=await loadBuild(rollback,modern);
   assert.equal(prior.build,"e15353f4ad16");
   assert.equal((await (await loadBuild(rollback,null)).packageFor(modern)).sha256,prior.sha256);
-  assert.equal(active.build,"f6224d7764ba");
+  assert.equal(active.build,"3e565ae0a852");
+  const original=await loadBuild(defaultBuild,modern,1);
+  assert.equal(original.build,"f6224d7764ba");
+  assert.notEqual(active.sha256,original.sha256);
   assert.equal((await loadBuild("0.9.5-fix",modern)).build,"d3de6d7ed4eb");
   assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
@@ -592,14 +595,16 @@ for (const query of ["?version=0.7.8","?version=m5-dma16-01",
 globalThis.fetch=trackPackage;
 for (const modern of [false,true]) {
   const prior=await loadBuild(rollback,modern), recommended=await loadBuild(defaultBuild,modern);
-  for (const [from,to] of [[prior,recommended],[recommended,prior]]) {
+  const original=await loadBuild(defaultBuild,modern,1);
+  for (const [from,to] of [[original,recommended],[prior,recommended],[recommended,prior]]) {
     window.location.search="?version="+to.version;
-    await (await import(new URL(entry+"&test="+to.file,root))).ready;
+    await (await import(new URL(entry+"&test="+to.file+"&from="+from.build,root))).ready;
     const info=b=>`COMPUTE|${b.version}|${b.profile}|LIB6|1.6|${b.build}`;
     identity=info(from);
     identified={...rebooted,id:{text:to.product,model:"BlackBox",version:976+Number(modern)}};
     packages.length=0;
     await el("connect").onclick();
+    assert.equal(el("clean-install").checked,false);
     assert.equal(el("recommended").textContent,to===prior ? "Rollback" : "Recommended");
     assert.equal(el("pkgver").textContent,to.label);
     assert.equal(el("install").disabled,false);
