@@ -14,7 +14,7 @@ const refresh = process.argv[2] === "--refresh";
 assert(process.argv.length === 2 || (refresh && process.argv.length === 3),
        "Usage: node tools/llfx-distribution.mjs [--refresh]");
 const catalog = json("web/modules/catalog.json");
-// The approved IDs are the source of truth; web/basic is generated output.
+// The approved IDs follow the catalog unless a shipped Basic Pack binary is pinned.
 const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
 assert.equal(selection.format, 1);
@@ -44,17 +44,18 @@ for (const row of catalog.modules) {
 }
 expected.set("web/modules/controls.json", "{\n" + controls.join(",\n") + "\n}\n");
 
-const modules = selection.modules.map(({id}) => {
+const modules = selection.modules.map(({id, pin}) => {
   const row = byId.get(id);
   assert(row, `Basic Pack module ${id} is not in the active catalog`);
   assert.equal(row.origin, "COMPUTE", `Basic Pack requires a native module: ${row.name}`);
   const file = basename(row.file);
   assert(file.endsWith(".llfx"), row.file);
-  const image = read("web/modules/" + row.file);
-  assert.deepEqual(checkModule(image), {id, version: row.version}, row.file);
-  assert.equal(sha256(image), row.sha256, row.file);
+  const {version, sha256: digest} = pin ?? row;
+  const image = read(pin ? "web/basic/" + file : "web/modules/" + row.file);
+  assert.deepEqual(checkModule(image), {id, version}, file);
+  assert.equal(sha256(image), digest, file);
   expected.set("web/basic/" + file, image);
-  const {version, name, category, panelButton, sha256: digest, origin, variant} = row;
+  const {name, category, panelButton, origin, variant} = row;
   return {id, version, name, category, panelButton, file, sha256: digest, origin,
           ...(row.uiVersion ? {uiVersion:row.uiVersion,minFirmware:row.minFirmware} : {}),
           ...(variant === undefined ? {} : {variant})};

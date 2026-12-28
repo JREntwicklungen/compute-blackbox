@@ -8,15 +8,18 @@ typedef struct {
 } Channel;
 
 typedef struct {
-    Channel ch[2];
+    Channel eq_history;
     float g, a1, a2, band, low;
     float mid1, mid2, cut, pole, boost;
     float gain, target, step, wet;
-    float envelope, slope, offset, makeup;
+    float detector_low, envelope, slope, offset, makeup;
+    float trim, trim_start;
     uint8_t initialized, db, eq, squash;
-    unsigned ramp;
+    unsigned ramp, squash_ramp;
 } MicPre;
-_Static_assert(sizeof(MicPre) == 136, "manifest state size");
+_Static_assert(sizeof(MicPre) == 124, "manifest state size");
+
+enum { SQUASH_RAMP = 128 };
 
 INLINE void tone(MicPre *s, unsigned eq)
 {
@@ -41,8 +44,9 @@ INLINE void tone(MicPre *s, unsigned eq)
     s->boost = air*air - 1.f;
 }
 
-INLINE float vocal(const MicPre *s, Channel *z, float x)
+INLINE float vocal(MicPre *s, float x)
 {
+    Channel *z = &s->eq_history;
     float low, b = eq_integrate(&z->hp, x, .00458152134f, .99354174f, .00455193269f, &low);
     x -= low + 1.41421356f*b; // 70 Hz Butterworth
     if (s->eq == 1) return x;
@@ -72,17 +76,22 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         if (p[1] > 1) tone(s, p[1]);
         else {
             // HPF-only mode must not retain an old syllable in the tone filters.
-            for (unsigned i = 0; i < 2; ++i) {
-                Channel *z = &s->ch[i];
-                z->bass.z1 = z->bass.z2 = z->air = 0.f;
-                z->presence.z1 = z->presence.z2 = 0.f;
-            }
+            Channel *z = &s->eq_history;
+            z->bass.z1 = z->bass.z2 = z->air = 0.f;
+            z->presence.z1 = z->presence.z2 = 0.f;
         }
         s->eq = p[1];
         if (!s->initialized) s->wet = 1.f;
     }
+    if (!s->initialized) s->trim = 1.f;
     if (s->squash != p[2]) {
-        if (!s->squash) s->envelope = -1.f;
+        if (!s->squash || !p[2]) {
+            s->envelope = p[2] ? -1.f : 0.f;
+            s->detector_low = 0.f;
+            // Continue from the last applied trim, even if a fade was interrupted.
+            s->trim_start = s->trim;
+            s->squash_ramp = s->initialized ? SQUASH_RAMP : 0;
+        }
         s->squash = p[2];
         if (p[2]) {
             // Normalise the static curve at -10 dBFS. At full squash
@@ -92,49 +101,56 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->slope = t*t * inv * (3.16227766f / LLFX_FS);
             s->offset = 1.f - t*t;
             s->makeup = s->offset + t*t * inv;
-        } else s->envelope = 0.f;
+        }
     }
     s->initialized = 1;
-    if (!s->eq && !s->squash && !s->ramp && !s->db) return;
+    if (!s->eq && !s->squash && !s->squash_ramp && !s->ramp && !s->db) {
+        for (; frames; --frames, pcm += 2) pcm[0] = pcm[1] = llfx_mono(pcm);
+        return;
+    }
 
     float gain = s->gain, env = s->envelope;
+    float detector_low = s->detector_low, trim = s->trim;
     for (; frames; --frames, pcm += 2) {
         if (s->ramp) gain = --s->ramp ? gain + s->step : s->target;
-        float l = pcm[0]*gain, r = pcm[1]*gain;
+        float x = llfx_mono(pcm) * gain;
         if (s->eq) {
-            float left = vocal(s, &s->ch[0], l), right = vocal(s, &s->ch[1], r);
+            float wet = vocal(s, x);
             if (!p[1] || s->wet < 1.f) {
                 s->wet += p[1] ? 1.f/128 : -1.f/128;
-                l += s->wet * (left - l);
-                r += s->wet * (right - r);
+                x += s->wet * (wet - x);
                 if (!s->wet) {
                     s->eq = 0;
-                    for (unsigned i = 0; i < 2; ++i) {
-                        Channel *z = &s->ch[i];
-                        z->hp.z1 = z->hp.z2 = z->air = 0.f;
-                        z->bass.z1 = z->bass.z2 = 0.f;
-                        z->presence.z1 = z->presence.z2 = 0.f;
-                    }
+                    Channel *z = &s->eq_history;
+                    z->hp.z1 = z->hp.z2 = z->air = 0.f;
+                    z->bass.z1 = z->bass.z2 = 0.f;
+                    z->presence.z1 = z->presence.z2 = 0.f;
                 }
-            } else {
-                l = left;
-                r = right;
-            }
+            } else x = wet;
         }
+        trim = 1.f;
         if (s->squash) {
-            float a = __builtin_fabsf(l), b = __builtin_fabsf(r);
-            float peak = a > b ? a : b;
-            // Linked peak detector, 0.5 ms attack and 90 ms release.
+            // First-order +9 dB high shelf at 5 kHz (midpoint), detector only.
+            if (env < 0.f) detector_low = x;
+            float v = (x - detector_low) * .363007491f;
+            float low = detector_low + v;
+            detector_low = low + v;
+            float peak = __builtin_fabsf(x + 1.81838293f * (x - low));
+            // Peak detector, 0.5 ms attack and 90 ms release.
             if (env < 0.f) env = peak;
             env += (peak - env) * (peak > env ? .04081054f : .000231455f);
             float d = s->offset + s->slope * env;
-            float trim = s->makeup / (d > 1.f ? d : 1.f);
-            l *= trim;
-            r *= trim;
+            trim = s->makeup / (d > 1.f ? d : 1.f);
         }
-        pcm[0] = llfx_audio_sample(l);
-        pcm[1] = llfx_audio_sample(r);
+        // On deactivation only the output trim fades. The detector is already off.
+        if (s->squash_ramp) {
+            float remaining = --s->squash_ramp * (1.f / SQUASH_RAMP);
+            trim += remaining * (s->trim_start - trim);
+        }
+        pcm[0] = pcm[1] = llfx_audio_sample(x * trim);
     }
     s->gain = gain;
+    s->detector_low = detector_low;
     s->envelope = env;
+    s->trim = trim;
 }

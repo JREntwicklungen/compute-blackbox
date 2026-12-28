@@ -147,7 +147,11 @@
     },
     {
       "id": 1297109573,
-      "name": "MIC PRE"
+      "name": "MIC PRE",
+      "pin": {
+        "version": 3,
+        "sha256": "e26eb0905e57db1aecc2770242d3a9ceb9937eb7467161e1403a042a73bc558b"
+      }
     },
     {
       "id": 1380275761,
