@@ -8,7 +8,8 @@
 #endif
 #define RATE (48000.f * CLASSIC_OS)
 
-enum { FUZZ, TONE, VOLUME, BUFFER, CLEAN_UP, Q1_BIAS, Q2_BIAS, TRANSISTORS, KNOBS };
+enum { FUZZ, TONE, VOLUME, BUFFER, CLEAN_UP, Q1_BIAS, Q2_BIAS, TRANSISTORS,
+       WET_KNOBS, DRY_MIX = WET_KNOBS, KNOBS };
 enum { BC108, AC128, MOS };
 
 // AC128 at 27 C in the mirrored circuit with 20k/5.85k collectors.
@@ -83,7 +84,8 @@ typedef struct {
     Circuit c;
     EqHistory guitar;
     LlfxVolume level, shelf;
-    uint8_t knobs[KNOBS];
+    uint8_t knobs[WET_KNOBS];
+    int32_t dry[2];
     float source_scale, inverse_scale;
     unsigned slew, collect, quiet, attack_cooldown, window;
     uint8_t attack_armed, init, fade, source_ready;
@@ -95,7 +97,7 @@ typedef struct {
 } Classic;
 
 #ifndef CLASSIC_HOST_FIT
-_Static_assert(sizeof(Classic) == 312, "manifest state_bytes");
+_Static_assert(sizeof(Classic) == 320, "manifest state_bytes");
 #endif
 
 INL float clamp(float x, float lo, float hi)
@@ -480,7 +482,7 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
     unsigned buffered = p[BUFFER], tr = p[TRANSISTORS];
     unsigned cleaning = !buffered && p[CLEAN_UP];
     if (buffered) s->knobs[CLEAN_UP] = p[CLEAN_UP];
-    unsigned changed = !unchanged(s->knobs, p, KNOBS);
+    unsigned changed = !unchanged(s->knobs, p, WET_KNOBS);
     unsigned switched = s->knobs[BUFFER] != buffered || s->knobs[TRANSISTORS] != tr;
     if (!s->init) {
         s->fuzz = p[FUZZ];
@@ -523,8 +525,9 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
             s->attack_armed = 1;
         }
         s->init = 1;
-        for (unsigned j=0; j<KNOBS; ++j) s->knobs[j] = p[j];
+        for (unsigned j=0; j<WET_KNOBS; ++j) s->knobs[j] = p[j];
     }
+    float mix = .01f*p[DRY_MIX];
     const int32_t *raw = cleaning ? llfx_raw_input(port) : 0;
     for (unsigned i=0; i<frames; ++i, pcm+=2) {
         float x = llfx_pcm_to_volts(llfx_mono(pcm));
@@ -538,6 +541,13 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
             --s->fade;
         }
         s->last = y;
-        pcm[0] = pcm[1] = llfx_volts_to_pcm(y);
+        // Match the wet path's one-frame latency even while DRY MIX is off.
+        // Add the stereo slot input independently of the mono fuzz volume.
+        int32_t l = s->dry[0], r = s->dry[1];
+        s->dry[0] = pcm[0];
+        s->dry[1] = pcm[1];
+        int32_t wet = llfx_volts_to_pcm(y);
+        pcm[0] = llfx_audio_sample(wet + mix*l);
+        pcm[1] = llfx_audio_sample(wet + mix*r);
     }
 }

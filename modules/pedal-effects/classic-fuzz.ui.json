@@ -2,7 +2,7 @@
   "version": 4,
   "primary": [
     "FUZZ", "TONE", "VOLUME",
-    {"title": "MORE", "fields": ["BUFFER", "CLEAN UP", "Q1 BIAS", "Q2 BIAS", "TRANSISTORS"]}
+    {"title": "MORE", "fields": ["BUFFER", "CLEAN UP", "Q1 BIAS", "Q2 BIAS", "DRY MIX", "TRANSISTORS"]}
   ],
   "controls": {
     "FUZZ": {"widget": "slider"},
@@ -12,13 +12,14 @@
     "CLEAN UP": {"widget": "slider", "visible": ["BUFFER", 0]},
     "Q1 BIAS": {"widget": "slider"},
     "Q2 BIAS": {"widget": "slider"},
+    "DRY MIX": {"widget": "slider"},
     "TRANSISTORS": {"widget": "segmented"}
   },
   "editor": {
     "columns": 1,
     "blocks": [
       {"title": "CLASSIC FUZZ", "accent": 2, "rows": [["FUZZ"], ["TONE"], ["VOLUME"]]},
-      {"title": "MORE", "accent": 2, "rows": [["BUFFER"], ["CLEAN UP"], ["Q1 BIAS"], ["Q2 BIAS"], ["TRANSISTORS"]]}
+      {"title": "MORE", "accent": 2, "rows": [["BUFFER"], ["CLEAN UP"], ["Q1 BIAS"], ["Q2 BIAS"], ["DRY MIX"], ["TRANSISTORS"]]}
     ]
   }
 }
