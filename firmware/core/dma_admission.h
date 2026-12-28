@@ -284,7 +284,7 @@ restore:
             fm1_irq_off();
             sync_prepare(next);
             guitar_route=*route;
-            if (guitar_route.align8) fx_alignment(&guitar_route);
+            fx_alignment(&guitar_route);
             adaptive_services=services;
             sync_tail_commit(next);
             wet_commit(next);
@@ -355,7 +355,7 @@ restore:
         fm1_irq_off();
         sync_prepare(next);
         guitar_route=*route;
-        if (guitar_route.align8) fx_alignment(&guitar_route);
+        fx_alignment(&guitar_route);
         adaptive_services=services;
         if (test_nam) nam_detach();
         if (cab) {
@@ -423,6 +423,7 @@ resume:
     history->retry=fm1_ticks();
     history->retry_ram=dma_admission.result==PROBE_NO_SCRATCH;
     guitar_route=previous_route;
+    fx_alignment(&guitar_route);
     adaptive_services=previous_services;
     staged_graph=NULL;
     int resumed=store_resume_audio(previous);

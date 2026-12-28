@@ -1,0 +1,20 @@
+{
+  "id": "0x52415749",
+  "version": 1,
+  "name": "RAW INPUT",
+  "category": "FX",
+  "origin": "COMPUTE",
+  "abi_minor": 5,
+  "placement": "OUTPUT",
+  "host_controls": true,
+  "raw_input": true,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "latency_frames": 0,
+  "state_bytes": 16424,
+  "parameters": [
+    {"name": "RAW INPUT", "min": 0, "max": 200, "default": 100, "step": 1},
+    {"name": "THRU", "min": 0, "max": 200, "default": 100, "step": 1},
+    {"name": "PHASE", "min": 0, "max": 1, "default": 0, "step": 1, "choices": ["IN", "OUT"]}
+  ]
+}

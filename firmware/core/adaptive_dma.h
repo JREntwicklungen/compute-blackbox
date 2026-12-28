@@ -1124,7 +1124,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
 #endif
     guitar_route = *route;
 #if COMPUTE_M7
-    if (guitar_route.align8) fx_alignment(&guitar_route);
+    fx_alignment(&guitar_route);
     if (ramp) guitar_route.position=previous_gain;
 #endif
     adaptive_services = services;
@@ -1368,6 +1368,9 @@ rollback:
     if (nam_lane.owner!=nam_requested(&fx_live)) nam_detach();
 #endif
     guitar_route = old_route;
+#if COMPUTE_M7
+    fx_alignment(&guitar_route);
+#endif
     adaptive_services = old_services;
     staged_graph = 0;
     if (previous >= 0 && !store_resume_audio(previous)) failure = audio_stop_reason;

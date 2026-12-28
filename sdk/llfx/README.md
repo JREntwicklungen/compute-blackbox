@@ -263,6 +263,19 @@ The pointer is read-only and valid only until the synchronous callback returns. 
 
 The pointer occupies one native word after the sequence pattern pointer in the existing parameter port. It is separate from the pre-graph `llfx_input_peak()` and attack/retrigger fields. The current USB reamp route bypasses the guitar graph. The foreground admission profiler supplies a synthetic input slice to exercise raw-reading modules.
 
+For a standard 16-byte snapshot with `raw_input`, `llfx_raw_latency_frames(p)` reads
+the accumulated upstream algorithmic delay (little-endian u16 at bytes 44–45,
+saturated at 65535). COMPUTE through 0.9.5-fix leaves it zero. Wide and sequence
+snapshots use those bytes for controls. The pointer still carries current input.
+Delay only the copy used for mixing, leaving detectors and THRU untouched.
+
+The host counts enabled processors before this slot, including current dynamic
+reports. Each parallel branch starts at the common prefix. After the merge the
+later branch sets the reference regardless of fader levels. This does not align
+unequal branches with each other. RAW INPUT v1 keeps up to 2048 stereo frames
+(42.67 ms) per instance and clamps larger delays. Run
+`python3 tests/raw_input_compumulator.py BUILD.fwsc OUTPUT_DIR` with its matching ELF.
+
 ## Adaptive PCM16 delay
 
 [multirate_delay.h](multirate_delay.h) implements one 48 kHz mono delay per

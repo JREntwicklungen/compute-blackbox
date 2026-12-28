@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "primary": ["RAW INPUT", "THRU", "PHASE"],
+  "controls": {
+    "RAW INPUT": {"widget": "slider"},
+    "THRU": {"widget": "slider"},
+    "PHASE": {"widget": "select"}
+  }
+}

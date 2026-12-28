@@ -958,19 +958,29 @@ static unsigned fx_worker_port_bytes(const uint8_t *image)
 #include "split_lane.h"
 #include "nam_lane.h"
 
-// Re-evaluate the existing NAM-only policy at a report or publication.
-// Keep the bank and its eight-frame history stable during admission/rollback.
+// Update on publication, rollback or a live latency change, never per sample.
+// The shared prefix feeds both branches. A merged stream has one reference
+// time: the later branch (including NAM when its peer is delayed by align8).
 static __attribute__((noinline)) void fx_alignment(EffectRoute *r)
 {
-    unsigned end=r->count-r->post;
-    for (unsigned i=r->pre;i<end;++i) {
-        const FxInstance *inst=r->active[i].state;
-        if (inst->dynamic_latency && inst->latency_frames) {
+    if (!r->align8 && !r->raw_input) return;
+    unsigned end=r->count-r->post, delay=0, prefix=0, left=0;
+    r->align_suspended=0;
+    for (unsigned i=0;i<r->count;++i) {
+        FxInstance *inst=r->active[i].state;
+        if (i==r->pre) prefix=delay;
+        if (i==r->split) { left=delay; delay=prefix; }
+        if (i==end && left>delay) delay=left;
+        if (r->align8 && i>=r->pre && i<end && inst->dynamic_latency && inst->latency_frames)
             r->align_suspended=1;
-            return;
+        if (r->raw_input) {
+            if (!fx_parameter_offset(inst->image) && fx_raw_input_requested(inst->image)) {
+                uint16_t frames=delay;
+                memcpy(inst->value+LLFX_RAW_LATENCY_OFFSET,&frames,sizeof frames);
+            }
+            delay=inst->latency_frames>UINT16_MAX-delay ? UINT16_MAX : delay+inst->latency_frames;
         }
     }
-    r->align_suspended=0;
 }
 
 // Keep the ordinary LLFX dispatch in the audio path under -Oz.
@@ -983,7 +993,7 @@ static inline __attribute__((always_inline)) void fx_sync_process(FxInstance *in
     uint32_t latency=inst->process_latency(inst->state,inst->value,pcm,frames);
     if (latency!=LLFX_LATENCY_UNCHANGED && latency!=inst->latency_frames) {
         inst->latency_frames=latency;
-        if (guitar_route.align8) fx_alignment(&guitar_route);
+        fx_alignment(&guitar_route);
     }
 }
 #endif

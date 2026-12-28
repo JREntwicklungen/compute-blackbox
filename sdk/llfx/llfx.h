@@ -76,6 +76,9 @@ static inline const int32_t *llfx_input_peak(const uint8_t *p)
 // The CPU1 tail must not access the pointer. The slice addresses the CPU0 receive
 // bank. Each native int32 word carries signed PCM24 in its low 24 bits.
 enum {
+    // 16-byte control snapshots only. Wide and sequence profiles use this
+    // space for control data. Older hosts leave these two bytes zero.
+    LLFX_RAW_LATENCY_OFFSET=LLFX_PROCESS_BYTES,
     LLFX_RAW_INPUT_OFFSET=LLFX_SEQUENCE_PATTERNS+sizeof(const int8_t *),
     LLFX_RAW_INPUT_PORT_BYTES=LLFX_RAW_INPUT_OFFSET+sizeof(const int32_t *),
     LLFX_RAW_INPUT_CHANNELS=2, LLFX_RAW_INPUT_RATE=48000, LLFX_RAW_INPUT_BITS=24
@@ -116,6 +119,13 @@ static inline const int32_t *llfx_raw_input(const uint8_t *p)
     __builtin_memcpy(&pcm,p+(LLFX_SNAPSHOT_BYTES>=32 ? LLFX_SNAPSHOT32_RAW+LLFX_SERVICE_SHIFT : LLFX_RAW_INPUT_OFFSET),sizeof pcm);
     return pcm;
 }
+
+#if LLFX_SNAPSHOT_BYTES == 16
+static inline unsigned llfx_raw_latency_frames(const uint8_t *p)
+{
+    return p[LLFX_RAW_LATENCY_OFFSET] | ((unsigned)p[LLFX_RAW_LATENCY_OFFSET+1]<<8);
+}
+#endif
 
 static inline unsigned llfx_raw_input_frames(const uint8_t *p,unsigned frames)
 {

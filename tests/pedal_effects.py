@@ -380,6 +380,33 @@ def interpreted(code, entry, work, state_bytes, fft):
     return lambda state, params, samples, frames: fn(state, params, samples, frames, fft)
 
 
+def raw_input_mix(process, State, spec):
+    p = controls(spec, "default")
+    assert list(p[:3]) == [100, 100, 0]
+    # The host raw pointer follows the sequence pointer. Dirty upper bytes
+    # must be discarded only on the ADC path, never on the wide THRU bus.
+    adc = (ct.c_uint32 * 32)(*[0xa5000100, 0xa5fffe00]*16)
+    struct.pack_into("P", p, 68+ct.sizeof(ct.c_void_p), ct.addressof(adc))
+    for raw, thru, phase, left, right in [
+        (100, 100, 0, 320, -384), (100, 100, 1, -192, 640),
+        (200, 0, 0, 512, -1024), (0, 200, 1, 128, 256),
+        (50, 25, 0, 144, -224), (0, 0, 0, 0, 0),
+    ]:
+        p[:3] = raw, thru, phase
+        assert call(process, State(), p, [64, 128]*16) == [left, right]*16
+    p[:3] = 0, 100, 0
+    hot = [67108863, -67108864]*8
+    assert call(process, State(), p, hot) == hot
+    p[:3] = 100, 0, 0
+    state = State()
+    struct.pack_into("<H", p, 44, 2048)
+    for _ in range(128):
+        assert not any(call(process, state, p, [0]*32))
+    assert call(process, state, p, [0]*16) == [256, -512]*8
+    p[16] = 1
+    assert not any(call(process, state, p, [0]*16))
+
+
 def check(path, work, source, package):
     spec = json.loads(path.read_text())
     blob = Path(package).read_bytes()
@@ -414,6 +441,8 @@ def check(path, work, source, package):
         except PcRelativeData:
             native = interpreted(code, entry, work, state_bytes, None)
     State = ct.c_uint8 * state_bytes
+    if path.stem == "raw-input":
+        raw_input_mix(reference, State, spec)
     ref, actual, short, short_ref = State(), State(), State(), State()
     rng = random.Random(249)
     p = controls(spec, "default")
