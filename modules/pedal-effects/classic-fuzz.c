@@ -332,7 +332,11 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
     float left = __builtin_fabsf(llfx_pcm_to_volts(dry[0]));
     float right = __builtin_fabsf(llfx_pcm_to_volts(dry[1]));
     float level = left > right ? left : right;
-    if (llfx_attack(dry, &s->attack_fast, &s->attack_slow, &s->attack_cooldown, &s->attack_armed)) {
+    // Lower onset (PCM24), plateau and silence (volts) together by 6 dB.
+    // Keep the measured note level and the depth curve in physical volts.
+    const float floor_scale = .50118723f;
+    if (llfx_attack_threshold(dry, &s->attack_fast, &s->attack_slow, &s->attack_cooldown,
+                              &s->attack_armed, 12000.f*floor_scale)) {
         s->attack_armed = 0;
         s->attack_cooldown = LLFX_ATTACK_COOLDOWN;
         s->collect = 672;
@@ -349,16 +353,22 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
         if (++s->window == 2160) {
             // Slow legato and knob adaptation on plateaus. A falling
             // peak train retains the original note's estimate.
-            if (s->peak > .004f && s->peak > s->prev_peak*.988f)
+            if (s->peak > .004f*floor_scale && s->peak > s->prev_peak*.988f)
                 s->held += .065f*(s->peak-s->held);
             s->prev_peak = s->peak;
             s->peak = 0.f;
             s->window = 0;
         }
     }
-    if (s->rms < .0018f) {
+    if (s->rms < .0018f*floor_scale) {
         if (s->quiet < 14400) ++s->quiet;
-        else if (!s->collect) s->held += .00010f*(.20f-s->held);
+        else if (!s->collect) {
+            // After the 300 ms hold, ease back in ~650 ms in silence.
+            // A lingering 0.05-0.25 mV envelope stretches this time
+            // constant up to ~6.9 s without tracking individual pitches.
+            float tail = clamp((s->rms-.00005f)*5000.f, 0.f, 1.f);
+            s->held += (.000032f-.000029f*tail)*(.20f-s->held);
+        }
     } else s->quiet = 0;
     float depth = clamp((.20f-s->held)*5.5f, 0.f, 1.f);
     s->clean_amount += .00052f*(s->c.cleanup*depth - s->clean_amount);
