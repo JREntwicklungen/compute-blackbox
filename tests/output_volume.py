@@ -22,6 +22,10 @@ with tempfile.TemporaryDirectory() as temp:
             assert [p["name"] for p in controls] == ["Model", "Input Gain", "Output Lvl", "Bass", "Mid", "Treble"]
             continue
         levels = [i for i,p in enumerate(controls) if p["name"].upper() in ("LEVEL", "VOLUME")]
+        if spec["name"] == "DARK GLASS":
+            # LEVEL feeds the driven side of BLEND. Only VOLUME trims the sum.
+            assert [controls[i]["name"] for i in levels] == ["LEVEL", "VOLUME"]
+            levels = levels[1:]
         assert len(levels) == 1, spec["name"]
         lib = Path(temp)/(spec["name"]+".so")
         subprocess.run([os.environ.get("CC","cc"), "-O2", "-shared", "-fPIC", "-Isdk/llfx",
