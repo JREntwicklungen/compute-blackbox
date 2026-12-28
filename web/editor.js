@@ -233,11 +233,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   let gesture=null, pointerGesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   let step=null, dragId=0;
   const historyButton=$("sound-undo");
+  let showingRedo=false; // Initial markup shows Undo.
   function showHistory() {
     const redo=step?.direction==="redo";
-    const label=redo ? "Redo" : "Undo";
     historyButton.disabled=!step || !matches(step.expected,state) || locked || working || draining;
-    if (historyButton.getAttribute("aria-label")===label) return;
+    if (showingRedo===redo) return;
+    showingRedo=redo;
+    const label=redo ? "Redo" : "Undo";
     historyButton.setAttribute("aria-label",label);
     historyButton.setAttribute("aria-keyshortcuts",redo ?
       "Control+z Meta+z Control+Shift+z Meta+Shift+z Control+y" : "Control+z Meta+z");
