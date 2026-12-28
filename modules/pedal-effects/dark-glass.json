@@ -1,12 +1,12 @@
 {
   "id": "0x44474c31",
-  "version": 1,
+  "version": 2,
   "name": "DARK GLASS",
   "category": "DRV",
   "abi_minor": 6,
   "audio_headroom": true,
   "sample_rate": 48000,
-  "state_bytes": 472,
+  "state_bytes": 428,
   "latency_frames": 3,
   "parameters": [
     {"name":"DRIVE",  "bits":8,"min":0,"max":100,"default":50,"step":1},

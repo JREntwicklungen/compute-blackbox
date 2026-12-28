@@ -1,9 +1,49 @@
-# DARK GLASS v1
+# DARK GLASS
 
 Mono Drive (FX), 48 kHz, ID `0x44474c31`. Synchronous CPU0, existing
 ABI 1.6, 16-byte snapshot. Bytes 0–11 follow the manifest in order.
 UI 4 supplies the four main dials, centered EQ dials and MORE switches.
-The [package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+The [v2 package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+`680288bb529b3c0ee7bb79fcc9fee1c07436c4708025c1d81675644438c62d1d`.
+
+## v2 CPU optimization
+
+The halfband cascades share delay history. The CMOS integrator can use
+one region for both quadrature points and the endpoint when both ends
+of the interval share that region. Crossings still evaluate each point.
+Settled gains skip the ramp ticks and the Baxandall stage caches three
+coefficients. The 96 kHz signal path and three-frame delay are unchanged.
+
+[Paired COMPUMULATOR runs](v2.csv) use the v1 strict setup below on
+COMPUTE 0.9.6. CPU deltas subtract the same empty-chain duty per profile.
+All 18 v2 cases completed at FIXED DMA8 without drops or missed deadlines.
+
+| Default at 360 MHz | v1 | v2 |
+|---|---:|---:|
+| CPU0 increase in pp, Legacy / Modern | 14.88 / 14.89 | 12.82 / 12.84 |
+| Peak IRQ | 35.14 µs | 31.51 µs |
+| Image + state before alignment | 5434 + 472 B | 5362 + 428 B |
+| Sampled CPU0 IRQ stack | 1036 B | 1040 B |
+
+Minimum slack across all cases rose from 64.73 to 67.53 µs. With NAM-DUAL
+and archived CAB2, the firmware moved the NAM split from 8 to 9. Legacy
+CPU0 rose from 53.25% to 54.48% and peak IRQ from 96.39 to 98.70 µs.
+CPU1 fell from 58.42% to 55.31%. With NAM-DUAL alone, sampled IRQ stack
+rose from 1208 to 1332 B. Standalone CPU1 scheduled time rose by 0.011 pp,
+all in the dispatcher. The exact-PCM comparison used a local 0.02 pp
+allowance for this counter only. Repository budgets are unchanged.
+
+Identical control blocks produced identical PCM over 196608 PI32 and
+3145728 host frames at 2×, including eight- and sixteen-frame blocks
+and repeated parameter edits. Sixteen of 18 full firmware captures matched
+bit for bit. In both MIDI runs, CC74 value 0 at frame 4700 took effect
+48 frames earlier in v2. Delaying only that event to frame 4748 restored
+the v1 PCM hash on both profiles. No MIDI timing compensation is in the
+module. These measurements cover the emulator and host only.
+
+## v1 reference
+
+The [v1 package](https://github.com/alexknip-volgastimme/compute-blackbox/blob/f6d315de059d00a65d29a304e0ac44b0b2ecca19/web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
 `7c0701fa93d7445ebd6816891cc3d99e8e20b72a4771ff4ba0e623ddc34bf380`.
 
 ## Circuit and approximations
@@ -119,7 +159,7 @@ confirms the deep cancellation at −12 dBFS (−26.2 dB capture gain versus
 is −9.6 dB near 26. The difference depends strongly on level. An output
 notch fitted to this capture would compromise the other levels.
 
-## Timing, memory and levels
+## v1 timing, memory and levels
 
 [Strict matrix](strict.csv) on both recommended COMPUTE 0.9.6 images,
 build `3e565ae0a852`, rebuilt byte-identically with `sh tools/build.sh m12-pair`.
@@ -135,8 +175,8 @@ in the matrix. Timings are COMPUMULATOR estimates.
 | 48 kHz | 10.70 / 10.71 | 29.48 µs | 5066 B | 328 B | 1 frame, 0.02083 ms |
 | 96 kHz | 14.88 / 14.89 | 35.14 µs | 5434 B | 472 B | 3 frames, 0.06250 ms |
 
-The 48 kHz lab build uses DG_OS=1, state 328 and latency 1 in a temporary
-manifest. Both builds use interval integration. At DRIVE 100, BLEND and
+The 48 kHz lab build uses DG_OS=1, state 328 (340 for v2) and latency 1
+in a temporary manifest. Both builds use interval integration. At DRIVE 100, BLEND and
 LEVEL 100 and 0.125 FS peak, non-harmonic/harmonic energy at
 997/1999/3001/7001 Hz falls from −40.9/−32.0/−25.2/−13.7 dB at 1× to
 −64.2/−45.0/−40.4/−23.2 dB at 2×. This coherent FFT proxy includes
