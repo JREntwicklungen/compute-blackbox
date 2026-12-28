@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp.h"
+#include "attack.h"
 
-enum { TICK = 32, FADE_TICKS = 18 };
+enum { TICK = 32, FADE_TICKS = 18, RETRIG_TICKS = 6 };
 enum { TREMOLO, PAN, HARMONIC };
 enum { SINE, TRIANGLE, SQUARE, BIAS, PHOTO };
 enum { RATE, DEPTH, WAVE, MODE, WIDTH };
+enum { DIVISION_BIT = 40, SYNC_BIT = 45, RETRIG_BIT = 46 };
+enum { RETRIG_ATTACK = 1, RETRIG_TAP = 2 };
 
 typedef struct {
     float left, right, split;
@@ -13,11 +16,12 @@ typedef struct {
 typedef struct {
     Gain gain, next, step, fade_from;
     float low[2];
-    float phase, advance;
-    unsigned tick, fade, key, harmonic;
+    float phase, advance, fade_scale;
+    unsigned key;
+    uint8_t tick, fade, harmonic, sequence;
 } Tremolo;
 
-_Static_assert(sizeof(Tremolo) == 80, "manifest state size");
+_Static_assert(sizeof(Tremolo) == 76, "manifest state size");
 
 INLINE float smooth(float t) { return t*t*(3.f-2.f*t); }
 
@@ -72,7 +76,16 @@ INLINE Gain target(unsigned mode, unsigned wave, float phase, float depth, float
     return (Gain){left, right, 0.f};
 }
 
-INLINE void tick(Tremolo *s, const uint8_t *p)
+INLINE void start_fade(Tremolo *s, Gain current, unsigned ticks, float scale)
+{
+    s->fade_from.left = current.left;
+    s->fade_from.right = current.right;
+    s->fade_from.split = current.split;
+    s->fade = ticks;
+    s->fade_scale = scale;
+}
+
+INLINE void tick(Tremolo *s, const uint8_t *p, unsigned retrigger)
 {
     const uint8_t *values = llfx_parameter_data(p);
     unsigned rate = bounded(values[RATE], 1, 150);
@@ -82,7 +95,11 @@ INLINE void tick(Tremolo *s, const uint8_t *p)
     unsigned width = mode == PAN ? bounded(values[WIDTH], 0, 100) : 0;
     // The free range ends at 15 Hz. Allow the full native division range
     // (up to 1/32T at 250 BPM) when following the host tempo.
-    float hz = llfx_sync_hz(p, .1f*rate);
+    // Keep v1's saved SYNC at index 6. The native clock enable must be
+    // the final descriptor, so this package uses explicit binary Sync.
+    unsigned division = llfx_bits(values, DIVISION_BIT, 5);
+    float hz = llfx_bits(values, SYNC_BIT, 1) && division && division <= 18
+        ? llfx_tempo_hz(llfx_master_bpm(p), division) : .1f*rate;
     if (hz > 50.f) hz = 50.f;
 
     unsigned key = 1u | (depth << 1) | (wave << 8) | (mode << 11) | (width << 13);
@@ -91,18 +108,26 @@ INLINE void tick(Tremolo *s, const uint8_t *p)
         s->phase = 0.f;
         s->advance = hz*(TICK/48000.f);
         current = target(mode, wave, 0.f, depth*.01f, width*.005f);
+    } else if (retrigger) {
+        // Reset the shared phase at the event sample, from the exact gain
+        // already in flight. Keep the crossover history and stereo offset.
+        if (s->tick) {
+            float offset = (float)(TICK-s->tick);
+            current = (Gain){s->gain.left+offset*s->step.left,
+                             s->gain.right+offset*s->step.right,
+                             s->gain.split+offset*s->step.split};
+        }
+        s->phase = 0.f;
+        start_fade(s, current, RETRIG_TICKS, 1.f/RETRIG_TICKS);
     } else if (s->key != key) {
-        s->fade_from.left = current.left;
-        s->fade_from.right = current.right;
-        s->fade_from.split = current.split;
-        s->fade = FADE_TICKS;
+        start_fade(s, current, FADE_TICKS, 1.f/FADE_TICKS);
     }
     s->key = key;
     s->advance += .125f*(hz*(TICK/48000.f)-s->advance);
     s->phase = wrap1(s->phase+s->advance);
     Gain next = target(mode, wave, s->phase, depth*.01f, width*.005f);
     if (s->fade) {
-        float remaining = (--s->fade)*(1.f/FADE_TICKS);
+        float remaining = (--s->fade)*s->fade_scale;
         next.left += remaining*(s->fade_from.left-next.left);
         next.right += remaining*(s->fade_from.right-next.right);
         next.split += remaining*(s->fade_from.split-next.split);
@@ -126,9 +151,22 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     if (p[LLFX_RESET]) {
         s->tick = s->fade = s->key = s->harmonic = 0;
     }
+    unsigned event = frames;
+    unsigned retrig = llfx_bits(llfx_parameter_data(p), RETRIG_BIT, 2);
+    uint8_t sequence = p[LLFX_RETRIG_SEQ];
+    if (retrig == RETRIG_ATTACK) {
+        unsigned attack = (unsigned)p[LLFX_INPUT_ATTACK]-1u;
+        if (attack < frames && llfx_input_attack(p, attack)) event = attack;
+    } else if (retrig == RETRIG_TAP && s->key && s->sequence != sequence) {
+        event = llfx_retrig_offset(p, frames);
+    }
+    s->sequence = sequence;
     while (frames) {
-        if (!s->tick) tick(s, p);
-        unsigned count = frames < s->tick ? frames : s->tick;
+        if (!event || !s->tick) {
+            tick(s, p, !event);
+            if (!event) event = frames;
+        }
+        unsigned count = event < s->tick ? event : s->tick;
         Gain g = s->gain, step = s->step;
         // Anchor each ramp to its tick so rounding cannot accumulate at unity.
         float offset = (float)(TICK-s->tick);
@@ -155,5 +193,6 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
         s->tick -= count;
         frames -= count;
+        event -= count;
     }
 }

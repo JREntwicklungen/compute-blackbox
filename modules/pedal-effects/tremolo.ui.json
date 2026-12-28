@@ -1,9 +1,11 @@
 {
   "version": 2,
-  "primary": ["RATE", "DIVISION", "DEPTH", "WAVE", "MODE", "WIDTH"],
+  "primary": ["RATE", "SYNC", "DEPTH", "WAVE", "MODE", "WIDTH"],
   "controls": {
-    "RATE": {"widget":"slider"},
+    "RATE": {"visible":["SYNC ENABLE",0],"widget":"slider"},
+    "SYNC": {"visible":["SYNC ENABLE",1]},
     "DEPTH": {"widget":"slider"},
     "WIDTH": {"visible":["MODE",1],"widget":"slider"}
-  }
+  },
+  "setup": {"sync":"SYNC ENABLE","fields":["RETRIG"]}
 }

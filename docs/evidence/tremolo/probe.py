@@ -35,16 +35,18 @@ def host(out):
 
     def render(samples, *, mode=0, wave=0, rate=40, depth=100, width=100,
                sync=0., edits=None, block=8):
+        clocks = {0.: (0, 120), 2.: (3, 120), 6.: (4, 180), 50.: (12, 250)}
         state = (ctypes.c_uint32 * (STATE_BYTES // 4))()
         buf = (ctypes.c_int32 * len(samples))(*samples)
         p = bytearray(44)
         p[:5] = bytes((rate, depth, wave, mode, width))
-        struct.pack_into("<f", p, 28, sync)
         p[16] = 1
         for i in range(0, len(samples)//2, block):
             if edits and i in edits:
                 p[:5], sync = edits[i]
-                struct.pack_into("<f", p, 28, sync)
+            division, p[17] = clocks[sync]
+            p[5] = (division | 32) if division else 0
+            struct.pack_into("<f", p, 28, sync)
             process(state, bytes(p), ctypes.byref(buf, 8*i), min(block, len(samples)//2-i))
             p[16] = 0
         return array("i", buf)
