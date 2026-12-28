@@ -219,6 +219,12 @@ INL void configure(Classic *s, const uint8_t *p, const float *f)
     c->rail2 *= CAL(SATURATION_RAIL);
     c->limit_gain = 1.f/(c->emitter_r + rc2);
     c->output_gain = .68f*CAL(COLLECTOR_SCALE);
+    // Fixed post-Q2 trim to match HM2 at factory defaults. Keep the
+    // offline circuit fit in the original capture's voltage scale.
+#ifdef CLASSIC_HOST_FIT
+    if (!f)
+#endif
+        c->output_gain *= .68198509f;
 
     // Loaded 470k audio pot and output coupling. Fit endpoint poles on
     // the two buffered series; interpolate across the wiper travel.
@@ -299,9 +305,9 @@ INL float pickup(Classic *s, float x, unsigned transistor, float amount)
     // The buffer HP and this shelf never run together. Their shared
     // integrator is reset at every BUFFER transition.
     // Keep the v2 pole. At full recovery the tilt runs from -7.5 dB
-    // at DC to +6 dB at the top, independent of the FUZZ setting.
+    // at DC to +12 dB at the top, independent of the FUZZ setting.
     float low_band = low(recovered, &s->cutoff, pole(2200.f, 48000.f));
-    return recovered + amount*(.99526231f*recovered - 1.57356581f*low_band);
+    return recovered + amount*(2.98107171f*recovered - 3.55937520f*low_band);
 }
 
 INL float buffer(Classic *s, float x, const float *f)

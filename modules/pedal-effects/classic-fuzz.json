@@ -1,7 +1,7 @@
 {
   "id": "0x43465A5A",
   "name": "CLASSIC FUZZ",
-  "version": 5,
+  "version": 6,
   "category": "DRV",
   "abi_minor": 6,
   "raw_input": true,
