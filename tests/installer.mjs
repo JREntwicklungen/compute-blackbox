@@ -57,9 +57,9 @@ const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
 const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-// The fixed build is the default, with an explicit rollback to 0.9.4.
+// The current release is the default, with an explicit rollback to 0.9.4.
 const rollback="0.9.4";
-assert.equal(defaultBuild,"0.9.5-fix");
+assert.equal(defaultBuild,"0.9.6");
 assert.equal(defaultBuild,candidate);
 for (const modern of [false,true,null]) for (const previous of [0,1])
   await assert.rejects(loadBuild("0.9.5",modern,previous),/Withdrawn/);
@@ -68,7 +68,8 @@ for(const modern of [false,true]) {
   const prior=await loadBuild(rollback,modern);
   assert.equal(prior.build,"e15353f4ad16");
   assert.equal((await (await loadBuild(rollback,null)).packageFor(modern)).sha256,prior.sha256);
-  assert.equal(active.build,"d3de6d7ed4eb");
+  assert.equal(active.build,"f6224d7764ba");
+  assert.equal((await loadBuild("0.9.5-fix",modern)).build,"d3de6d7ed4eb");
   assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
   assert.equal((await loadBuild("0.9.1",modern)).build,"b5342d6d7c21");

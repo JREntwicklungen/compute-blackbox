@@ -19,7 +19,7 @@ Read the [firmware catalog](../web/catalog.js) for the single published `default
 
 Set [COMPUTE_VERSION](../firmware/core/version.h) once and commit the inputs. Run `python3 tools/stage_firmware.py` to replace the current pair and archive its predecessor for recovery. Use `--refresh-build` only for an explicitly requested rebuild. Run `python3 tools/agent_checks.py installer` for targeted offline installer verification with the current published application. See [release workflow](../.agents/skills/compute-release/SKILL.md) and [factory tests](MIGRATION-ENGINEERING.md#nor-and-stock-ota).
 
-[0.9.5-fix](evidence/095-fix/README.md) is the recommended pair. The explicit 0.9.4 link offers rollback. Keep the withdrawn 0.9.5 reference on main for byte comparisons. The installer and Pages export exclude it.
+[0.9.6](../web/firmware/0.9.6/manifest.json) is the recommended pair. The explicit 0.9.4 link offers rollback. Keep the withdrawn 0.9.5 reference on main for byte comparisons. The installer and Pages export exclude it.
 
 USB and Bluetooth use the existing capabilities command (op 9). Bit 7 of payload byte 6 at index 0 advertises index 1. Its reply is ASCII `COMPUTE|version|profile|layout|ABI|build` without a terminator. Read the protocol ID separately from the M-UPGRADE or GATT handshake. A missing or malformed page leaves the installed version unknown. This query requires no Flash access. Package selection uses OTA compatibility and the physical JLFS check during migration. MIDI port labels only affect probe order.
 
