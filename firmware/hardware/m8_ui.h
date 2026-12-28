@@ -821,9 +821,9 @@ static __attribute__((noinline,minsize)) void edit_view(void)
     for (unsigned i=0;i<FX_ROWS && view.first+i<view.end;++i) {
         unsigned k=view.items[view.first+i];
         if (k>=FX_BACK || (k<total && fx_step_index(inst,k)==0)) {
-            const char *label=k==FX_BACK ? "< BACK" : k>FX_BACK ? fx_menu_name(&view,k-FX_BACK) : "SEQUENCER";
+            const char *label=k==FX_BACK ? "< BACK" : k>FX_BACK ? fx_menu_name(&view,k-FX_BACK) : fx_graph_title(inst);
             uint16_t fg=k==fx_field ? color : WHT, bg=k==fx_field ? UI_CARD : BLK;
-            cell(2+i,0,210,label,MEDIUM,fg,bg,FLAT);
+            cell(2+i,0,210,label ? label : "SEQUENCER",MEDIUM,fg,bg,FLAT);
             cell(2+i,1,30,k==FX_BACK ? "" : ">",MEDIUM,fg,bg,FLAT);
             continue;
         }

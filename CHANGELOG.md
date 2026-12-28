@@ -1,5 +1,11 @@
 # COMPUTE changelog
 
+## 0.9.6 · GRAPH
+
+- Edit 2–32 LLFX parameters as a graph on the pedal, in Sound Editor and in Demo Editor. Up to ten bands fit on one pedal screen.
+- PITSCHMASCHINE v16 uses GRAPH with the original sequencer layout, patterns, sound and preset coordinates.
+- ABI 1.6, LIB6 and LLP6 are unchanged. Existing installations can update without reinstalling the Basic Pack.
+
 ## 0.9.5-fix · Adaptive DMA recovery
 
 - Clear volatile graph history at boot. An explicit edit blocked by earlier failures can retry through muted admission with the existing cooldown and resource checks.

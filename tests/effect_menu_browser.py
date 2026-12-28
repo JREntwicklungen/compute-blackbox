@@ -25,6 +25,8 @@ class MenuPedal(EventPedal):
         data = self.process.stdout.read(length)
         if body[0] == 38:
             self.rev += 1
+            if body[6]&128:  # BLE quick edit omits the transaction header
+                return [0,*self.rev.to_bytes(4,"little"),*data[4:]]
         return [*body[:7], 0, *data]
 
 
@@ -52,6 +54,22 @@ def test(browser, path, mobile):
             widget.select_option(value)
             wait_for_write(widget,revision)
 
+        if Path(path).stem.startswith("graph"):
+            count=int(Path(path).stem[5:])
+            eq=count in (5,10)
+            row=block.locator(".pitch-steps.graph")
+            expect(row.locator(".pitch-step")).to_have_count(count)
+            expect(block.get_by_text("BANDS" if eq else "TIMES",exact=True)).to_be_visible()
+            assert row.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")==(count if count<=10 else 8)
+            first=row.locator("label").first
+            expect(first.locator("span")).to_have_text("31" if eq else "Pulse 0")
+            assert first.evaluate("el=>getComputedStyle(el,'::before').top")==("61px" if eq else "95px")
+            slider=first.locator("input")
+            expect(slider).to_have_attribute("step","1" if eq else "2")
+            revision=pedal.rev
+            slider.press("ArrowRight")
+            wait_for_write(slider,revision)
+            expect(first.locator("output")).to_have_text("+1 dB" if eq else "6 ms")
         if Path(path).stem.lower() in {"elady", "phaser", "flanger", "ring-mod", "chorus-bbd", "chorus-ensemble", "poly24"}:
             data=Path(path).read_bytes()
             labels=[data[68+24*i:80+24*i].rstrip(b"\0").decode() for i in range(data[32])]

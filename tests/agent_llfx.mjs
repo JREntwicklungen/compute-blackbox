@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
-import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresWidgetHints, requiresReferences, requiresPanelUI, panelButton,
+import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresGraph, requiresWidgetHints, requiresReferences, requiresPanelUI, panelButton,
         realFft2048Declared, splitFft256Declared, asyncDuckDeclared, libraryName} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
@@ -45,7 +45,8 @@ for (const row of modules) {
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
   if(row.uiVersion!==4) assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
   else assert.equal(bytes[6],6,row.file);
-  if (bytes[6]===6) assert.equal(row.minFirmware,"0.9.0",row.file);
+  if (requiresGraph(bytes)) assert.equal(row.minFirmware,"0.9.6",row.file);
+  else if (bytes[6]===6) assert.equal(row.minFirmware,"0.9.0",row.file);
   else if (requiresWidgetHints(bytes)) assert.equal(row.minFirmware,"0.8.9",row.file);
   else if (bytes[6]===5) assert.equal(row.minFirmware,"0.8.8",row.file);
   else if (requiresReferences(bytes)) assert.equal(row.minFirmware,"0.8.1",row.file);

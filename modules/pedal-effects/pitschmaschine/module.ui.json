@@ -25,7 +25,7 @@
       ]
     },
     {
-      "view": "sequence"
+      "view": "graph"
     },
     {
       "title": "OUTPUT",
@@ -37,11 +37,12 @@
       "panel": "inline"
     }
   ],
-  "sequence": {
+  "graph": {
     "pattern": "PATTERN",
     "length": "STEPS",
     "playhead": true,
-    "steps": [
+    "numbered": true,
+    "columns": [
       "STEP 01",
       "STEP 02",
       "STEP 03",

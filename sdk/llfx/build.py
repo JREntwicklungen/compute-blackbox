@@ -133,6 +133,11 @@ def editor_metadata(editor, names, hidden, only):
 
 def presentation(spec, ui, names, meta):
     """Expand UI 2/3 once. Reuse LMD1 ranks and predicates on both hosts."""
+    if ui and "graph" in ui:
+        graph = ui["graph"]
+        if ("sequence" in ui or not isinstance(graph, dict) or "steps" in graph or
+                not isinstance(graph.get("columns"), list) or not all(isinstance(n,str) for n in graph["columns"])):
+            raise ValueError("use one graph with a column list")
     if ui is None or ui.get("version", 1) == 1:
         return meta, ui
     if ui["version"] not in (2, 3, 4) or "primary" not in ui:
@@ -155,6 +160,9 @@ def presentation(spec, ui, names, meta):
                     raise ValueError("a reference inherits only its field's visibility")
                 placements.append((item["ref"], parent, len(order)))
                 continue
+            elif item == {"view": "graph"} and "graph" in ui:
+                fields = ui["graph"]["columns"]
+                views.append(fields)
             elif item == {"view": "sequence"} and "sequence" in ui:
                 fields = ui["sequence"]["steps"]
                 views.append(fields)
@@ -178,7 +186,7 @@ def presentation(spec, ui, names, meta):
                         rules.append(rule)
                 visible[name] = rules
     visit(ui["primary"], 0, [])
-    if "sequence" in ui:
+    if "sequence" in ui or "graph" in ui:
         if len(views) != 1 or not views[0] or any(visible[name] != visible[views[0][0]] for name in views[0]):
             raise ValueError("use one sequence view with shared visibility")
     setup = ui.get("setup", {})
@@ -215,7 +223,7 @@ def ui_metadata(spec, ui, names, condition):
         if not isinstance(obj, dict) or set(obj) - set(allowed):
             raise ValueError(f"unknown UI keys in {obj!r}")
     tree = ui.get("version") in (2, 3, 4)
-    keys(ui, ("version", "sections", "controls", "sequence") + (("primary", "setup", "primary_setup", "placements") if tree else ()))
+    keys(ui, ("version", "sections", "controls", "sequence", "graph") + (("primary", "setup", "primary_setup", "placements") if tree else ()))
     controls = ui.get("controls", {})
     if set(controls) - set(names):
         raise ValueError("unknown UI control")
@@ -251,6 +259,15 @@ def ui_metadata(spec, ui, names, condition):
                     raise ValueError(f"invalid or repeated section member {field}")
                 membership[field] = len(groups)
     seq = ui.get("sequence")
+    title = b""
+    if "graph" in ui:
+        graph = ui["graph"]
+        seq = dict(graph)
+        seq["steps"] = seq.pop("columns")
+        if graph.get("numbered") is True:
+            del seq["numbered"]  # existing numbered SEQUENCER encoding
+        else:
+            title = label(seq.pop("title", ""), 16).rstrip(b"\0") + b"\0"
     binding = bytes(20)
     if seq is not None:
         keys(seq, ("pattern", "steps", "free_rate", "hold", "hold_retrig", "length", "playhead"))
@@ -281,10 +298,10 @@ def ui_metadata(spec, ui, names, condition):
             minimum, maximum, stride = limits(seq["length"])
             if minimum < 2 or maximum != len(steps) or stride != 1:
                 raise ValueError("invalid sequence length range")
-        if factory and not length and not playhead:
+        if factory and not length and not playhead and not title:
             binding = bytes(roles+refs)
         else:
-            binding = bytes(roles+[length,len(refs),int(playhead)]+refs)
+            binding = bytes(roles+[length,len(refs),int(playhead) | (len(title)<<1)]+refs)
     elif spec.get("metadata", {}).get("sequence_controls"):
         raise ValueError("supply bindings for the sequence service")
     # Leading type-3 rows insert the original field before a canonical rank.
@@ -304,10 +321,15 @@ def ui_metadata(spec, ui, names, condition):
     fields = bytearray()
     for i, name in enumerate(names):
         ctl = controls.get(name, {})
-        keys(ctl, (("alternate",) if ui.get("version") in (3, 4) else ()) + ("widget", "editable", "limit", "service") + (("visible",) if tree else ()))
+        keys(ctl, (("alternate",) if ui.get("version") in (3, 4) else ()) + ("widget", "editable", "limit", "service", "zero") + (("visible",) if tree else ()))
         widget = ("auto", "slider", "select", "semitones",
                   "knob", "bipolar", "toggle", "segmented").index(ctl.get("widget", "auto"))
         p = spec["parameters"][i]
+        if "zero" in ctl:
+            zero = ctl["zero"]
+            if not title or i+1 not in refs or type(zero) is not int or not p["min"] <= zero <= p["max"]:
+                raise ValueError("zero must be a graph column coordinate within its range")
+            rules += struct.pack("<BBIH", i, 5, 0, zero)
         if widget == 3 and (p["min"],p["max"],p["step"]) != (0,48,1):
             raise ValueError("signed pitch requires the sequence port's 0..48 encoding")
         if widget in (2, 7) and not p.get("choices"):
@@ -350,8 +372,8 @@ def ui_metadata(spec, ui, names, condition):
             rules += struct.pack("<BBBBHH", i, kind, ref, mask, match, maximum)
     if len(groups)>32 or len(rules)//8>255:
         raise ValueError("too many UI sections or rules")
-    extended_seq = seq is not None and not (factory and not length and not playhead)
-    data = bytes([len(groups) | (64 if tree else 0) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules + aliases
+    extended_seq = seq is not None and not (factory and not length and not playhead and not title)
+    data = bytes([len(groups) | (64 if tree else 0) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules + aliases + title
     return data + struct.pack("<H",len(data)+2)
 
 
@@ -445,7 +467,8 @@ def module_metadata(spec, ui=None):
         if spec["abi_minor"] != 6:
             raise ValueError("UI 4 requires ABI 1.6")
         only = ui.pop("editor_only", [])
-        editor = editor_metadata(ui.pop("editor"), names, meta.get("hidden", []), only)
+        excluded = meta.get("hidden", []) + ui.get("graph", {}).get("columns", [])
+        editor = editor_metadata(ui.pop("editor"), names, excluded, only)
     order = meta.get("order", names)
     if spec["abi_minor"] not in (4, 5, 6) or len(set(names)) != len(names) or sorted(names) != sorted(order):
         raise ValueError("metadata requires packed controls and a unique display order")

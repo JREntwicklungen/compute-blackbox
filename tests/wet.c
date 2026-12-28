@@ -758,6 +758,7 @@ int main(int argc, char **argv)
     return test_pitch_chain(argv);
 #endif
 #ifdef TEST_PITSCH
+    if (argc==3 && !strcmp(argv[1],"--graph")) return test_graph(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--sequence32")) return test_sequence32(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--ui-probe")) return test_ui_probe(argv[2]);
     assert(argc==2);

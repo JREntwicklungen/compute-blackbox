@@ -49,6 +49,30 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder/"module.ui.json").write_text(json.dumps(layout))
     build(folder/"module.json",folder/"probe.c",Path(sys.argv[1]).with_name("sequence32.llfx"),[],None)
 
+    # UI-only fixtures. All labels, units and wire values live in descriptors.
+    for count in (2, 5, 10, 32):
+        eq=count in (5,10)
+        bands=["31","63","125","250","500","1k","2k","4k","8k","16k"][::10//count] if eq else cells[:count]
+        params=[dict(param(n,24),default=12,choices=[f"{v:+d} dB" for v in range(-12,13)]) if eq
+                else dict(param(n,6),min=2,default=4,step=2,unit="ms") for n in reversed(bands)]
+        probe_spec=dict(generic,abi_minor=5,parameters=params,id=hex(0x47520000+count),name=f"GRAPH {count}")
+        graph={"title":"BANDS" if eq else "TIMES","columns":bands}
+        layout={"version":2,"primary":[{"view":"graph"}],"graph":graph,
+                "controls":{n:{"widget":"bipolar"} for n in bands} if eq else {}}
+        if count==32:
+            layout["controls"][bands[-1]]={"zero":5}
+            graph.update(length="Count",playhead=True)
+            params.append(dict(param("Count",32),min=2,default=32))
+            layout["primary"].append("Count")
+        for invalid in [dict(layout,sequence=ui["sequence"]),dict(layout,graph=dict(graph,title="")),
+                        dict(layout,controls={bands[0]:{"zero":65536}})]:
+            try: module_metadata(probe_spec,invalid)
+            except ValueError: pass
+            else: raise AssertionError("invalid graph accepted")
+        (folder/"module.json").write_text(json.dumps(probe_spec))
+        (folder/"module.ui.json").write_text(json.dumps(layout))
+        build(folder/"module.json",folder/"probe.c",Path(sys.argv[1]).with_name(f"graph{count}.llfx"),[],None)
+
 # UI 2 reuses the LMD1 ranks and predicates even for nested groups.
 tree = {"version":2, "primary":["Motion", {"title":"PATCH","editor":"PERFORMANCE",
         "visible":["Motion",1],"fields":["Bank",{"title":"ADVANCED","fields":["Trigger"]}]},

@@ -297,7 +297,31 @@ In the module manifest, give SUB two values, optionally labeled with
 Use codes 4–7 only with firmware and editor clients that accept them.
 Earlier firmware and the current Sound Editor reject these codes.
 
-### Onboard sequence editor
+### GRAPH and the onboard sequence editor
+
+COMPUTE 0.9.6 adds one named GRAPH per packed LLFX. Reference 2–32
+descriptors in display order. For example, in `module.ui.json`
+
+```json
+{"version":2,"primary":[{"view":"graph"}],
+ "graph":{"title":"BANDS","columns":["Low","Mid","High"]},
+ "controls":{"Low":{"widget":"bipolar"},"Mid":{"widget":"bipolar"},"High":{"widget":"bipolar"}}}
+```
+
+Title accepts 1–15 printable ASCII characters. Each column uses the
+descriptor label and value scale. Use `bipolar` for a centered scale or
+`"zero":6` in a control for an asymmetric origin at wire coordinate 6.
+Other columns start at the minimum unless their unit defines zero.
+The pedal fits up to ten bands and pages longer graphs eight at a time.
+Use the same visibility for every column. In UI 4 leave them out of editor
+blocks. The optional `length`, `playhead` and factory bindings work as below.
+Use `"numbered":true` in place of the title for the existing SEQUENCER view
+and binary encoding. The previous `sequence` syntax remains supported.
+
+In the extended header, byte 8 retains playhead in bit 0. Bits 1–7 encode
+the byte length of the optional NUL-terminated graph title after the aliases.
+Only an explicit origin needs a rule, `[field,5,0,0,0,0,zeroLo,zeroHi]`.
+
 
 A packed module may put 2–32 unique parameter names in `sequence.steps`
 in playback order. Each field keeps its descriptor range, increment, choices,

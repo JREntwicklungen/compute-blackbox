@@ -93,6 +93,46 @@ static int test_sequence32(const char *path)
     return 0;
 }
 
+static int test_graph(const char *path)
+{
+    unsigned n=read_file(path,fx_transfer,sizeof fx_transfer);
+    memset(nor,0xff,sizeof nor);
+    store_supported=require_drained=1;
+    assert(!llp_boot() && !store_mount() && !fx_validate(fx_transfer,n));
+    assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,n,0));
+    assert(!fx_install(fx_transfer,n,0,0));
+    FxInstance *inst=fx_live.slot[0];
+    unsigned count=fx_seq_capacity(inst), first=count-1;
+    int eq=count==5 || count==10;
+    assert(!strcmp(fx_graph_title(inst),eq ? "BANDS" : "TIMES"));
+    panel_effect_open(0);
+    fx_field=first;
+    keys_at(KEY_PUSH,100); keys_at(0,160);
+    assert(page==SEQUENCE_VIEW && seq_current() && seq.length==count);
+    sequence_draw(200);
+    unsigned pixels=ui_pixels;
+    sequence_draw(300);
+    assert(ui_pixels==pixels);
+    seq_click(); panel_adjust(1,0);
+    assert(fx_get(inst,first)==(eq ? 13 : 6));
+    seq_click(); panel_adjust(-1,0);
+    sequence_draw(400);
+    assert(seq.cursor==first && seq.steps[first]==0);
+    if (eq) {
+        assert(!strcmp(fx_choice(inst->image,first,13),"+1 dB"));
+        assert(framebuffer[127][1]==UI_TRACK && framebuffer[127][239]==UI_TRACK);
+    } else assert(framebuffer[count==32 ? 93 : 196][239]==UI_TRACK);
+    ps_edit(0,eq ? 0 : 2);
+    seq_exit();
+    assert(!llp_save(0,1));
+    ps_edit(first,eq ? 1 : 2);
+    assert(!llp_apply(0));
+    assert(fx_get(fx_live.slot[0],first)==(eq ? 13 : 6));
+    assert(fx_get(fx_live.slot[0],0)==(eq ? 0 : 2));
+    printf("PASS GRAPH %u columns, PARA, editor and preset recall\n",count);
+    return 0;
+}
+
 static int test_pitsch_host(const char *path)
 {
     unsigned n=read_file(path,fx_transfer,sizeof fx_transfer);

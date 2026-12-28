@@ -10,7 +10,8 @@ static void sequence_draw(uint32_t now)
 {
     static uint32_t updated;
     static unsigned old_resize,old_mode,old_cursor,old_length,old_page;
-    static unsigned old_value[8],old_style[8];
+    static uint16_t old_value[10],old_max[10];
+    static uint8_t old_style[10];
     static int old_head;
     int fresh=ui_screen!=SEQ_SCREEN;
     if (!fresh && !panel_dirty && now-updated<50) return;
@@ -18,8 +19,10 @@ static void sequence_draw(uint32_t now)
     updated=now;
     ui_screen=SEQ_SCREEN;
     panel_dirty=0;
-    unsigned first=seq.cursor/8*8;
-    unsigned end=first+8<seq.length ? first+8 : seq.length;
+    const char *title=fx_graph_title(seq.inst);
+    unsigned columns=title && seq.capacity<=10 ? seq.capacity : 8;
+    unsigned first=seq.cursor/columns*columns;
+    unsigned end=first+columns<seq.length ? first+columns : seq.length;
     int clear=fresh;
     uint16_t color=llfx_categories[seq.inst->category].color;
     if (clear) {
@@ -29,7 +32,7 @@ static void sequence_draw(uint32_t now)
     {
         unsigned field=seq.steps[seq.cursor];
         unsigned v=fx_display_value(seq.inst,field);
-        if (clear || old_cursor!=seq.cursor || old_value[seq.cursor%8]!=v || old_mode!=seq.mode) {
+        if (clear || old_cursor!=seq.cursor || old_value[seq.cursor-first]!=v || old_mode!=seq.mode) {
             char num[8], val[24]={0};
             seq_digits(num,seq.cursor+1);
             FxControl c=fx_view_control(seq.inst,field);
@@ -38,48 +41,66 @@ static void sequence_draw(uint32_t now)
                 unsigned n=0; while (val[n]) ++n;
                 memcpy(val+n," ST",4);
             }
-            const char *choice=fx_choice(seq.inst->image,field,v);
+            const char *choice=fx_panel_choice(seq.inst,field,v,val);
             const char *s=choice ? choice : val;
             uint16_t ink=seq.mode==SEQ_VALUE ? SEQ_ORANGE : color;
-            ft_box(0,4,70,num,&FT_NM,ink,BLK,1);
-            const op_font *face=ft_width(&FT_NM,s)<=166 ? &FT_NM : &FT_MD;
-            lcd_rect(70,0,170,32,BLK);
-            ft_box(70,4,170,s,face,WHT,BLK,1);
+            unsigned split=title ? 110 : 70;
+            ft_box(0,4,split,title ? (const char *)fx_param(seq.inst->image,field) : num,
+                   title ? &FT_SM : &FT_NM,ink,BLK,1);
+            const op_font *face=title ? &FT_SM : ft_width(&FT_NM,s)<=166 ? &FT_NM : &FT_MD;
+            if (!title) lcd_rect(split,0,240-split,36,BLK);
+            ft_box(split,4,240-split,s,face,WHT,BLK,1);
         }
         int head=(fx_live.enabled & (1u<<fx_selected)) ? fx_seq_playhead(seq.inst) : -1;
-        for (unsigned j=0;j<8;++j) {
-            unsigned k=first+j,x=j*30,style=k>=end ? 0 : k!=seq.cursor ? 1 : seq.mode==SEQ_VALUE ? 3 : 2;
+        for (unsigned j=0;j<columns;++j) {
+            unsigned x=j*240/columns,w=(j+1)*240/columns-x;
+            unsigned k=first+j,style=k>=end ? 0 : k!=seq.cursor ? 1 : seq.mode==SEQ_VALUE ? 3 : 2;
             unsigned f=style ? seq.steps[k] : 0;
             unsigned value=style ? fx_display_value(seq.inst,f) : 0;
-            if (clear || first!=old_page || style!=old_style[j] || value!=old_value[j]) {
+            FxControl c=fx_view_control(seq.inst,f);
+            if (title && (clear || first!=old_page || !!style!=!!old_style[j])) {
+                // Stagger narrow labels so three-digit frequencies fit at 24 px.
+                unsigned pad=w<32 ? 10 : 0, left=j ? pad : 0;
+                ft_box(x-left,pad && (j&1) ? 21 : 37,w+left+pad,
+                       style ? (const char *)fx_param(seq.inst->image,f) : "",&FT_SM,WHT,BLK,1);
+            }
+            if (clear || first!=old_page || style!=old_style[j] || value!=old_value[j] || c.max!=old_max[j]) {
                 uint16_t bg=style>=2 ? UI_CARD : BLK;
-                lcd_rect(x,54,30,147,bg);
+                lcd_rect(x,54,w,147,bg);
                 if (style) {
-                    FxControl c=fx_view_control(seq.inst,f);
-                    unsigned zero=fx_signed_control(seq.inst,f) ? 24 : c.unit==LLFX_UNIT_PITCH_ST ? 50 :
-                                  (c.unit==LLFX_UNIT_DRY || c.unit==LLFX_UNIT_WET) ? LLFX_LEVEL_UNITY : c.min;
+                    const uint8_t *u=fx_ui(seq.inst->image), *origin=fx_ui_rule(seq.inst,f,UI_ZERO);
+                    // Twice the origin keeps a midpoint between two integer values exact.
+                    unsigned zero=origin ? 2*fx_u16(origin+6) :
+                                  u && u[ui_header(u)+2*f+1]==UI_BIPOLAR ? c.min+fx_control(seq.inst->image,f).max :
+                                  fx_signed_control(seq.inst,f) ? 48 : c.unit==LLFX_UNIT_PITCH_ST ? 100 :
+                                  (c.unit==LLFX_UNIT_DRY || c.unit==LLFX_UNIT_WET) ? 2*LLFX_LEVEL_UNITY : 2*c.min;
                     unsigned span=c.max-c.min;
-                    if (zero<c.min || zero>c.max) zero=c.min;
+                    if (zero>2*c.max) zero=2*c.max;
                     unsigned y=span ? 196-138*(value-c.min)/span : 196;
-                    unsigned base=span ? 196-138*(zero-c.min)/span : 196;
-                    lcd_rect(x,base,30,1,UI_TRACK);
+                    unsigned base=span ? 196-69*(zero-2*c.min)/span : 196;
+                    lcd_rect(x,base,w,1,UI_TRACK);
                     uint16_t ink=style==3 ? SEQ_ORANGE : style==2 ? color : (color>>1)&0x7bef;
-                    lcd_rect(x+4,y<base ? y : base,22,1+(y<base ? base-y : y-base),ink);
+                    lcd_rect(x+4,y<base ? y : base,w-8,1+(y<base ? base-y : y-base),ink);
                 }
             }
-            if (clear || old_length!=seq.length || first!=old_page || ((int)k==head)!=((int)k==old_head))
-                lcd_rect(x+3,203,24,5,style && (int)k==head ? WHT : BLK);
+            if (first!=old_page || (style && (int)k==head)!=(!clear && old_style[j] && (int)k==old_head))
+                lcd_rect(x+3,203,w-6,5,style && (int)k==head ? WHT : BLK);
+            old_max[j]=c.max;
             old_style[j]=style;
             old_value[j]=value;
         }
         old_head=head;
         if (clear || first!=old_page || old_length!=seq.length || old_resize!=seq.resizing) {
-            char text[20];
-            char *p=seq_digits(text,first+1); *p++='-';
-            p=seq_digits(p,end); memcpy(p," /",3);
-            ft_box(0,215,80,text,&FT_SM,WHT,BLK,1);
-            seq_digits(text,seq.length);
-            ft_box(80,215,39,text,&FT_SM,seq.resizing ? BLK : WHT,seq.resizing ? SEQ_ORANGE : BLK,1);
+            if (title && !seq.length_ref && seq.capacity<=columns && ft_width(&FT_SM,title)<=124)
+                ft_box(0,215,124,title,&FT_SM,WHT,BLK,1);
+            else {
+                char text[20];
+                char *p=seq_digits(text,first+1); *p++='-';
+                p=seq_digits(p,end); memcpy(p," /",3);
+                ft_box(0,215,80,text,&FT_SM,WHT,BLK,1);
+                seq_digits(text,seq.length);
+                ft_box(80,215,39,text,&FT_SM,seq.resizing ? BLK : WHT,seq.resizing ? SEQ_ORANGE : BLK,1);
+            }
             old_resize=seq.resizing;
         }
     }

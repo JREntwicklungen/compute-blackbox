@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // LMD1 foreground presentation trailer, following all migration rows.
-enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8, UI_REF=3, UI_ALT=4 };
+enum { UI_TREE=64, UI_BEHAVIOR=62, UI_SETUP=63, UI_HEADER=22, UI_SECTION=17, UI_RULE=8, UI_REF=3, UI_ALT=4, UI_ZERO=5 };
 enum { UI_SELECT=2, UI_SEMITONES, UI_KNOB, UI_BIPOLAR, UI_TOGGLE, UI_SEGMENTED };
 static __attribute__((noinline)) const uint8_t *fx_ui(const uint8_t *p)
 {
@@ -37,8 +37,8 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
     unsigned required=end+2*count+UI_SECTION*ui_groups(u)+UI_RULE*u[1]+2;
     int tree=u[0]&UI_TREE;
     if (size<required) return FX_FORMAT;
-    if (ext && (u[7]<2 || u[7]>32 || u[8]>1 ||
-        (u[8] && (!fx_state_bytes(p) || p[35] || fx_nam(p))))) return FX_FORMAT;
+    if (ext && (u[7]<2 || u[7]>32 || (u[8]>>1)>16 ||
+        ((u[8]&1) && (!fx_state_bytes(p) || p[35] || fx_nam(p))))) return FX_FORMAT;
     if (ext && u[6]) {
         if (u[6]>count) return FX_FORMAT;
         const uint8_t *len=fx_param(p,u[6]-1);
@@ -90,7 +90,10 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
             required+=16;
         }
     }
-    if (size!=required) return FX_FORMAT;
+    unsigned title=ext ? u[8]>>1 : 0;
+    if (size!=required+title || (title && (title<2 || u[size-3]))) return FX_FORMAT;
+    for (unsigned i=required-2;i<size-3;++i)
+        if (u[i]<32 || u[i]>126) return FX_FORMAT;
     unsigned foot=0, refs=0;
     const uint8_t *placements=d;
     for (unsigned i=0;i<u[1];++i,d+=UI_RULE) {
@@ -104,6 +107,17 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
                 if (!(ext && (j==7 || j==8)) && u[j]==d[0]+1) return FX_FORMAT;
             for (const uint8_t *r=placements;r<d;r+=UI_RULE)
                 if (r[0]==d[0] && ui_menu(groups,r[2])==menu) return FX_FORMAT;
+            continue;
+        }
+        if (d[1]==UI_ZERO) {
+            if (!title || d[0]>=count || fx_u32(d+2)) return FX_FORMAT;
+            unsigned j=first;
+            while (j<end && u[j]!=d[0]+1) ++j;
+            if (j==end) return FX_FORMAT;
+            for (const uint8_t *r=placements;r<d;r+=UI_RULE)
+                if (r[1]==UI_ZERO && r[0]==d[0]) return FX_FORMAT;
+            const uint8_t *c=fx_param(p,d[0]);
+            if (fx_u16(d+6)<fx_u16(c+12) || fx_u16(d+6)>fx_u16(c+14)) return FX_FORMAT;
             continue;
         }
         if (d[1]==2) for (unsigned j=0;j<refs;++j)
@@ -183,10 +197,17 @@ static unsigned fx_seq_length_ref(const FxInstance *inst)
     return u && (u[0]&128) ? u[6] : 0;
 }
 
+static const char *fx_graph_title(const FxInstance *inst)
+{
+    const uint8_t *u=fx_ui(inst->image);
+    unsigned n=u && (u[0]&128) ? u[8]>>1 : 0;
+    return n ? (const char *)fx_labels_end(inst->image)-4-n : NULL;
+}
+
 static int fx_seq_playhead(const FxInstance *inst)
 {
     const uint8_t *u=fx_ui(inst->image);
-    return u && (u[0]&128) && u[8] ? (int)*(volatile uint8_t *)inst->state-1 : -1;
+    return u && (u[0]&128) && (u[8]&1) ? (int)*(volatile uint8_t *)inst->state-1 : -1;
 }
 
 static __attribute__((noinline)) int fx_step_index(const FxInstance *inst,unsigned field)
