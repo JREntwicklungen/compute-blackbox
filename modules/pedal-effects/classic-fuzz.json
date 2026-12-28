@@ -1,7 +1,7 @@
 {
   "id": "0x43465A5A",
   "name": "CLASSIC FUZZ",
-  "version": 9,
+  "version": 10,
   "category": "DRV",
   "abi_minor": 6,
   "raw_input": true,
@@ -11,7 +11,7 @@
   "latency_frames": 1,
   "parameters": [
     {"name":"FUZZ", "bits":8, "min":0, "max":100, "default":50, "step":1},
-    {"name":"TONE", "bits":8, "min":0, "max":100, "default":50, "step":1},
+    {"name":"TONE", "bits":8, "min":0, "max":100, "default":30, "step":1},
     {"name":"VOLUME", "bits":8, "min":0, "max":100, "default":50, "step":1},
     {"name":"BUFFER", "bits":8, "min":0, "max":1, "default":1, "step":1, "choices":["OFF", "ON"]},
     {"name":"CLEAN UP", "bits":8, "min":0, "max":100, "default":50, "step":1},

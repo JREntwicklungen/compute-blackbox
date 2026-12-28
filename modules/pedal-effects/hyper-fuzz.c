@@ -153,7 +153,9 @@ void llfx_process(void *state, const uint8_t *parameters, int32_t *pcm, unsigned
             configure(s);
         } else s->transition = 64;
     }
-    if (changes & 0x8fe00000u) ramp(&s->volume, audio_pot(p[3])*.67f);
+    // Match HEAVY METAL at factory defaults (-18 dBFS RMS reference).
+    // Both modes share the wet trim. The parallel DI stays at unity at 100.
+    if (changes & 0x8fe00000u) ramp(&s->volume, audio_pot(p[3])*.51028091f);
     ramp(&s->mode, (float)p[4]);
     ramp(&s->mix, .01f*p[5]);
     s->key = key;
