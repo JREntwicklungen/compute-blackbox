@@ -16,6 +16,11 @@ const dsp=b=>{
   return b.subarray(code,code+b.readUInt16LE(28));
 };
 let count=0,labels=0;
+// Compare the ABI-only builds even after a later sound release replaces the active binary.
+const abiOnly={
+  SCHWARZLOCH:"archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx",
+  "MIC PRE":"web/basic/mic-pre.llfx",
+};
 for (const row of previous) {
   assert.equal(row.origin,"COMPUTE");
   assert.ok(Number.isFinite(Date.parse(row.addedAt)));
@@ -24,11 +29,9 @@ for (const row of previous) {
   assert(prior[6]<5 && row.name!=="MIDIMASCHINE");
   const latest=current.find(x=>x.id===row.id),active=dir+latest.file,image=read(active);
   images.set(row.name,image);
-  // Keep the original ABI-only comparison against v11. The subsequent
-  // LOW CUT release changes both the tank input and the control layout.
-  const file=row.name==="SCHWARZLOCH" ? "archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx" : active;
+  const file=abiOnly[row.name] ?? active;
   const b=file===active ? image : read(file);
-  if (file!==active) {
+  if (row.name==="SCHWARZLOCH") {
     const next=describeModule(image);
     assert.equal(next.params[9].name,"LOW CUT");
     assert.deepEqual(next.params[9].choices,Array.from({length:97},(_,i)=>(20+5*i).toFixed(2)+" Hz"));
@@ -49,6 +52,15 @@ for (const row of previous) {
       expected.push(...p.choices);
       labels+=p.choices.length;
     }
+  }
+  if (row.name==="MIC PRE") {
+    assert.equal(image[6],b[6]);
+    assert.deepEqual(describeModule(image).params,describeModule(b).params);
+    const pedal=new DemoPedal();
+    pedal.seed([pedal.install(b)]);
+    pedal.working.slots[0].values=[23,47,81];
+    pedal.install(image);
+    assert.deepEqual(pedal.working.slots[0].values,[23,47,81]);
   }
   if (!row.archived) continue;
   assert.equal(b[6],5);
