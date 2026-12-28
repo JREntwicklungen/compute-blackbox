@@ -60,11 +60,16 @@ SECTIONS {
         *m12-unified/*.o(.text.llp_capture .text.worst_pair .text.fm1_ticks .text.cpu_stamp)
         *m12-modern/*.o(.text.llp_capture .text.worst_pair .text.fm1_ticks .text.cpu_stamp)
         /* Group panel polling and foreground service outside the ALNK and USB cache lines. */
-        *m12-unified/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
-        *m12-modern/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service)
+        *m12-unified/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service .rodata.panel_buttons.key_bits)
+        *m12-modern/*.o(.text.panel_buttons .text.panel_sample .text.adaptive_service .rodata.panel_buttons.key_bits)
         /* Keep the UI helpers and foreground run loop together to reduce ALNK conflicts. */
-        *m12-unified/*.o(.text.run .text.ui_*)
-        *m12-modern/*.o(.text.run .text.ui_*)
+        *m12-unified/*.o(.text.sequence_draw .text.ui_*)
+        *m12-modern/*.o(.text.sequence_draw .text.ui_*)
+        *m12-unified/*.o(.text.run)
+        *m12-modern/*.o(.text.run)
+        /* Keep RAW and attack dispatch out of the hot USB and panel polling sets. */
+        *m12-unified/*.o(.text.fx_input_attack .text.fx_process_raw .text.fx_raw_input_port)
+        *m12-modern/*.o(.text.fx_input_attack .text.fx_process_raw .text.fx_raw_input_port)
         *(.text*) *(.rodata*) *(.xip_cold)
         . = ALIGN(4);
         _etext = .;

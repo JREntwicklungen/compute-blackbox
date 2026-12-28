@@ -99,15 +99,30 @@ static int test_graph(const char *path)
     memset(nor,0xff,sizeof nor);
     store_supported=require_drained=1;
     assert(!llp_boot() && !store_mount() && !fx_validate(fx_transfer,n));
+    if (fx_transfer[32]==9) {
+        const FxInstance probe={.image=fx_transfer};
+        uint8_t *ref=(uint8_t *)fx_graph_title(&probe)-1;
+        assert(*ref==9);
+        for (unsigned i=0;i<4;++i) {
+            *ref=(uint8_t[]){0,1,8,10}[i];
+            ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+            assert(fx_validate(fx_transfer,n)==FX_FORMAT);
+        }
+        *ref=9;
+        ota_wr32(fx_transfer+n-4,fx_crc32(fx_transfer,n-4));
+    }
     assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,n,0));
     assert(!fx_install(fx_transfer,n,0,0));
     FxInstance *inst=fx_live.slot[0];
     unsigned count=fx_seq_capacity(inst), first=count-1;
-    int eq=count==5 || count==10;
+    int eq=count==5 || count==7 || count==10;
     assert(!strcmp(fx_graph_title(inst),eq ? "BANDS" : "TIMES"));
     panel_effect_open(0);
-    fx_field=first;
-    keys_at(KEY_PUSH,100); keys_at(0,160);
+    if (count==7) {
+        assert(page==FX_VIEW && fx_field==7);
+        panel_adjust(1,0);
+    }
+    assert(fx_field==first && !seq.cursor);
     assert(page==SEQUENCE_VIEW && seq_current() && seq.length==count);
     sequence_draw(200);
     unsigned pixels=ui_pixels;
@@ -115,8 +130,32 @@ static int test_graph(const char *path)
     assert(ui_pixels==pixels);
     seq_click(); panel_adjust(1,0);
     assert(fx_get(inst,first)==(eq ? 13 : 6));
-    seq_click(); panel_adjust(-1,0);
+    seq_click();
+    panel_adjust(-1,0);
+    assert(page==FX_VIEW && fx_field==(count==7 ? 7 : inst->image[32]));
+    panel_adjust(1,0);
+    assert(page==SEQUENCE_VIEW && !seq.cursor);
+    panel_adjust(count,0);
+    assert(page==FX_VIEW && fx_field==(count==32 ? 32 : inst->image[32]));
+    if (count==7) {
+        panel_adjust(1,0);
+        assert(fx_field==8);
+        panel_push(); panel_adjust(1,0); panel_push();
+        assert(fx_get(inst,8)==1 && fx_get(inst,first)==13);
+        panel_adjust(-1,0);
+    }
+    panel_adjust(-1,0);
+    assert(page==SEQUENCE_VIEW && seq_current());
     sequence_draw(400);
+    if (count==7) {
+        char label[12];
+        assert(!strcmp(seq_label(first,2,label),"40"));
+        pixels=ui_pixels;
+        ps_edit(8,0);
+        sequence_draw(500);
+        assert(ui_pixels>pixels && ui_pixels-pixels<240*54);
+        assert(!strcmp(seq_label(first,1,label),"31") && fx_get(inst,first)==13);
+    }
     assert(seq.cursor==first && seq.steps[first]==0);
     if (eq) {
         assert(!strcmp(fx_choice(inst->image,first,13),"+1 dB"));
@@ -226,8 +265,15 @@ static int test_pitsch_host(const char *path)
     assert(!micro_apply(inst,&micro_bank.rows[0]) && fx_get(inst,PS_ALGORITHM)==1);
     ps_edit(PS_PATTERN,2);
     assert(!fx_writable(inst,PS_FIRST_STEP) && fx_display_value(inst,PS_FIRST_STEP)==0);
-    panel_effect_open(0); fx_field=PS_FIRST_STEP;
-    panel_push(); seq_click(); seq_adjust(1,0);
+    panel_effect_open(0);
+    panel_adjust(3,0);
+    assert(page==SEQUENCE_VIEW && fx_field==PS_FIRST_STEP);
+    panel_adjust(fx_get(inst,PS_STEPS),0);
+    assert(page==FX_VIEW && fx_field==PS_FEEDBACK);
+    panel_adjust(-1,0);
+    assert(page==SEQUENCE_VIEW && seq.cursor+1==fx_get(inst,PS_STEPS));
+    panel_adjust(-(int)seq.cursor,0);
+    seq_click(); seq_adjust(1,0);
     assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==1);
     seq_exit();
     assert(page==FX_VIEW && fx_get(inst,PS_FIRST_STEP)==1);

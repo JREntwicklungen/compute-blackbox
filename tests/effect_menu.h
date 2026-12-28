@@ -218,7 +218,14 @@ static int test_effect_menu(int count,char **files)
                 panel_push();
                 assert(fx_field==item && !fx_menu);
             }
-            panel_effect_turn(1,0);
+            if (k==view.graph) {
+                assert(page==SEQUENCE_VIEW && seq_current() && !seq.cursor);
+                for (unsigned j=1;j<seq.length;++j) {
+                    panel_adjust(1,0);
+                    assert(page==SEQUENCE_VIEW && seq.cursor==j);
+                }
+            }
+            panel_adjust(1,0);
         }
         assert(fx_field==initial);
         if (!tree && view.count>FX_ROWS) {
@@ -365,9 +372,9 @@ static int test_effect_menu(int count,char **files)
         if (tree && fx_u32(fx_transfer+12)==0x5054534d) {
             fx_put(fx_transfer,inst->value,0,2);
             fx_menu_build(&view,inst);
-            fx_field=fx_seq_ref(inst,4)-1;
-            panel_push();
-            assert(page==SEQUENCE_VIEW);
+            assert(view.graph<view.setup);
+            panel_adjust((int)view.graph-(int)view.cursor,0);
+            assert(page==SEQUENCE_VIEW && fx_field==fx_seq_ref(inst,4)-1);
             menu_frame("sequence");
             panel_adjust(-1,ENC_PARA);
             menu_frame("seq-held");

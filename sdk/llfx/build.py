@@ -259,7 +259,7 @@ def ui_metadata(spec, ui, names, condition):
                     raise ValueError(f"invalid or repeated section member {field}")
                 membership[field] = len(groups)
     seq = ui.get("sequence")
-    title = b""
+    title = selector = b""
     if "graph" in ui:
         graph = ui["graph"]
         seq = dict(graph)
@@ -268,6 +268,16 @@ def ui_metadata(spec, ui, names, condition):
             del seq["numbered"]  # existing numbered SEQUENCER encoding
         else:
             title = label(seq.pop("title", ""), 16).rstrip(b"\0") + b"\0"
+            if "alternate" in seq:
+                source = names.index(seq.pop("alternate"))
+                mode = spec["parameters"][source]
+                if (mode["name"] in seq["steps"] or (mode["min"], mode["max"], mode["step"]) != (0, 1, 1)):
+                    raise ValueError("graph alternate needs a binary selector outside the columns")
+                selector = bytes([source+1])
+                for name in seq["steps"]:
+                    parts = spec["parameters"][names.index(name)].get("lcd_name", name).split("|")
+                    if len(parts)>2 or not all(parts):
+                        raise ValueError("invalid alternate graph label")
     binding = bytes(20)
     if seq is not None:
         keys(seq, ("pattern", "steps", "free_rate", "hold", "hold_retrig", "length", "playhead"))
@@ -301,7 +311,7 @@ def ui_metadata(spec, ui, names, condition):
         if factory and not length and not playhead and not title:
             binding = bytes(roles+refs)
         else:
-            binding = bytes(roles+[length,len(refs),int(playhead) | (len(title)<<1)]+refs)
+            binding = bytes(roles+[length,len(refs),int(playhead) | (len(title)<<1) | (len(selector)<<7)]+refs)
     elif spec.get("metadata", {}).get("sequence_controls"):
         raise ValueError("supply bindings for the sequence service")
     # Leading type-3 rows insert the original field before a canonical rank.
@@ -373,7 +383,7 @@ def ui_metadata(spec, ui, names, condition):
     if len(groups)>32 or len(rules)//8>255:
         raise ValueError("too many UI sections or rules")
     extended_seq = seq is not None and not (factory and not length and not playhead and not title)
-    data = bytes([len(groups) | (64 if tree else 0) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules + aliases + title
+    data = bytes([len(groups) | (64 if tree else 0) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules + aliases + selector + title
     return data + struct.pack("<H",len(data)+2)
 
 

@@ -7,16 +7,18 @@ static unsigned fx_menu;
 static uint8_t fx_top[33];
 typedef struct {
     uint16_t items[256+32];
-    unsigned count, cursor, setup, first, end;
+    unsigned count, cursor, setup, graph, first, end;
     const uint8_t *groups;
 } FxMenu;
 
 // Track every detent, including turns queued between LCD frames.
-// Only the root SETUP boundary splits a list into separate windows.
+// GRAPH occupies its own screen between ordinary parameter windows.
 static void fx_window(FxMenu *v,unsigned cursor)
 {
     unsigned base=cursor>=v->setup ? v->setup : 0;
     unsigned end=cursor<v->setup && v->setup<v->count ? v->setup : v->count;
+    if (cursor<v->graph && v->graph<end) end=v->graph;
+    if (cursor>v->graph && base<=v->graph) base=v->graph+1;
     unsigned first=fx_top[fx_menu];
     if (first>cursor) first=cursor;
     if (first+FX_ROWS<=cursor) first=cursor+1-FX_ROWS;
@@ -57,6 +59,7 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
     if (tree) for (unsigned k=0;k<total;++k)
         if (fields[2*k]>=UI_BEHAVIOR) --start;
     for (;;) {
+        v->graph=256+32;
         uint32_t seen=0;
         unsigned n=0, options=0;
         if (fx_menu) v->items[n++]=FX_BACK;
@@ -73,7 +76,9 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
                 k=fx_field_order(inst,j++);
                 g=tree ? fields[2*k] : 0;
             }
-            if (!seq_panel_visible(inst,k)) continue;
+            if (!fx_field_visible(inst,k)) continue;
+            int column=fx_step_index(inst,k);
+            if (column>0) continue;
             if (g>=UI_BEHAVIOR) {
                 v->items[start+options++]=k;
                 continue;
@@ -84,7 +89,7 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
                 if (!g || (seen & (1u<<(g-1)))) continue;
                 seen|=1u<<(g-1);
                 k=FX_BACK+g;
-            }
+            } else if (!column) v->graph=n;
             v->items[n++]=k;
         }
         if (fx_menu && n==1) {
@@ -112,9 +117,33 @@ static __attribute__((noinline,minsize)) void fx_menu_build(FxMenu *v,const FxIn
             page=FX_VIEW;
         }
         fx_window(v,v->cursor);
-        if (fx_field>=total || !fx_writable(inst,fx_field)) page=FX_VIEW;
+        if (page==FX_EDIT && (fx_field>=total || !fx_writable(inst,fx_field))) page=FX_VIEW;
         return;
     }
+}
+
+// Expand the single menu position into the active columns for this turn.
+// A queued encoder delta can cross either boundary in one transaction.
+static void fx_navigate(FxMenu *v,FxInstance *inst,int step)
+{
+    unsigned graph=v->graph, cursor=v->cursor, extra=0;
+    if (graph<v->count) {
+        extra=seq_length(inst,fx_seq_length_ref(inst),fx_seq_capacity(inst))-1;
+        if (cursor>graph) cursor+=extra;
+        else if (cursor==graph && page==SEQUENCE_VIEW) cursor+=seq.cursor;
+    }
+    unsigned count=v->count+extra;
+    unsigned next=wrapped(cursor,step%(int)count,count);
+    if (next>=graph && next<=graph+extra) {
+        seq_open(inst);
+        seq.cursor=next-graph;
+        next=graph;
+    } else {
+        if (page==SEQUENCE_VIEW) seq_exit();
+        if (next>graph) next-=extra;
+    }
+    fx_window(v,next);
+    fx_field=v->items[next];
 }
 
 static int fx_menu_press(FxInstance *inst)

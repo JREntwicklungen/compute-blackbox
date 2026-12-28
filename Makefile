@@ -405,7 +405,8 @@ sequence-host-test: pitschmaschine
 	python3 tests/module_ui.py build/host/ui-probe.llfx
 	build/host/pitschmaschine --ui-probe build/host/ui-probe.llfx
 	build/host/pitschmaschine --sequence32 build/host/sequence32.llfx
-	for n in 2 5 10 32; do build/host/pitschmaschine --graph build/host/graph$$n.llfx || exit 1; done
+	for n in 2 5 7 10 32; do build/host/pitschmaschine --graph build/host/graph$$n.llfx || exit 1; done
+	node tests/graph.mjs
 
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test

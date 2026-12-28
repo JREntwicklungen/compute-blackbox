@@ -61,6 +61,13 @@ void gate_process(SmartGate *g, const int32_t *detector, const int32_t *input,
             if (g->hold) --g->hold;
             else g->open = 0;
         }
+        // At exact unity the gain update is zero. Keep tracking the detector
+        // and hold above, but skip the coefficient and float PCM round trip.
+        if (g->open && g->gain == 1.f) {
+            output[i] = pcm24(input[i]);
+            output[i+1] = pcm24(input[i+1]);
+            continue;
+        }
         float target = g->open ? 1.f : 0.f;
         float coeff;
         if (g->open)

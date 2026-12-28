@@ -20,6 +20,7 @@ static int ui_range(const uint8_t *d,unsigned top)
     return !fx_u16(d+12) && fx_u16(d+14)==top && d[18]==1;
 }
 static unsigned ui_header(const uint8_t *u) { return u[0]&128 ? 9+u[7] : UI_HEADER; }
+static unsigned ui_title(const uint8_t *u) { return (u[8]&127)>>1; }
 static unsigned ui_groups(const uint8_t *u) { return u[0]&63; }
 
 // Inline sections share the root cursor. A field may occur only once per menu.
@@ -37,7 +38,7 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
     unsigned required=end+2*count+UI_SECTION*ui_groups(u)+UI_RULE*u[1]+2;
     int tree=u[0]&UI_TREE;
     if (size<required) return FX_FORMAT;
-    if (ext && (u[7]<2 || u[7]>32 || (u[8]>>1)>16 ||
+    if (ext && (u[7]<2 || u[7]>32 || ui_title(u)>16 ||
         ((u[8]&1) && (!fx_state_bytes(p) || p[35] || fx_nam(p))))) return FX_FORMAT;
     if (ext && u[6]) {
         if (u[6]>count) return FX_FORMAT;
@@ -90,7 +91,14 @@ static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
             required+=16;
         }
     }
-    unsigned title=ext ? u[8]>>1 : 0;
+    unsigned title=ext ? ui_title(u) : 0;
+    if (ext && (u[8]&128)) {
+        if (!title || size<=required) return FX_FORMAT;
+        unsigned ref=u[required-2];
+        ++required;
+        if (!ref || ref>count || !ui_range(fx_param(p,ref-1),1)) return FX_FORMAT;
+        for (unsigned j=first;j<end;++j) if (u[j]==ref) return FX_FORMAT;
+    }
     if (size!=required+title || (title && (title<2 || u[size-3]))) return FX_FORMAT;
     for (unsigned i=required-2;i<size-3;++i)
         if (u[i]<32 || u[i]>126) return FX_FORMAT;
@@ -200,7 +208,7 @@ static unsigned fx_seq_length_ref(const FxInstance *inst)
 static const char *fx_graph_title(const FxInstance *inst)
 {
     const uint8_t *u=fx_ui(inst->image);
-    unsigned n=u && (u[0]&128) ? u[8]>>1 : 0;
+    unsigned n=u && (u[0]&128) ? ui_title(u) : 0;
     return n ? (const char *)fx_labels_end(inst->image)-4-n : NULL;
 }
 
@@ -243,15 +251,19 @@ static FxControl fx_view_control(const FxInstance *inst,unsigned field)
     return c;
 }
 
-static unsigned fx_display_value(const FxInstance *inst,unsigned field)
+static unsigned fx_display_at(const FxInstance *inst,unsigned field,int step,FxControl c)
 {
-    int step=fx_step_index(inst,field);
-    if (step>=0 && fx_seq_ref(inst,0)) {
-        unsigned pattern=fx_get(inst,fx_seq_ref(inst,0)-1);
+    unsigned ref=step>=0 ? fx_seq_ref(inst,0) : 0;
+    if (ref) {
+        unsigned pattern=fx_get(inst,ref-1);
         const int8_t *bank=(const int8_t *)(fx_payload(inst->image)+fx_u16(inst->image+28));
         if (pattern<4) return 24+bank[16*pattern+step];
     }
     unsigned v=fx_get(inst,field);
-    FxControl c=fx_view_control(inst,field);
     return v>c.max ? c.min : v;
+}
+
+static unsigned fx_display_value(const FxInstance *inst,unsigned field)
+{
+    return fx_display_at(inst,field,fx_step_index(inst,field),fx_view_control(inst,field));
 }

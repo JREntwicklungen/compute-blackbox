@@ -56,7 +56,7 @@ def test(browser, path, mobile):
 
         if Path(path).stem.startswith("graph"):
             count=int(Path(path).stem[5:])
-            eq=count in (5,10)
+            eq=count in (5,7,10)
             row=block.locator(".pitch-steps.graph")
             expect(row.locator(".pitch-step")).to_have_count(count)
             expect(block.get_by_text("BANDS" if eq else "TIMES",exact=True)).to_be_visible()
@@ -70,6 +70,14 @@ def test(browser, path, mobile):
             slider.press("ArrowRight")
             wait_for_write(slider,revision)
             expect(first.locator("output")).to_have_text("+1 dB" if eq else "6 ms")
+            if count==7:
+                mode=block.locator('[data-control-index="8"] select')
+                for value,caption in [("1","40"),("0","31")]:
+                    select(mode,value)
+                    expect(first.locator("span")).to_have_text(caption)
+                    expect(slider).to_have_attribute("aria-label",caption)
+                    expect(slider).to_have_value("13")
+                    expect(block.locator('[data-control-index="6"]')).to_have_count(1)
         if Path(path).stem.lower() in {"elady", "phaser", "flanger", "ring-mod", "chorus-bbd", "chorus-ensemble", "poly24"}:
             data=Path(path).read_bytes()
             labels=[data[68+24*i:80+24*i].rstrip(b"\0").decode() for i in range(data[32])]

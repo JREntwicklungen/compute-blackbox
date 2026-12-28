@@ -1047,18 +1047,19 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 }
 
 #if COMPUTE_M7
-static void fx_raw_input_port(const uint8_t *image,uint8_t *params,const int32_t *raw)
+static uint8_t *fx_raw_input_port(const uint8_t *image,uint8_t *params)
 {
-    __builtin_memcpy(params+(fx_wide(image) ? LLFX_SNAPSHOT32_RAW+fx_service_shift(image) : LLFX_RAW_INPUT_OFFSET),&raw,sizeof raw);
+    return params+(fx_wide(image) ? LLFX_SNAPSHOT32_RAW+fx_service_shift(image) : LLFX_RAW_INPUT_OFFSET);
 }
 
 static void fx_process_raw(void *opaque,int32_t *stereo,unsigned frames)
 {
     FxInstance *inst=opaque;
-    fx_raw_input_port(inst->image,inst->value,raw_input_slice);
+    uint8_t *port=fx_raw_input_port(inst->image,inst->value);
+    __builtin_memcpy(port,&raw_input_slice,sizeof raw_input_slice);
     fx_process(inst,stereo,frames);
     // Detached synchronous tails may run later with a zero-input block.
-    fx_raw_input_port(inst->image,inst->value,NULL);
+    __builtin_memset(port,0,sizeof raw_input_slice);
 }
 static unsigned fx_aux_routes(void)
 {
@@ -1551,7 +1552,7 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     LlfxAuxAudio port={send,input,1,0};
     if (ports) memcpy(input,signal,frames*SLOTS*sizeof *input);
     if (ports&PROFILE_AUX) llfx_aux_set(params+fx_service_shift(inst->image),&port);
-    if (ports&PROFILE_RAW) fx_raw_input_port(inst->image,params,input);
+    if (ports&PROFILE_RAW) __builtin_memcpy(fx_raw_input_port(inst->image,params),&port.input,sizeof port.input);
 #endif
     CpuStamp begin = cpu_stamp();
 #if COMPUTE_M7

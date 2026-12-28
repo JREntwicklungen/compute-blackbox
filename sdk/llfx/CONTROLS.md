@@ -318,8 +318,14 @@ blocks. The optional `length`, `playhead` and factory bindings work as below.
 Use `"numbered":true` in place of the title for the existing SEQUENCER view
 and binary encoding. The previous `sequence` syntax remains supported.
 
-In the extended header, byte 8 retains playhead in bit 0. Bits 1–7 encode
+PARA moves through the active columns at the declared view position. To
+switch captions with a binary parameter, set `"alternate":"MODE"` inside
+`graph` and use paired descriptor labels such as `"lcd_name":"100|50"`.
+A plain label is shared by both modes. Values and field names stay stable.
+
+In the extended header, byte 8 retains playhead in bit 0. Bits 1–6 encode
 the byte length of the optional NUL-terminated graph title after the aliases.
+Bit 7 places one selector reference (index + 1) immediately before the title.
 Only an explicit origin needs a rule, `[field,5,0,0,0,0,zeroLo,zeroHi]`.
 
 

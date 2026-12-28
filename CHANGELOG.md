@@ -3,6 +3,7 @@
 ## 0.9.6 · GRAPH
 
 - Edit 2–32 LLFX parameters as a graph on the pedal, in Sound Editor and in Demo Editor. Up to ten bands fit on one pedal screen.
+- Turn PARA through GRAPH columns and straight into the next control or SETUP. A binary LLFX parameter can switch the column labels without changing their values.
 - PITSCHMASCHINE v16 uses GRAPH with the original sequencer layout, patterns, sound and preset coordinates.
 - ABI 1.6, LIB6 and LLP6 are unchanged. Existing installations can update without reinstalling the Basic Pack.
 

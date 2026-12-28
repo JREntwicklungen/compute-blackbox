@@ -50,15 +50,27 @@ with tempfile.TemporaryDirectory() as tmp:
     build(folder/"module.json",folder/"probe.c",Path(sys.argv[1]).with_name("sequence32.llfx"),[],None)
 
     # UI-only fixtures. All labels, units and wire values live in descriptors.
-    for count in (2, 5, 10, 32):
-        eq=count in (5,10)
+    for count in (2, 5, 7, 10, 32):
+        eq=count in (5,7,10)
         bands=["31","63","125","250","500","1k","2k","4k","8k","16k"][::10//count] if eq else cells[:count]
+        if count==7: bands=bands[:7]
         params=[dict(param(n,24),default=12,choices=[f"{v:+d} dB" for v in range(-12,13)]) if eq
                 else dict(param(n,6),min=2,default=4,step=2,unit="ms") for n in reversed(bands)]
         probe_spec=dict(generic,abi_minor=5,parameters=params,id=hex(0x47520000+count),name=f"GRAPH {count}")
         graph={"title":"BANDS" if eq else "TIMES","columns":bands}
         layout={"version":2,"primary":[{"view":"graph"}],"graph":graph,
                 "controls":{n:{"widget":"bipolar"} for n in bands} if eq else {}}
+        if count==7:
+            graph["alternate"]="Mode"
+            for p,other in zip(reversed(params),["40","80","160","320","640","1.2k","2.4k"]):
+                p["lcd_name"]=p["name"]+"|"+other
+            params.extend([param("Volume",100),dict(param("Mode",1),choices=["GUITAR","BASS"])])
+            layout["primary"].insert(0,"Volume")
+            layout["setup"]={"fields":["Mode"]}
+            for source in ("Volume",bands[0],"Missing"):
+                try: module_metadata(probe_spec,dict(layout,graph=dict(graph,alternate=source)))
+                except ValueError: pass
+                else: raise AssertionError("invalid graph label selector accepted")
         if count==32:
             layout["controls"][bands[-1]]={"zero":5}
             graph.update(length="Count",playhead=True)

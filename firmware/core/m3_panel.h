@@ -371,6 +371,7 @@ static void panel_effect_open(unsigned slot)
     fx_selected = slot;
     service = FX_SERVICE + slot;
     fx_field = 0;
+    if (page != TUNER) page = FX_VIEW;
 #if COMPUTE_M7
     fx_menu=0;
     fx_top[0]=0;
@@ -381,10 +382,13 @@ static void panel_effect_open(unsigned slot)
             FxMenu view;
             fx_field=FX_BACK+33; // The first visible row may be a forward reference.
             fx_menu_build(&view,inst);
-        } else fx_field=fx_field_order(inst,0);
+            if (view.cursor==view.graph) seq_open(inst);
+        } else {
+            fx_field=fx_field_order(inst,0);
+            if (page==FX_VIEW && fx_graph_title(inst) && !fx_step_index(inst,fx_field)) seq_open(inst);
+        }
     }
 #endif
-    if (page != TUNER) page = FX_VIEW;
     panel_dirty = 1;
 }
 
@@ -437,10 +441,8 @@ static void panel_effect_turn(int step, int modifiers)
     unsigned before=fx_field;
     fx_menu_build(&view,inst);
     int held_edit=page==FX_VIEW && (modifiers & ENC_PARA);
-    if (page==FX_VIEW && !held_edit) {
-        unsigned next=wrapped(view.cursor,step%(int)view.count,view.count);
-        fx_window(&view,next);
-        fx_field=view.items[next];
+    if ((page==FX_VIEW && !held_edit) || page==SEQUENCE_VIEW) {
+        fx_navigate(&view,inst,step);
         return;
     }
     if (before!=fx_field) return;
@@ -710,13 +712,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
             if (fx_toggle(fx_selected)) panel_notice(adaptive_reason);
         }
         else if (fx_step_index(fx_live.slot[fx_selected],fx_field)==0) seq_open(fx_live.slot[fx_selected]);
-        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) {
-            FxInstance *inst=fx_live.slot[fx_selected];
-            if (fx_step_index(inst,fx_field)>=0 && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
-                fx_edit_control(inst,inst->image[32],0,1);
-            }
-            return;
-        }
+        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) return;
 #endif
         else if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }
@@ -867,7 +863,10 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     if (page==SEQUENCE_VIEW) {
         pending_tap=second_tap=held=mod_replace_preview=0;
         foot.single=foot_chord=foot.long_press=rom_chord=0;
-        if (down & ~KEY_PUSH) seq_exit();
+        if (down & ~KEY_PUSH) {
+            // Return to the preceding menu item, never to a GRAPH launcher.
+            if (seq_current()) panel_effect_turn(-1-(int)seq.cursor,0);
+        }
         else {
             if (down & KEY_PUSH) push_pending=1;
             if (up & KEY_PUSH) {
