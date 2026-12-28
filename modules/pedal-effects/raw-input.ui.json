@@ -1,9 +1,11 @@
 {
   "version": 2,
-  "primary": ["RAW INPUT", "THRU", "PHASE"],
+  "primary": ["RAW INPUT", "THRU", "RAW PAN", "THRU PAN", "PHASE"],
   "controls": {
     "RAW INPUT": {"widget": "slider"},
     "THRU": {"widget": "slider"},
+    "RAW PAN": {"widget": "slider"},
+    "THRU PAN": {"widget": "slider"},
     "PHASE": {"widget": "select"}
   }
 }

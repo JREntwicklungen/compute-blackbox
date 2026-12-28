@@ -382,7 +382,7 @@ def interpreted(code, entry, work, state_bytes, fft):
 
 def raw_input_mix(process, State, spec):
     p = controls(spec, "default")
-    assert list(p[:3]) == [100, 100, 0]
+    assert list(p[:4]) == [100, 100, 50 << 1, 50]
     # The host raw pointer follows the sequence pointer. Dirty upper bytes
     # must be discarded only on the ADC path, never on the wide THRU bus.
     adc = (ct.c_uint32 * 32)(*[0xa5000100, 0xa5fffe00]*16)
@@ -392,12 +392,18 @@ def raw_input_mix(process, State, spec):
         (200, 0, 0, 512, -1024), (0, 200, 1, 128, 256),
         (50, 25, 0, 144, -224), (0, 0, 0, 0, 0),
     ]:
-        p[:3] = raw, thru, phase
+        p[:3] = raw, thru, (50 << 1) | phase
         assert call(process, State(), p, [64, 128]*16) == [left, right]*16
-    p[:3] = 0, 100, 0
+    for raw_pan, thru_pan, phase, left, right in [
+        (0, 100, 0, 256, 128), (100, 0, 1, 64, 512),
+        (25, 75, 0, 288, -128), (75, 25, 1, -64, 576),
+    ]:
+        p[:4] = 100, 100, (raw_pan << 1) | phase, thru_pan
+        assert call(process, State(), p, [64, 128]*16) == [left, right]*16
+    p[:4] = 0, 100, 50 << 1, 50
     hot = [67108863, -67108864]*8
     assert call(process, State(), p, hot) == hot
-    p[:3] = 100, 0, 0
+    p[:2] = 100, 0
     state = State()
     struct.pack_into("<H", p, 44, 2048)
     for _ in range(128):

@@ -39,6 +39,9 @@ ref = render("thru", [raw], {"0": {"RAW INPUT": 0}})
 assert list(ref[32:]) == [x//4 for x in pcm.read(str(out/"di.wav"))[:-32]]
 assert not any(render("null", [raw], {"0": {"POLARITY": 1}}, dma="minimal", expect_silence=True))
 assert list(render("sum", [raw], {})) == [2*x for x in ref]
+# Invert only the raw left channel and pass the thru right channel.
+split = render("pan", [raw], {"0": {"RAW PAN": 0, "THRU PAN": 100, "POLARITY": 1}})
+assert list(split[::2]) == [-x for x in ref[::2]] and split[1::2] == ref[1::2]
 # Static 7 + live 5. Switch off oversampling and then bypass the drive.
 dry = render("serial", [drive, amp, raw], {"1": {"OVERSAMPLE": 1}, "2": {"THRU": 0}},
              mappings=[[21, 1, 11], [22, 0, 8]], events=[
