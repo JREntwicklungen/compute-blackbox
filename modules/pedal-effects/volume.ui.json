@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "primary": ["VOLUME"],
+  "controls": {
+    "VOLUME": {"widget": "slider"}
+  }
+}

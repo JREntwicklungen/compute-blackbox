@@ -1,0 +1,14 @@
+{
+  "id": "0x564f4c31",
+  "version": 1,
+  "name": "VOLUME",
+  "category": "FX",
+  "origin": "COMPUTE",
+  "abi_minor": 5,
+  "audio_headroom": true,
+  "state_bytes": 16,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "VOLUME", "min": 0, "max": 200, "default": 100, "step": 1, "bits": 8}
+  ]
+}
