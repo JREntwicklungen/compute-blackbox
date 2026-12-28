@@ -39,16 +39,20 @@ jobs:
         run: |
           paths=$(git diff --name-only e84ce1b7e190a7638d64bd98bc168afac8aa6102 HEAD -- modules)
           python3 tools/agent_checks.py --base e84ce1b7e190a7638d64bd98bc168afac8aa6102 --paths $paths
-      - name: Build unchanged Legacy firmware and capture reference
+      - name: Strict DMA8 and MINIMAL with unchanged firmware
         run: |
           sh tools/build.sh m12-unified
-          fw="$(python3 tools/build_artifacts.py build/m12-unified)"
-          echo "$fw"
-          for m in build/modules/pedal-effects/unison.llfx web/modules/pedal-effects-v1/chorus-ensemble.llfx; do
-            dst=build/ref-$(basename "$m")
-            tools/compumulator.sh run --mode strict --dma 8 --mhz 360 --firmware "$fw" --module "$m" --out "$dst"
-            jq '{cpu0_irq_percent,irq_peak_us,last_dma_frames,minimum_slack_us,peak_pcm24}' "$dst"/report.json
-          done
+          python3 tests/unison_strict.py "$(python3 tools/build_artifacts.py build/m12-unified)"
       - name: Require parity
         if: steps.parity.outcome != 'success'
         run: exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unison-trial
+          retention-days: 7
+          path: |
+            build/modules/pedal-effects/unison.llfx
+            build/unison-strict/summary.json
+            build/unison-strict/*.log
+            build/unison-strict/*/report.json

@@ -15,9 +15,10 @@ typedef struct {
     float ring[MASK + 1];
     Voice voice[MAX_VOICES];
     unsigned write, pitch_key, pan_key, count, live, ramp;
-    float choir;
+    float choir, dry, wet, dry_target, wet_target, dd, dw;
+    unsigned mix_key, mix_ramp;
 } Unison;
-_Static_assert(sizeof(Unison) == 8652, "UNISON manifest");
+_Static_assert(sizeof(Unison) == 8684, "UNISON manifest");
 
 // Positive half of the grid. The outer pair and the centre are exact.
 // For the possible interior fractions reduce to [0.75,1.5) and
@@ -61,6 +62,23 @@ INLINE void configure(Unison *s, const uint8_t *p)
     unsigned n = p[1] > MAX_VOICES ? MAX_VOICES : p[1] ? p[1] : 1;
     unsigned pitch = n | (p[0] << 8) | (p[2] << 16);
     unsigned pan = n | (p[3] << 8);
+    if (!s->live || s->mix_key != p[5]) {
+        float wet = p[5]*.01f, dry = 1.f-wet;
+        // Equal power for decorrelated signals. Both endpoints take effect
+        // immediately, including bit-exact bypass on a full-range MIDI jump.
+        float scale = p[5] && p[5] < 100 ? inv_sqrt(dry*dry + wet*wet) : 1.f;
+        s->dry_target = dry*scale;
+        s->wet_target = wet*scale;
+        s->mix_key = p[5];
+        s->mix_ramp = s->live && p[5] && p[5] < 100 ? RAMP : 0;
+        if (s->mix_ramp) {
+            s->dd = (s->dry_target-s->dry)*(1.f/RAMP);
+            s->dw = (s->wet_target-s->wet)*(1.f/RAMP);
+        } else {
+            s->dry = s->dry_target;
+            s->wet = s->wet_target;
+        }
+    }
     if (pitch == s->pitch_key && pan == s->pan_key) return;
     if (pitch != s->pitch_key) {
         for (unsigned i = 0; i < n; i += 2) {
@@ -104,12 +122,10 @@ INLINE void configure(Unison *s, const uint8_t *p)
     s->ramp = old ? RAMP : 0;
 }
 
-INLINE float tap(const float *ring, unsigned write, float delay)
+INLINE float tap(const float *ring, unsigned pos, float fraction)
 {
-    int whole = (int)delay;
-    unsigned pos = write - whole;
     float a = ring[pos & MASK];
-    return a + (delay-whole)*(ring[(pos-1) & MASK]-a);
+    return a + fraction*(ring[(pos-1) & MASK]-a);
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frames)
@@ -118,7 +134,6 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
     float target = 5.76f * p[4];
     if (!s->live) s->choir = target;
     configure(s, p);
-    float wet = p[5]*.01f, dry = 1.f-wet;
     unsigned w = s->write;
     for (unsigned j = 0; j < frames; ++j, stereo += 2, ++w) {
         s->ring[w & MASK] = (float)llfx_mono(stereo);
@@ -129,9 +144,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
             Voice *v = &s->voice[i];
             uint32_t phase = v->phase;
             float delay = (v->origin + s->choir*v->spread) + (int)(phase >> 1)*v->slope;
-            float y = tap(s->ring, w, delay);
+            int whole = (int)delay;
+            unsigned pos = w - whole;
+            float fraction = delay - whole;
+            float y = tap(s->ring, pos, fraction);
             if (v->fade) {
-                float other = tap(s->ring, w, delay + (v->origin < 512.f ? 1024.f : -1024.f));
+                // Both directions are exactly half a ring apart.
+                float other = tap(s->ring, pos ^ 1024u, fraction);
                 float a = v->fade * (1.f/FADE);
                 y += (other-y)*(a*a*(3.f-2.f*a));
                 --v->fade;
@@ -152,9 +171,18 @@ void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frame
                 s->voice[i].r = s->voice[i].target_r;
             }
         }
+        if (s->mix_ramp) {
+            if (--s->mix_ramp) {
+                s->dry += s->dd;
+                s->wet += s->dw;
+            } else {
+                s->dry = s->dry_target;
+                s->wet = s->wet_target;
+            }
+        }
         if (p[5]) {
-            stereo[0] = llfx_audio_sample(stereo[0]*dry + l*wet);
-            stereo[1] = llfx_audio_sample(stereo[1]*dry + r*wet);
+            stereo[0] = llfx_audio_sample(stereo[0]*s->dry + l*s->wet);
+            stereo[1] = llfx_audio_sample(stereo[1]*s->dry + r*s->wet);
         }
     }
     s->write = w;
