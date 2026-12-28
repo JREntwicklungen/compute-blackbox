@@ -1,0 +1,31 @@
+name: UNISON test build
+on:
+  push:
+    branches: [test/unison-v1]
+    paths:
+      - '.github/workflows/unison-test.yml'
+      - 'modules/pedal-effects/unison.*'
+      - 'tests/unison*'
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned PI32 toolchain
+        run: sh tools/setup-toolchain.sh
+      - name: Build unchanged Legacy firmware and capture reference
+        run: |
+          sh tools/build.sh m12-unified
+          tools/compumulator.sh run --mode strict --dma 8 --mhz 360 --firmware "$(python3 tools/build_artifacts.py build/m12-unified)" --module web/modules/pedal-effects-v1/chorus-ensemble.llfx --out build/reference
+          jq '{cpu0_irq_percent,irq_peak_us,last_dma_frames,minimum_slack_us}' build/reference/report.json
