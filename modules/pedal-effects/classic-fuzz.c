@@ -84,8 +84,9 @@ typedef struct {
     EqHistory guitar;
     LlfxVolume level, shelf;
     uint8_t knobs[KNOBS];
-    unsigned init, fade, slew, collect, quiet, attack_cooldown, window;
-    uint8_t attack_armed;
+    float source_scale, inverse_scale;
+    unsigned slew, collect, quiet, attack_cooldown, window;
+    uint8_t attack_armed, init, fade, source_ready;
     float cutoff, source_lp, coupling, charge, previous, blocking;
     float full1, full2, half1, output_dc, tone;
     float held, attack_peak, rms, clean_amount;
@@ -332,9 +333,9 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
     float left = __builtin_fabsf(llfx_pcm_to_volts(dry[0]));
     float right = __builtin_fabsf(llfx_pcm_to_volts(dry[1]));
     float level = left > right ? left : right;
-    // Lower onset (PCM24), plateau and silence (volts) together by 6 dB.
-    // Keep the measured note level and the depth curve in physical volts.
-    const float floor_scale = .50118723f;
+    // Scale only the detector floors. Actual pick level and the CLEAN UP
+    // depth curve stay in physical volts, preserving guitar volume changes.
+    float floor_scale = .50118723f*s->source_scale;
     if (llfx_attack_threshold(dry, &s->attack_fast, &s->attack_slow, &s->attack_cooldown,
                               &s->attack_armed, 12000.f*floor_scale)) {
         s->attack_armed = 0;
@@ -351,6 +352,19 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
     } else {
         if (level > s->peak) s->peak = level;
         if (++s->window == 2160) {
+            // Estimate the source from strong playing on the existing 45 ms
+            // clock. The rectified envelope averages over ~32 ms. Follow
+            // stronger playing immediately, relax over ~4.5 s of active
+            // playing and freeze on quiet notes, tails and pauses. A 100 mV
+            // reference matches v7. Never raise the floors above v7.
+            if (s->rms > .0125f) {
+                float scale = clamp(10.f*s->rms, .5f, 1.f);
+                if (scale < s->source_scale && s->source_ready)
+                    scale = s->source_scale + .01f*(scale-s->source_scale);
+                s->source_scale = scale;
+                s->inverse_scale = 1.f/scale;
+                s->source_ready = 1;
+            }
             // Slow legato and knob adaptation on plateaus. A falling
             // peak train retains the original note's estimate.
             if (s->peak > .004f*floor_scale && s->peak > s->prev_peak*.988f)
@@ -366,7 +380,8 @@ INL float cleanup(Classic *s, const int32_t *raw, const int32_t *pcm, unsigned f
             // After the 300 ms hold, ease back in ~650 ms in silence.
             // A lingering 0.05-0.25 mV envelope stretches this time
             // constant up to ~6.9 s without tracking individual pitches.
-            float tail = clamp((s->rms-.00005f)*5000.f, 0.f, 1.f);
+            float env = s->rms*s->inverse_scale;
+            float tail = clamp((env-.00005f)*5000.f, 0.f, 1.f);
             s->held += (.000032f-.000029f*tail)*(.20f-s->held);
         }
     } else s->quiet = 0;
@@ -499,6 +514,8 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
         }
         if (cleaning && (!s->init || s->knobs[BUFFER] || !s->knobs[CLEAN_UP])) {
             s->collect = s->quiet = s->window = 0;
+            s->source_scale = s->inverse_scale = 1.f;
+            s->source_ready = 0; // v7 until a clear reference is available
             s->held = .20f;
             s->attack_peak = s->rms = s->peak = s->prev_peak = 0.f;
             s->attack_fast = s->attack_slow = 0.f;
