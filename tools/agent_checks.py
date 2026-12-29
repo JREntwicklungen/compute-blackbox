@@ -635,6 +635,14 @@ def validate_timing_pair(reports, renders):
         raise ValueError("DMA trace differs, repeat at a common FIXED size before comparing load")
 
 
+def finish_failures(out, failures):
+    if failures:
+        (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
+        raise SystemExit(
+            f"{len(failures)} verification commands failed; see {out / 'failures.json'}"
+        )
+
+
 def verify(plan, args, base):
     groups, manifests = set(plan["groups"]), plan["modules"]
     system = "system" in groups
@@ -743,6 +751,11 @@ def verify(plan, args, base):
         gate(agent_limits.require_checks, out / "memory-limits.json",
              agent_limits.memory_checks(before, after, args.limits))
 
+    # Keep both hardware profiles' resource/timing evidence, but do not
+    # spend runner time on downstream suites when the comparison already failed.
+    if getattr(args, "fail_fast", False):
+        finish_failures(out, failures)
+
     make_tests = host_fixtures(groups)
     if manifests:
         check(PY, "sdk/llfx/categories.py", "--check")
@@ -820,11 +833,7 @@ def verify(plan, args, base):
             )
             if "release" in groups:
                 gate(bypass_reference, fw, out / "hygiene")
-    if failures:
-        (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
-        raise SystemExit(
-            f"{len(failures)} verification commands failed; see {out / 'failures.json'}"
-        )
+    finish_failures(out, failures)
 
 
 def bypass_reference(fw, out):
@@ -908,6 +917,8 @@ def main():
         "--scenario", type=Path, help="same COMPUMULATOR scenario for both renders"
     )
     p.add_argument("--plan", action="store_true")
+    p.add_argument("--fail-fast", action="store_true",
+                   help="stop after the resource/timing comparison phase if any check failed")
     p.add_argument(
         "--paths", nargs="+", help="explicit scenario paths in place of Git discovery"
     )

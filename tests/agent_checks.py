@@ -21,6 +21,16 @@ spec.loader.exec_module(runner)
 
 
 class Selection(unittest.TestCase):
+    def test_fail_fast_preserves_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            runner.finish_failures(out, [])
+            self.assertFalse((out / "failures.json").exists())
+            failures = [{"check": "compare_audio", "error": "regression"}]
+            with self.assertRaises(SystemExit):
+                runner.finish_failures(out, failures)
+            self.assertEqual(json.loads((out / "failures.json").read_text()), failures)
+
     def test_clean_editor_and_browser(self):
         workflow = (root / ".github/workflows/agent-checks.yml").read_text()
         for group in ("editor", "browser"):
