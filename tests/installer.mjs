@@ -217,7 +217,20 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
   ["Connecting", "Verifying", "Preparing", "Installing", "Restarting", "Completed"]);
 assert.equal(elements.has("select-latest"), false);
 assert(!elements.has("version-options"));
-assert(!elements.has("firmware-version") && !elements.has("version-control"));
+assert.equal(el("version-control").hidden,false);
+assert.equal(el("version-recommended").checked,true);
+assert.equal(el("version-recommended").value,defaultBuild);
+assert.equal(el("version-actual").value,candidate);
+async function choose(channel) {
+  const button=el("version-"+channel);
+  assert(!button.disabled);
+  button.checked=true;
+  await button.onchange();
+}
+await choose("actual");
+assert.equal(el("pkgver").textContent,"COMPUTE "+candidate);
+assert.equal(el("recommended").textContent,"Actual");
+await choose("recommended");
 assert.deepEqual(packages,[]);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
@@ -620,12 +633,27 @@ for (const modern of [false,true]) {
     packages.length=0;
     await el("connect").onclick();
     assert.equal(el("clean-install").checked,false);
-    assert.equal(el("recommended").textContent,to===prior ? "Rollback" : to===testing ? "Testing" : "Recommended");
+    assert.equal(el("recommended").textContent,to===prior ? "Rollback" : to===testing ? "Actual" : "Recommended");
     assert.equal(el("pkgver").textContent,to.label);
     assert.equal(el("install").disabled,false);
     assert.deepEqual(packages,["./firmware/"+to.version+"/"+to.file]);
+    assert.equal(el("version-control").hidden,to===prior);
+    if (to===testing) {
+      el("clean-install").checked=true;
+      el("clean-install").onchange();
+      el("basic-modules").checked=true;
+      await choose("recommended");
+      assert(!el("clean-install").checked && !el("basic-modules").checked);
+      assert.equal(packages.at(-1),"./firmware/"+recommended.version+"/"+recommended.file);
+      const pending=choose("actual");
+      assert(el("install").disabled && el("version-recommended").disabled);
+      await pending;
+      assert.equal(packages.at(-1),"./firmware/"+testing.version+"/"+testing.file);
+      assert(!el("install").disabled);
+    }
     Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
     Updater.prototype.installOn=async(_,image,product)=>{
+      assert(el("version-recommended").disabled && el("version-actual").disabled);
       assert.equal(product,to.product);
       assert.deepEqual(image,to.image);
       identity=info(to);
@@ -650,6 +678,7 @@ window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
 assert.equal(el("pkgver").textContent,"Resume interrupted update");
 assert.equal(el("recommended").hidden,true);
+assert.equal(el("version-control").hidden,true);
 assert(el("basic-modules").disabled && !el("basic-modules").checked);
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};
 await el("connect").onclick();

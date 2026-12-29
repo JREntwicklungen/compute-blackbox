@@ -4,7 +4,7 @@ The pedal publishes a revision notification when the live state changes. The edi
 
 ## Editor support
 
-Sound Editor and Copilot require COMPUTE 0.8.0-alpha or later. USB and Bluetooth verify both read-only capability and identity pages before opening a session. The hardware profile must match the product ID. LIB6 uses BlackBox_976 (Legacy) and BlackBox_977 (Modern). The installer independently recognizes older pedals for backup and migration. Only the current release appears in the installer.
+Sound Editor and Copilot require COMPUTE 0.8.0-alpha or later. USB and Bluetooth verify both read-only capability and identity pages before opening a session. The hardware profile must match the product ID. LIB6 uses BlackBox_976 (Legacy) and BlackBox_977 (Modern). The installer independently recognizes older pedals for backup and migration. The installer offers 0.9.6 Recommended and 0.9.7 Actual.
 
 A real session uses the 16-slot route, MIDI settings page 11, sparse preset directory, contextual control samples and editor events. The periodic state check remains active to recover from dropped events. Demo runs in memory without a hardware handshake. The module catalog loads for Add FX on startup. Library rows are built when the tab opens.
 

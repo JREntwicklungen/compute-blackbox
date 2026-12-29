@@ -81,11 +81,13 @@ def connect_installer(browser, model, target):
     )
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
-    expect(page.locator("#firmware-version")).to_have_count(0)
-    expect(page.locator("#recommended")).to_be_visible()
+    if target == ROLLBACK:
+        expect(page.locator("#version-control")).to_be_hidden()
+    else:
+        expect(page.locator("#version-control")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
     target = target if target in (ROLLBACK, TESTING) else CURRENT
-    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Testing" if target == TESTING else "Recommended")
+    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Actual" if target == TESTING else "Recommended")
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -119,6 +121,13 @@ def same_lib6_update(browser, modern):
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Connected")
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + expected)
+        if expected == TESTING:
+            for channel, version in (("recommended", CURRENT), ("actual", TESTING)):
+                page.locator("#version-" + channel).check()
+                expect(page.locator("#install")).to_be_enabled(timeout=15000)
+                expect(page.locator("#pkgver")).to_have_text("COMPUTE " + version)
+                package = manifest(version)["packages"][int(modern)]
+                assert page.evaluate("performance.getEntriesByType('resource').filter(r=>r.name.endsWith('.fwsc')).at(-1).name").endswith(package["file"])
         assert not errors, errors
         page.close()
     for installed in ("0.8.6-lib6", "0.8.7-switching", "0.8.8", "0.9.0", "0.9.1", "0.9.3"):

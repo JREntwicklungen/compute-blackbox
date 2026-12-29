@@ -82,7 +82,7 @@ The [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/c
 
 ## Install COMPUTE
 
-One [installer](https://alexknip-volgastimme.github.io/compute-blackbox/) covers both revisions of the M-VAVE Black Box. Connect the pedal over USB and open the installer in desktop Chrome or Edge. Choose **Connect**, allow MIDI and SysEx access, then select **Install COMPUTE**. The installer detects the revision and selects the latest firmware automatically.
+One [installer](https://alexknip-volgastimme.github.io/compute-blackbox/) covers both revisions of the M-VAVE Black Box. Connect the pedal over USB and open the installer in desktop Chrome or Edge. Under **Firmware**, choose **0.9.6 Recommended** (default) or **0.9.7 Actual**. Choose **Connect**, allow MIDI and SysEx access, then select **Install COMPUTE**. The installer detects the hardware revision automatically.
 
 Keep USB and power connected until verification finishes.
 
@@ -162,7 +162,7 @@ DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CP
 
 ### Master EQ
 
-Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. On recommended 0.9.6, Preset Settings opens on Color and Global Settings on CPU Usage. On [0.9.7 Testing](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.7), Panel buttons and Color come first, PRESET BANK opens Global Settings and CPU Usage precedes Back. Tap HOME once per menu level. Turn PARA for USB Send and Return, then save the preset. The same routes are available in Sound Editor and Demo. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
+Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. On recommended 0.9.6, Preset Settings opens on Color and Global Settings on CPU Usage. On [0.9.7 Actual](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.7), Panel buttons and Color come first, PRESET BANK opens Global Settings and CPU Usage precedes Back. Tap HOME once per menu level. Turn PARA for USB Send and Return, then save the preset. The same routes are available in Sound Editor and Demo. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
 
 Choose **Master EQ** directly in Settings. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Changes are audible immediately. Choose **Save** or back out with HOME (double-press on 0.9.6, single on 0.9.7) to store the three slots and the selected position using the regular Global save.
 
