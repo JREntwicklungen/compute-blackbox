@@ -255,8 +255,11 @@ static inline __attribute__((always_inline)) void usb_send_output(
 {
     // di is a boolean, not a nullable source pointer. Avoid the redundant
     // null selection seen in the native usb_output disassembly.
-    const int32_t *left=di ? raw : wet;
-    const int32_t *right=wet+1-di*(1-AUDIO_OUT_MONO);
+    const int32_t *left=wet, *right=wet+1;
+    if (di) {
+        left=raw;
+        right=wet+AUDIO_OUT_MONO;
+    }
     for (unsigned i=0;i<frames;++i) {
         int32_t l=left[2*i], r=right[2*i];
         if (headroom) {
