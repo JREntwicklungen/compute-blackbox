@@ -254,7 +254,7 @@ static inline __attribute__((always_inline)) void usb_send_output(
     const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
 {
     const int32_t *left=raw ? raw : wet;
-    const int32_t *right=wet+(raw ? 0 : 1);
+    const int32_t *right=wet+(raw ? AUDIO_OUT_MONO : 1);
     for (unsigned i=0;i<frames;++i) {
         int32_t l=left[2*i], r=right[2*i];
         if (headroom) {

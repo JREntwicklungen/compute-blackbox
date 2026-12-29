@@ -123,7 +123,7 @@ In **Preset Settings**, choose the recording source with **USB send** and the pl
 | SEND · RAW DI | Analog input before Smart Gate (default) |
 | SEND · POST GATE | Analog input after Smart Gate and before effects |
 | SEND · OUTPUT | Stereo chain including tails and Master EQ, before USB output monitoring and physical Master volume |
-| SEND · DI + WET (custom fork) | USB channel 1: raw left ADC before gate; channel 2: left chain output (the analog left/mono signal) at the OUTPUT tap, before physical Master gain and USB output monitoring; no stereo downmix. Analog output remains stereo. Existing AUX send ownership still takes priority. |
+| SEND · DI + WET (custom fork) | USB channel 1: raw left ADC before gate; channel 2: the physical guitar/mono output channel selected by the shared `AUDIO_OUT_MONO` mapping (currently left), at the OUTPUT tap before physical Master gain and USB output monitoring; no stereo downmix. Any future mono routing or downmix must be shared at this pre-Master tap, not implemented independently in USB capture. Analog output remains stereo. Existing AUX send ownership still takes priority. |
 | RETURN · OFF | No USB playback in the analog mix (default) |
 | RETURN · INPUT | Add playback after the gate and before the effects |
 | RETURN · OUTPUT | Add playback after Master EQ and before physical Master volume |

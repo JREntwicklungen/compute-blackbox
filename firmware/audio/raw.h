@@ -13,6 +13,11 @@ static inline int32_t audio_clip24(int32_t v)
     return v > 8388607 ? 8388607 : v < -8388608 ? -8388608 : v;
 }
 
+// Physical guitar/mono jack is the left slot of the stereo DAC frame.
+// Shared output-channel contract: change this mapping together with the
+// physical output route. USB DI+WET selects this same pre-Master slot.
+enum { AUDIO_OUT_MONO = 0, AUDIO_OUT_OTHER = 1 };
+
 enum { GAIN_ONE = 1 << 24, RAMP_FRAMES = 128 };
 
 typedef struct {

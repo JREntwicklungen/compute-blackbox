@@ -53,8 +53,8 @@ static inline __attribute__((always_inline)) void scale_block(Master *m, const i
             --m->remaining;
             m->gain = m->remaining ? m->gain + m->increment : m->target;
         }
-        tx[i] = apply(rx[i], m);
-        tx[i + 1] = apply(rx[i + 1], m);
+        tx[i + AUDIO_OUT_MONO] = apply(rx[i + AUDIO_OUT_MONO], m);
+        tx[i + AUDIO_OUT_OTHER] = apply(rx[i + AUDIO_OUT_OTHER], m);
     }
 }
 
@@ -92,8 +92,8 @@ void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     if (!m->remaining && (unsigned)m->gain < GAIN_ONE) {
         int gain = m->gain;
         for (unsigned i = 0; i < words; i += 2) {
-            tx[i] = (int32_t)((int64_t)pcm24(rx[i]) * gain / GAIN_ONE);
-            tx[i+1] = (int32_t)((int64_t)pcm24(rx[i+1]) * gain / GAIN_ONE);
+            tx[i+AUDIO_OUT_MONO] = (int32_t)((int64_t)pcm24(rx[i+AUDIO_OUT_MONO]) * gain / GAIN_ONE);
+            tx[i+AUDIO_OUT_OTHER] = (int32_t)((int64_t)pcm24(rx[i+AUDIO_OUT_OTHER]) * gain / GAIN_ONE);
         }
         return;
     }
