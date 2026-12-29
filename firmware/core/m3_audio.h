@@ -255,9 +255,9 @@ static inline __attribute__((always_inline)) void usb_send_output(
         int32_t left=wet[2*i], right=wet[2*i+1];
         if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
         if (raw) {
-            // Sign extend native DMA words only when arithmetic needs it.
-            if (!headroom) { left=pcm24(left); right=pcm24(right); }
-            right=(left+right)/2;
+            // Clipped PCM already has the correct sign extension, so
+            // use the same arithmetic for both native and processed words.
+            right=(pcm24(left)+pcm24(right))/2;
             left=raw[2*i];
         }
         packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
