@@ -200,9 +200,14 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
         scene_correct(input,mix,out,frames);
         mix=out;
     }
-    for (unsigned ch=0; ch<2; ++ch) {
-        unsigned last=(frames-1)*2+ch;
-        scene_last[ch]=mix==input ? 0 : mix[last]-pcm24(input[last]);
+    // Decide the bypass case once for the stereo pair. No sample reads
+    // are necessary when the processed-minus-input signal is zero.
+    if (mix==input) {
+        scene_last[0]=scene_last[1]=0;
+    } else {
+        unsigned last=2*frames-2;
+        scene_last[0]=mix[last]-pcm24(input[last]);
+        scene_last[1]=mix[last+1]-pcm24(input[last+1]);
     }
     return mix;
 }
@@ -444,8 +449,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     // The graph receives silence immediately. Fade from its previous output
     // sample so cutting its input or muting a generator cannot add a step.
     if (target) {
-        tuner_output_last[0]=rx==raw ? pcm24(rx[words-2]) : rx[words-2];
-        tuner_output_last[1]=rx==raw ? pcm24(rx[words-1]) : rx[words-1];
+        int32_t left=rx[words-2], right=rx[words-1];
+        if (rx==raw) { left=pcm24(left); right=pcm24(right); }
+        tuner_output_last[0]=left;
+        tuner_output_last[1]=right;
     }
 #endif
     if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {
