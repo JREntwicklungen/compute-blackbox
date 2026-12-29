@@ -235,11 +235,21 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 }
 #endif
 
+static inline __attribute__((always_inline)) void usb_send_pcm(
+    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
+{
+    for (unsigned i=0;i<frames;++i) {
+        int32_t left=src[2*i], right=src[2*i+1];
+        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
+        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
+    }
+    usb_push(&usb_audio.capture,packet,frames);
+}
+
 #if COMPUTE_M7
-// Share the PCM capture implementation across RAW, GATE, AUX and OUTPUT.
-// No extra work in the audio slice when capture is disabled. Neither
-// physical output nor USB playback is modified by this capture-only path.
-static __attribute__((noinline,minsize)) void usb_send_output(
+// Keep the latency-sensitive RAW/GATE/AUX path inlined as upstream.
+// Share only the cold OUTPUT and DI+WET packing loop.
+static inline __attribute__((always_inline)) void usb_send_output(
     const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
 {
     for (unsigned i=0;i<frames;++i) {
@@ -257,25 +267,7 @@ static __attribute__((noinline,minsize)) void usb_send_output(
     }
     usb_push(&usb_audio.capture,packet,frames);
 }
-static inline __attribute__((always_inline)) void usb_send_pcm(
-    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
-{
-    usb_send_output(NULL,src,packet,frames,headroom);
-}
-#else
-static inline __attribute__((always_inline)) void usb_send_pcm(
-    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
-{
-    for (unsigned i=0;i<frames;++i) {
-        int32_t left=src[2*i], right=src[2*i+1];
-        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
-        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
-    }
-    usb_push(&usb_audio.capture,packet,frames);
-}
-#endif
 
-#if COMPUTE_M7
 static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm(
     const int32_t *src,int32_t *tx,uint32_t *packet,unsigned frames,int input)
 {
