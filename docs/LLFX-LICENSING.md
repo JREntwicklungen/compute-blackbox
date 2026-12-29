@@ -8,7 +8,7 @@ not decide whether a work is independent.
 
 ## Evidence and scope
 
-Review base `ab17b5b20114f1734badd6b286660c1e0e845726`. Follow each file with
+Review base `d62bd41c33dfdb66c18b0393c698725333771e4e`. Follow each file with
 `git log --follow -- sdk/llfx/FILE`, inspect its creation and subsequent
 patches with `git show`, and compare the dependencies below with
 [NOTICE](../NOTICE.md). Git identifies Alex Knip, alexknip-producer and
@@ -31,7 +31,7 @@ remain intact.
 | levels.h, volume.h | 4a055072 and 0d590f83, native output units, gains and ramps over llfx.h | Dual |
 | attack.h | d62527ef extracted the original STUTTER detector from 999bb617. a3f937fe and e6d8cf13 extend the threshold and host event access. No sequencer implementation. | Dual |
 | build.py | eb40e0bc, native text extraction and LLFX packing. Python standard library and local categories, external JieLi compiler. Distinct from the inherited firmware packagers. | Dual |
-| categories.json, categories.py, categories.h | 14ae0f3e, category rows, generator and generated C table, color update b0650663. The web output retains its GPL notice. | Dual |
+| categories.json, categories.py, categories.h | 14ae0f3e, category rows, generator and generated C table, color update b0650663 and packed C aliases 3fe50b8e. The web output retains its GPL notice. | Dual |
 | README.md, CONTROLS.md, GAIN-STAGING.md | eb40e0bc, 8c97947a, 291f30e1. Original package, control and level documentation. | Dual |
 | ABI16.md, MIDI.md, MINIMUM-DMA.md, SPL1.md | fdff3aca, ffa7e5e2, abd061bd, 65804acb. Original protocol descriptions. References confer no license to linked implementations. | Dual |
 | eq_svf.h, three_band_eq.h | e5fe4a00. SVF realization explicitly credits EttoreBox RBJ responses. The three-band helper includes it, and Master EQ uses this family. | GPL-3.0-or-later |

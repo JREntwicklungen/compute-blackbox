@@ -7,7 +7,7 @@ a GPL-only SPDX line. Keep this document with copies of the SDK. For the GPL
 option see the [GNU GPL version 3](../../LICENSE).
 
 The grant covers these paths relative to this directory, as reviewed at
-`ab17b5b20114f1734badd6b286660c1e0e845726` and the licensing documentation
+`d62bd41c33dfdb66c18b0393c698725333771e4e` and the licensing documentation
 added with this notice. Later contributions require appropriate rights under
 both licenses to continue the dual offer.
 
