@@ -141,9 +141,13 @@ static struct {
     uint8_t last_setup[8];
     uint8_t sysex[16];
     uint8_t sx_len, sx_on;
-    uint8_t rx_pend;             /* EP1 OUT packet seen, not yet taken (the MIDI ring was too full) */
-    volatile uint8_t uboot_req;
-    volatile uint8_t ota_req;    /* F0 22 24 35 7F F7: M-UPGRADE upgrade command (FELUCCA_OTA) */
+    // One aligned poll observes both ISR flags. Individual commands keep
+    // their original byte access in the USB and recovery handlers.
+    union {
+        struct { volatile uint8_t uboot_req, ota_req; };
+        volatile uint16_t boot_request;
+    };
+    uint8_t rx_pend;             /* EP1 OUT packet not yet taken (MIDI ring full) */
 } usb;
 
 #if FELUCCA_OTA

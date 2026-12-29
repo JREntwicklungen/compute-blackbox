@@ -52,7 +52,7 @@ enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE, 
 enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_PRESET, MANAGE_BACK, MANAGE_COUNT };
 static unsigned direct_level, direct_slot, direct_choice, direct_action;
 static unsigned direct_id, direct_revision;
-static uint8_t quick_replace;
+static uint8_t quick_replace, manage_origin;
 static const char *direct_message;
 
 static void micro_panel_save(void);
@@ -1360,6 +1360,7 @@ static void direct_manage(void)
     direct_slot=fx_selected;
     direct_id=slot_id(direct_slot);
     direct_action=MANAGE_REPLACE;
+    manage_origin=page;
     quick_replace=0;
     direct_page(DIRECT_MANAGE);
 }
@@ -1576,7 +1577,7 @@ static void direct_back(void)
     else if ((direct_level==DIRECT_MANAGE || direct_level==DIRECT_REPLACE) && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
         if (fx_live.slot[direct_slot]) {
             if (!quick_replace && fx_selected==direct_slot) {
-                page=FX_VIEW;
+                page=manage_origin==FX_EDIT ? FX_EDIT : FX_VIEW;
                 panel_dirty=1;
             } else {
                 unsigned chain=fx_from_chain,key=direct_key;
