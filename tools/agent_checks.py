@@ -643,6 +643,50 @@ def finish_failures(out, failures):
         )
 
 
+def native_diagnostics(base_fw, head_fw, out):
+    """Retain native evidence before the temporary baseline is removed."""
+    toolchain = Path(os.environ.get("JIELI_TOOLCHAIN", str(Path.home() / ".jieli/toolchain")))
+    objdump = toolchain / "common/bin/objdump"
+    folder = out / "native-diagnostics"
+    folder.mkdir(exist_ok=True)
+    symbols = {}
+    for tag, fw in (("base", base_fw), ("head", head_fw)):
+        elf = fw.parent / "compute.elf"
+        for name in ("compute.map", "app-sections.txt"):
+            (folder / (tag + "-" + name)).write_bytes((fw.parent / name).read_bytes())
+        for option, name in (("-t", "symbols"), ("-d", "disassembly")):
+            data = subprocess.check_output([str(objdump), option, str(elf)])
+            (folder / (tag + "-" + name + ".txt")).write_bytes(data)
+            if option == "-t":
+                rows = {}
+                for line in data.decode(errors="replace").splitlines():
+                    # GNU-style ELF symbol table: address, flags, section, size, name.
+                    match = re.match(r"^([0-9a-fA-F]+)\\s+.*?\\bF\\s+(\\S+)\\s+([0-9a-fA-F]+)\\s+(\\S+)\\s*$", line)
+                    if match:
+                        address, section, size, symbol = match.groups()
+                        rows[(section, symbol)] = (int(address, 16), int(size, 16))
+                symbols[tag] = rows
+    a, b = symbols["base"], symbols["head"]
+    changes = []
+    for key in sorted(a.keys() | b.keys()):
+        old, new = a.get(key), b.get(key)
+        delta = (new[1] if new else 0) - (old[1] if old else 0)
+        if delta:
+            changes.append({"section": key[0], "symbol": key[1],
+                            "base": old, "head": new, "delta": delta})
+    changes.sort(key=lambda row: abs(row["delta"]), reverse=True)
+    focus = {name: {"base": a.get((section, name)), "head": b.get((section, name))}
+             for section, name in sorted(a.keys() | b.keys())
+             if any(part in name for part in ("m3_slice", "usb_output", "usb_send", "scene_transition",
+                                              "cpu1", "wet_render", "nam_worker", "split_render", "dma_slice"))}
+    report = {"symbolCounts": {"base": len(a), "head": len(b)},
+              "sizeChanges": changes, "focus": focus}
+    (folder / "symbol-delta.json").write_text(json.dumps(report, indent=2) + "\n")
+    print("NATIVE SYMBOL COUNTS:", report["symbolCounts"], flush=True)
+    print("NATIVE SIZE DELTAS:", json.dumps(changes[:25]), flush=True)
+    print("NATIVE TIMING SYMBOLS:", json.dumps(focus), flush=True)
+
+
 def verify(plan, args, base):
     groups, manifests = set(plan["groups"]), plan["modules"]
     system = "system" in groups
@@ -718,6 +762,11 @@ def verify(plan, args, base):
                             if profile in NATIVE_PROFILES:
                                 layouts[profile] = gate(compare_layout, base_fw, images[profile],
                                                         before[profile], after[profile])
+                            if getattr(args, "native_diagnostics", False):
+                                try:
+                                    native_diagnostics(base_fw, images[profile], target)
+                                except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                                    print(f"Native diagnostics unavailable: {error}", flush=True)
                             gate(compare_audio, old, images[profile], base_fw, [], args, target)
                 if manifests:
                     old_modules = gate(snapshot, old, manifests, False, args.profile)
@@ -916,6 +965,8 @@ def main():
     p.add_argument(
         "--scenario", type=Path, help="same COMPUMULATOR scenario for both renders"
     )
+    p.add_argument("--native-diagnostics", action="store_true",
+                   help="retain baseline and candidate native maps, symbols and disassembly")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--fail-fast", action="store_true",
                    help="stop after the resource/timing comparison phase if any check failed")

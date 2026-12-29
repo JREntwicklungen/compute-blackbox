@@ -96,7 +96,7 @@ jobs:
         run: |
           extra=()
           if [[ "$SUITE" == auto && "$GITHUB_REF" == refs/heads/feature/usb-dry-wet && "${{ github.event_name == 'push' || inputs.fail_fast }}" == true ]]; then
-            extra+=(--fail-fast)
+            extra+=(--fail-fast --native-diagnostics)
           fi
           python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" "${extra[@]}" 2>&1 | tee build/agent-checks/verify.log
       - uses: actions/upload-artifact@v4
@@ -112,6 +112,7 @@ jobs:
             build/agent-checks/**/comparison.json
             build/agent-checks/**/regression-*/*.wav
             build/agent-checks/**/resources.json
+            build/agent-checks/**/native-diagnostics/*
             build/agent-checks/**/report.json
           if-no-files-found: warn
 
