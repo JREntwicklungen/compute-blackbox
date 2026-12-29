@@ -14,3 +14,17 @@ Start with the [engineering index](docs/ENGINEERING.md). Pick the repository ski
 - For a reproducible bug, exercise the failing case and add a focused regression when feasible. Request independent review of changes to audio, DMA, memory, Flash/OTA/loader, storage, ABI or USB/BLE protocols when the environment supports it. Give the reviewer the original request, diff and evidence.
 - Focus on implementation and targeted tests. Keep documentation and final summaries to the minimum needed to use, maintain or verify the change. Skip standalone reports, slide decks, PDFs, charts, diagrams, GIFs and decorative assets unless explicitly requested or essential for verification.
 - Follow the [release skill](.agents/skills/compute-release/SKILL.md) for installable builds. Infrastructure work and release rehearsals use an isolated branch and offline checks. Preserve concurrent work and follow the user's publication scope.
+
+
+## Custom fork: resource-neutral feature development
+
+These rules supplement the upstream guidance above; they do not relax any existing acceptance criterion.
+
+- Before implementing a feature, inspect the affected call graph, hot IRQ paths, CPU1 workers, existing buffers, preset encoding and native build layout. Identify reusable code and estimate Flash, SRAM, CPU0/CPU1 load, peak IRQ time and latency costs. Plan compensating, behavior-preserving savings where needed.
+- Keep the ordinary audio path free of feature-specific work when the feature is inactive. Prefer cold-path dispatch, existing PCM conversion and routing primitives, bounded loops, and existing scratch storage. Do not add a buffer, alter DMA size, reduce precision or change latency merely to pass a resource check.
+- Preserve worker ownership, memory barriers, admission checks, clipping, signed PCM rounding, stereo behavior and preset/ABI compatibility. Do not weaken synchronization or safety checks to obtain a benchmark improvement.
+- For feature and optimization work, retain the original zero-increase resource limits in `tools/agent_limits.json`. Check both Legacy (m12-unified) and Modern (m12-modern) against the comparable upstream merge base. A feature-specific resource budget requires explicit approval; do not silently change limits, baseline, workload or metric definitions.
+- Use the Quick Build for early package validation; inspect native map/ELF and resource deltas as soon as available. Use the existing automatic engineering run with `--fail-fast` for iterative resource/timing rejection; retain all evidence for both profiles. A passing resource phase must still execute the entire selected functional suite before deployment. Never interpret a skipped or cancelled test as passing.
+- Validate unchanged signal paths with equivalent renders (bit-exact PCM when the contract requires it), and add targeted tests for the new feature including edge cases, disabled behavior and relevant routing combinations. Include active-feature CPU/IRQ measurements where feasible; the default baseline render alone does not establish feature-mode cost.
+- Treat compiler layout effects and very small timing changes as measured, not predictable. Investigate actual native output and reproducibility before making unrelated changes; avoid speculative or broad refactoring merely to satisfy a tiny delta.
+- Keep fork-specific infrastructure separate from upstream-ready feature changes. Publish the experimental site only after its configured engineering gate succeeds; physical hardware acceptance remains separate and must be explicitly reported.
