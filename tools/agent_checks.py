@@ -548,6 +548,24 @@ def check_release(old, current, image):
     print("PASS immutable release history and staged firmware match")
 
 
+def cpu1_diagnostics(report):
+    before, after = report["before"], report["after"]
+    # Outside-dispatcher is a sampled estimate, not exact DSP runtime.
+    profile = report.get("profile", [[], []])[1]
+    return {
+        "scheduled_percent": report.get("cpu1_scheduled_percent"),
+        "outside_dispatcher_percent_estimate": report.get("cpu1_outside_dispatcher_percent"),
+        "dispatcher_sampled_us": sum(row["sampled_us"] for row in profile
+                                     if row["function"] == "fm1_cpu1_main"),
+        "instructions": report["instructions"][1],
+        "counter_deltas": {key: after[key]-before[key] for key in
+            ("fm1_cpu1_mb.jobs", "fm1_cpu1_mb.rejected", "nam_lane.jobs",
+             "nam_lane.misses", "wet.misses", "runtime_deadline_misses")
+            if key in before and key in after},
+        "usb": report.get("usb"),
+    }
+
+
 def compare_audio(old, fw, base_fw, manifests, args, out):
     common = ["--mode", "strict"]
     if args.input:
@@ -577,6 +595,9 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
         run(*cmd, "--out", out / tag)
         renders.append(out / tag / "report.json")
     reports = [json.loads(path.read_bytes()) for path in renders]
+    if getattr(args, "native_diagnostics", False):
+        for tag, report in zip(("base", "head"), reports):
+            print("CPU1 DIAGNOSTICS:", tag, json.dumps(cpu1_diagnostics(report)), flush=True)
     exact = args.exact_pcm or (args.dsp and not args.allow_sound_change)
     for key in ("last_dma_frames", "peak_dma_frames"):
         if reports[0].get(key) != reports[1].get(key):
@@ -799,6 +820,14 @@ def verify(plan, args, base):
         print(f"Compared {len(before.keys() & after.keys())} components; changed sizes in bytes: {diffs}", flush=True)
         gate(agent_limits.require_checks, out / "memory-limits.json",
              agent_limits.memory_checks(before, after, args.limits))
+
+    # On the custom diagnostic run, exercise actual DI+WET before fail-fast.
+    # This never overrides the existing resource or timing gates.
+    if system and getattr(args, "native_diagnostics", False):
+        for profile in NATIVE_PROFILES:
+            if profile in images:
+                check(PY, "tests/usb_di_wet_compumulator.py", images[profile],
+                      out / ("di-wet-" + profile))
 
     # Keep both hardware profiles' resource/timing evidence, but do not
     # spend runner time on downstream suites when the comparison already failed.

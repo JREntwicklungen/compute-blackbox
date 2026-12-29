@@ -260,17 +260,13 @@ static inline __attribute__((always_inline)) void usb_send_output(
         left=raw;
         right=wet+AUDIO_OUT_MONO;
     }
-    // Walk the existing buffers directly: avoid a separate indexed
-    // packet store and sample index in the native packing loop.
-    for (uint32_t *dst=packet,*end=packet+frames;dst!=end;++dst) {
-        int32_t l=*left, r=*right;
-        left+=2;
-        right+=2;
+    for (unsigned i=0;i<frames;++i) {
+        int32_t l=left[2*i], r=right[2*i];
         if (headroom) {
             if (!di) l=audio_clip24(l);
             r=audio_clip24(r);
         }
-        *dst=(uint16_t)(l>>8) | (uint32_t)(uint16_t)(r>>8)<<16;
+        packet[i]=(uint16_t)(l>>8) | (uint32_t)(uint16_t)(r>>8)<<16;
     }
     usb_push(&usb_audio.capture,packet,frames);
 }

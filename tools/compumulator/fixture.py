@@ -30,7 +30,15 @@ def prepare(
     library_modules=(),
     dsp_limit=90,
     llp6=False,
+    usb_send=0,
+    usb_return=0,
 ):
+    if usb_send not in (0, 1, 2, 3) or usb_return not in (0, 1, 2):
+        raise ValueError("invalid USB route")
+    if (usb_send or usb_return) and not llp6:
+        raise ValueError("explicit USB routing requires LLP6")
+    if reamp and usb_return:
+        raise ValueError("choose reamp or explicit USB return")
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
     route = parallel if isinstance(parallel, list) else None
@@ -150,6 +158,9 @@ def prepare(
         0x8FE0,
         0xC31F,
     )
+    # LLP6 channel byte carries the two extra routing bits.
+    preset[432] |= ((usb_send >> 1) | (int(usb_return == 1) << 1)) << 4
+    preset[434] |= (usb_send & 1) | (int(usb_return == 2) << 1)
     if route is not None:
         if len(route)==8:
             mode, vol, pan, other, right = route[3:]
