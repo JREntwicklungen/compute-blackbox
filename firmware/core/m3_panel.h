@@ -1217,8 +1217,9 @@ static void panel_pitch(void)
 #if COMPUTE_M7
 static const char *usb_setting(unsigned item)
 {
-    static const char *const labels[][4]={{"RAW DI","POST GATE","OUTPUT","DI + WET"},{"OFF","INPUT","OUTPUT"}};
-    return item==USB_SEND ? labels[0][send_gated] : labels[1][usb_return];
+    static const char *const send[]={"RAW DI","POST GATE","OUTPUT","DI + WET"};
+    static const char *const ret[]={"OFF","INPUT","OUTPUT"};
+    return item==USB_SEND ? send[send_gated] : ret[usb_return];
 }
 #endif
 

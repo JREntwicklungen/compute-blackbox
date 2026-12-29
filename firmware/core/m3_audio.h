@@ -242,16 +242,20 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
 }
 
 #if COMPUTE_M7
-// Keep the dry ADC sample and a mono fold of the processed output in one USB frame.
-static __attribute__((noinline,section(".xip_cold"))) void usb_send_di_wet(
+// One cold OUTPUT capture loop serves both stereo and DI + WET.
+static inline __attribute__((always_inline)) void usb_send_output(
     const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
 {
     for (unsigned i=0;i<frames;++i) {
         int32_t left=wet[2*i], right=wet[2*i+1];
         if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
-        else { left=pcm24(left); right=pcm24(right); }
-        int32_t mono=(left+right)/2;
-        packet[i]=(uint16_t)(pcm24(raw[2*i])>>8) | (uint32_t)(uint16_t)(mono>>8)<<16;
+        if (raw) {
+            // Sign extend native DMA words only when arithmetic needs it.
+            if (!headroom) { left=pcm24(left); right=pcm24(right); }
+            right=(left+right)/2;
+            left=raw[2*i];
+        }
+        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
     }
     usb_push(&usb_audio.capture,packet,frames);
 }
@@ -276,13 +280,11 @@ static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm
     return tx;
 }
 
-static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_output(
+static __attribute__((noinline,minsize,section(".xip_cold"))) const int32_t *usb_output(
     const int32_t *raw,const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
 {
-    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1)) {
-        if (send_gated==SEND_DI_WET) usb_send_di_wet(raw,rx,packet,frames,rx==tx);
-        else usb_send_pcm(rx,packet,frames,rx==tx);
-    }
+    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1))
+        usb_send_output(send_gated==SEND_DI_WET ? raw : NULL,rx,packet,frames,rx==tx);
     if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
         return usb_mix_pcm(rx,tx,packet,frames,0);
     return rx;
