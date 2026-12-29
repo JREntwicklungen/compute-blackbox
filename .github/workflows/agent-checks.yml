@@ -1,5 +1,14 @@
 name: Engineering checks
 on:
+  push:
+    branches: ['feature/usb-dry-wet']
+    paths:
+      - 'firmware/**'
+      - 'sdk/**'
+      - 'third_party/**'
+      - 'web/**'
+      - 'tests/**'
+      - 'tools/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -28,6 +37,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      pages_ready: ${{ steps.stage_pages.outputs.ready }}
     timeout-minutes: 120
     env:
       CC: clang
@@ -52,6 +63,7 @@ jobs:
           python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" --plan | tee build/agent-checks/plan.json
           jq -r '"native="+((.modules != [] or (.groups | any(. == "system" or . == "pedal-effects" or . == "editor" or . == "browser")))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
           jq -r '"cab_ir="+((.modules | index("modules/pedal-effects/cab-ir/module.json") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"system="+((.groups | index("system") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Install CAB impulse-response tools
         if: steps.plan.outputs.cab_ir == 'true'
@@ -94,3 +106,99 @@ jobs:
             build/agent-checks/**/resources.json
             build/agent-checks/**/report.json
           if-no-files-found: warn
+
+      - name: Stage checked experimental site
+        id: stage_pages
+        if: ${{ success() && github.ref == 'refs/heads/feature/usb-dry-wet' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (env.SUITE == 'auto' || env.SUITE == 'full') && env.PROFILE == 'm12-unified' && env.BASE_PROFILE == 'm12-unified' && steps.plan.outputs.system == 'true' }}
+        shell: bash
+        run: |
+          sh tools/build.sh m12-pair
+          python3 tests/package.py build/m12-unified
+          python3 tests/package.py build/m12-modern
+          python3 - <<'PY'
+          import hashlib, json, os, re, shutil
+          from pathlib import Path
+          web = Path("web")
+          version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+          assert version == "0.9.7", "Update the custom channel configuration for a new firmware version"
+          packages = []
+          common = None
+          dest = web / "firmware" / version
+          for target, profile in (("m12-unified", "Legacy"), ("m12-modern", "Modern")):
+              folder = Path("build") / target
+              meta = json.loads((folder / "manifest.json").read_bytes())
+              entry, = meta.pop("packages")
+              assert entry["profile"] == profile and meta["version"] == version
+              assert re.fullmatch(r"[0-9a-f]{12,40}", meta["build"])
+              assert common is None or common == meta
+              common = meta
+              data = (folder / entry["file"]).read_bytes()
+              assert len(data) == entry["size"] and hashlib.sha256(data).hexdigest() == entry["sha256"]
+              entry["file"] = Path(entry["file"]).stem + "-" + common["build"] + ".fwsc"
+              (dest / entry["file"]).write_bytes(data)
+              packages.append(entry)
+          common["label"] = "COMPUTE " + version + " - JRE Custom Experimental " + common["build"]
+          manifest = (json.dumps(dict(common, packages=packages), indent=2) + "\n").encode()
+          (dest / "manifest.json").write_bytes(manifest)
+          digest = hashlib.sha256(manifest).hexdigest()
+          catalog = web / "catalog.js"
+          source = catalog.read_text()
+          source, n = re.subn(r'  release\("0\.9\.7", "[0-9a-f]{64}"\),', '  release("0.9.7", "' + digest + '"),', source)
+          assert n == 1
+          catalog.write_text(source)
+          page = web / "index.html"
+          html = page.read_text().replace(" Latest</span>", " Custom Experimental</span>")
+          html = html.replace('<body class="installer-page"><main class="wrap">', '<body class="installer-page"><main class="wrap"><p style="padding:12px;border:1px solid currentColor">JRE Custom experimental firmware: engineering checks passed, physical hardware testing pending. Recommended is original COMPUTE 0.9.6. <a href="./editor.html">Custom Sound Editor</a> | <a href="https://alexknip-volgastimme.github.io/compute-blackbox/">Original installer</a></p>')
+          page.write_text(html)
+          # Custom builds must not send installation events to upstream.
+          telemetry = web / "telemetry.js"
+          code = telemetry.read_text()
+          code, n = re.subn(r'function enabled\(\) \{.*?\n\}', 'function enabled() { return false; }', code, count=1, flags=re.S)
+          assert n == 1
+          telemetry.write_text(code)
+          # Keep the upstream's withdrawn image out of the public distribution.
+          shutil.rmtree(web / "firmware" / "0.9.5", ignore_errors=True)
+          PY
+          node tools/llfx-distribution.mjs --refresh
+          node tools/llfx-distribution.mjs
+          node tools/editor-offline.mjs web
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readFile} from "node:fs/promises";
+          import {loadBuild, defaultVersion} from "./web/catalog.js";
+          globalThis.fetch = async path => new Response(await readFile(new URL(path, new URL("./web/", import.meta.url))));
+          assert.equal(defaultVersion, "0.9.6");
+          for (const modern of [false,true]) {
+            const custom = await loadBuild("0.9.7", modern);
+            assert.match(custom.label, /JRE Custom Experimental/);
+            await loadBuild(defaultVersion, modern);
+            await loadBuild("0.9.4", modern);
+            const factory = await loadBuild("0.9.7", null);
+            assert.equal((await factory.packageFor(modern)).sha256, custom.sha256);
+          }
+          JS
+          touch web/.nojekyll
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Upload checked Pages site
+        if: steps.stage_pages.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy_custom:
+    needs: verify
+    if: ${{ needs.verify.result == 'success' && needs.verify.outputs.pages_ready == 'true' && github.ref == 'refs/heads/feature/usb-dry-wet' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: custom-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish only after engineering checks pass
+        id: deployment
+        uses: actions/deploy-pages@v4
