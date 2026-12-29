@@ -41,9 +41,25 @@ remain intact.
 Compared the pinned [upstream notices](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/NOTICE.md)
 and [Pitschmaschine engine](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c)
 including EQ mappings at 2159–2174 and the delay loop around 4833.
-The exact EttoreBox EQ reference at 510f765c returned 404 during review.
-Its attribution rests on the local header and NOTICE. No MIT grant relies
-on that reference. No reviewed interface header includes an excluded kernel.
+
+The original EttoreBox link in NOTICE returned 404. The same pinned
+[revision and notices](https://raw.githubusercontent.com/alexknip-producer/pitschmaschine/510f765ccc87809f6457d7df11ffeaa6cb87b028/NOTICE.md)
+are available through Pitschmaschine. The [DSP source](https://raw.githubusercontent.com/alexknip-producer/pitschmaschine/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_dsp.c)
+has SHA-256 `93b11077f2253db2b4feef091e4a99cb18daf2391a7a8fefbfb29a6c04ff3372`.
+
+* Lines 321–344 and 1984–2000 implement RBJ biquads and map bands.
+  COMPUTE uses a trapezoidal state-variable realization. Preserve the
+  expressed attribution and GPL terms for both EQ headers.
+* Lines 4547 onward use a half-rate tick. The SDK line switches between
+  full, half and quarter rates with hysteresis and halfband filtering.
+* Lines 1770 onward use uniform 64-frame partitions with a real FFT.
+  LIR1 uses a direct head, 32- and 128-frame partitions and stereo complex
+  transforms. Implementation differences alone do not prove ownership.
+* The same revision's [NAM implementation](https://raw.githubusercontent.com/alexknip-producer/pitschmaschine/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c)
+  describes layer hand-off from line 5384. It and the panel sources
+  `firmware/ui.h`, `ui_text.h` and `openpocket.c` carry GPL-3.0-only.
+
+No reviewed interface header includes an excluded kernel.
 Recheck transitive includes, injected compiler code and constants in each
 private build, including any code copied from modules or firmware.
 
