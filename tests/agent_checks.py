@@ -28,6 +28,12 @@ class Selection(unittest.TestCase):
         self.assertIn("lib6-store-test", runner.host_fixtures(["native-installer"]))
         self.assertFalse(runner.host_fixtures(["installer"]))
 
+    def test_stage_check_channel(self):
+        catalog = 'const builds = [release("1.0.0", "a")]; const testing = [release("1.0.1", "b")];'
+        self.assertEqual(runner.stage_check_flags("1.0.1", catalog), ["--check", "--testing"])
+        for version in ("1.0.0", "1.0", "1.0.2"):
+            self.assertEqual(runner.stage_check_flags(version, catalog), ["--check"])
+
     def test_native_profiles(self):
         workflow = (root / ".github/workflows/agent-checks.yml").read_text()
         self.assertIn("default: " + runner.PROFILE, workflow)

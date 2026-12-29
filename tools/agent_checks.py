@@ -507,6 +507,12 @@ def check_identities(old, manifests):
             raise ValueError(f"{m}: module ID {hex(ident)} is already published")
 
 
+def stage_check_flags(version, catalog):
+    # A link-only release has its own pin. Keep --check strict in either section.
+    testing = catalog.partition("const testing = [")[2].partition("];")[0]
+    return ["--check", "--testing"] if f'release("{version}",' in testing else ["--check"]
+
+
 def check_release(old, current, image):
     local = image.parent / "manifest.json"
     version = image.parent.name
@@ -765,7 +771,9 @@ def verify(plan, args, base):
         check(PY, "tests/agent_checks.py")
         check("node", "tests/installer.mjs")
         if gate(build_packages, ROOT, "m12-pair"):
-            check(PY, "tools/stage_firmware.py", "--check")
+            version = json.loads((ROOT / "build/m12-unified/manifest.json").read_bytes())["version"]
+            flags = stage_check_flags(version, (ROOT / "web/catalog.js").read_text())
+            check(PY, "tools/stage_firmware.py", *flags)
         check(PY, "tests/nor_services.py")
         check(PY, "tests/firmware_identity.py", "--installer-only")
         check("make", "lib6-writers", "CC=cc")
