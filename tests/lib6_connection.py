@@ -87,7 +87,7 @@ def connect_installer(browser, model, target):
         expect(page.locator("#version-control")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
     target = target if target in (ROLLBACK, TESTING) else CURRENT
-    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Actual" if target == TESTING else "Recommended")
+    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Latest" if target == TESTING else "Recommended")
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -122,7 +122,7 @@ def same_lib6_update(browser, modern):
         expect(page.locator("#state")).to_have_text("Connected")
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + expected)
         if expected == TESTING:
-            for channel, version in (("recommended", CURRENT), ("actual", TESTING)):
+            for channel, version in (("recommended", CURRENT), ("latest", TESTING)):
                 page.locator("#version-" + channel).check()
                 expect(page.locator("#install")).to_be_enabled(timeout=15000)
                 expect(page.locator("#pkgver")).to_have_text("COMPUTE " + version)

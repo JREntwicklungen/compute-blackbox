@@ -115,20 +115,20 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         status = page.locator("#pkgver")
         rollback = previous == "0.9.4"
         expect(status).to_have_text("COMPUTE " + (previous if rollback or previous=="0.9.7" else default_version))
-        expect(page.locator("#recommended")).to_have_text("Rollback" if rollback else "Actual" if previous=="0.9.7" else "Recommended")
+        expect(page.locator("#recommended")).to_have_text("Rollback" if rollback else "Latest" if previous=="0.9.7" else "Recommended")
         if rollback:
             expect(picker).to_be_hidden()
         else:
             expect(picker).to_be_visible()
             expect(picker.get_by_role("radio")).to_have_count(2)
-            expect(page.locator("#version-actual" if previous=="0.9.7" else "#version-recommended")).to_be_checked()
+            expect(page.locator("#version-latest" if previous=="0.9.7" else "#version-recommended")).to_be_checked()
             if previous in ("", "0.9.7"):
                 picker.get_by_role("radio", name="0.9.6 Recommended").check()
-                picker.get_by_role("radio", name="0.9.7 Actual").check()
+                picker.get_by_role("radio", name="0.9.7 Latest").check()
                 expect(status).to_have_text("COMPUTE 0.9.7")
                 assert "version=0.9.7" in page.url
                 page.reload()
-                expect(page.locator("#version-actual")).to_be_checked()
+                expect(page.locator("#version-latest")).to_be_checked()
                 page.locator("#version-recommended").check()
                 expect(status).to_have_text("COMPUTE 0.9.6")
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
