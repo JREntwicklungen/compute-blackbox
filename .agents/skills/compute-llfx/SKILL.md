@@ -5,7 +5,7 @@ description: Develop or revise a COMPUTE LLFX, a control, DSP algorithm, envelop
 
 # LLFX development
 
-Resolve the effect by ID using [the active module catalog](../../../web/modules/catalog.json), then read its source manifest, implementation and UI sidecar. Retired Legacy packages are in the [archive](../../../archive/llfx/legacy/catalog.json). For archived DSP, build the selected source explicitly and keep existing package and preset compatibility tests. For new DSP check [the reuse index](../../../docs/DSP-INDEX.md) and [the SPL2 contract](../../../docs/LLFX-SPL2.md) if it uses CPU1.
+Resolve the effect by ID using [the active module catalog](../../../web/modules/catalog.json), then read its source manifest, implementation and UI sidecar. For a declared [prebuilt LLFX](../../../docs/LLFX-PREBUILT.md) use the public package and embedded UI. Retired Legacy packages are in the [archive](../../../archive/llfx/legacy/catalog.json). For archived DSP, build the selected source explicitly and keep existing package and preset compatibility tests. For new DSP check [the reuse index](../../../docs/DSP-INDEX.md) and [the SPL2 contract](../../../docs/LLFX-SPL2.md) if it uses CPU1.
 
 Preserve the published module ID, stable snapshot coordinates, MIDI assignments and existing presets. Read [control layouts](../../../sdk/llfx/CONTROLS.md) when changing descriptors and [gain staging](../../../sdk/llfx/GAIN-STAGING.md) for level changes. Declare choices, layout, state and migration in the SDK metadata. Build the affected module and exercise its changed controls, transitions, bypass and tails. For a new ID, verify uniqueness against both sources and released catalog.
 

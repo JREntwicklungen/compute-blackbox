@@ -150,7 +150,7 @@ def select(paths, mode):
             groups.update(("system", "native-installer"))
         elif name == "tests/pedal_effects.py":
             groups.add("pedal-effects")
-        elif name == "tests/agent_llfx.mjs":
+        elif name in ("tests/agent_llfx.mjs", "tests/prebuilt_llfx.mjs", "tools/llfx-prebuilt.mjs"):
             groups.add("llfx-catalog")
         elif name.startswith(
             ("tools/agent_", "tests/agent_", ".github/workflows/agent-checks")
@@ -789,7 +789,8 @@ def verify(plan, args, base):
         check("node", "tests/firmware_update.mjs")
         check(PY, "tests/rom_recovery.py")
     if groups & {"workflow", "llfx-catalog"}:
-        check("node", "tests/agent_llfx.mjs")
+        check("node", "tests/agent_llfx.mjs", base, "--strict")
+        check("node", "tests/prebuilt_llfx.mjs", *(["--strict"] if system else []))
     if groups & {"workflow", "distributed"}:
         check("node", "tests/agent_packages.mjs")
     if system:

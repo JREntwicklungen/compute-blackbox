@@ -30,7 +30,10 @@ def catalog(cwd=ROOT):
     return json.loads((cwd / "web/modules/catalog.json").read_bytes())["modules"]
 
 
-def active_inventory(cwd=ROOT, rows=None):
+def split_inventory(cwd=ROOT, rows=None, modules=None):
+    """Only source entries may enter Make. Never infer prebuilt from a missing source."""
+    if modules is None:
+        modules = catalog(cwd)
     if rows is None:
         rows = inventory(cwd)
     sources = {}
@@ -38,13 +41,31 @@ def active_inventory(cwd=ROOT, rows=None):
         module = json.loads((cwd / manifest).read_bytes())
         sources.setdefault(int(str(module["id"]), 0), []).append(manifest)
     active = {}
-    for module in catalog(cwd):
-        candidates = sources.get(module["id"], [])
+    binaries = {}
+    seen = set()
+    for module in modules:
+        ident = module["id"]
+        if ident in seen:
+            raise ValueError(f"duplicate catalog ID {ident}")
+        seen.add(ident)
+        candidates = sources.get(ident, [])
+        kind = module.get("distribution", "source")
+        if kind == "prebuilt":
+            if candidates:
+                raise ValueError(f"prebuilt ID {ident} already has source: {candidates}")
+            binaries[ident] = module["file"]
+            continue
+        if kind != "source":
+            raise ValueError(f"unknown LLFX distribution {kind!r}")
         if len(candidates) != 1:
-            raise ValueError(f"{module['name']} ({module['id']}): expected one source, found {candidates}")
+            raise ValueError(f"{module.get('name', 'unnamed')} ({module['id']}): expected one source, found {candidates}")
         manifest, = candidates
         active[manifest] = rows[manifest]
-    return active
+    return active, binaries
+
+
+def active_inventory(cwd=ROOT, rows=None):
+    return split_inventory(cwd, rows)[0]
 
 
 def flat_pedal_effect(manifest):
@@ -53,6 +74,9 @@ def flat_pedal_effect(manifest):
 
 if __name__ == "__main__":
     command = sys.argv[1:]
+    if command == ["--check"]:
+        split_inventory(modules=json.load(sys.stdin))
+        raise SystemExit(0)
     if not command:
         raise SystemExit("usage: llfx_inventory.py <command> [arguments]")
     paths = [ROOT / "web/modules" / row["file"] for row in catalog()]

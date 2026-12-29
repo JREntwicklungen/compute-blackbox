@@ -90,3 +90,10 @@ EPIANO adapts EttoreBox beta 58 RHODES by steponme82 and the OpenPocket contribu
 ## BASS DRIVER
 
 BASS DRIVER, previously BEHSWERK, adapts the V1 Early DSP of NoAmp Low Rider DI by Leigh Pierce and contributors. The port replaces the original WDF and nodal graphs with float32 IIR sections and scalar trapezoidal capacitor states. The local half-band filter and v3 stereo DRY MIX follow COMPUTE's Tommy OD. BASS DRIVER is distributed under AGPL-3.0-only. The GPL-3.0-only COMPUTE SDK and Tommy OD portions retain their license, combined under GNU AGPLv3 section 13. [Pinned NoAmp source](https://github.com/tehguitarist/NoAmp-Low-Rider-DI/tree/a8f387a9fe9854a24582b9b358801a65059295e6) · [BASS DRIVER source and build](modules/pedal-effects/behswerk/) · [AGPLv3](web/modules/pedal-effects-v1/BEHSWERK-LICENSE.txt)
+
+## LLFX SDK
+
+The [file-specific SDK grant](sdk/llfx/LICENSE.md) adds an MIT option for
+the listed original COMPUTE files. Existing GPL distributions retain their
+licenses. The [scope and provenance review](docs/LLFX-LICENSING.md) explains
+the DSP exclusions. No firmware linking exception is in force.

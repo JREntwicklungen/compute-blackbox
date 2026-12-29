@@ -25,6 +25,9 @@ USB and Bluetooth use the existing capabilities command (op 9). Bit 7 of payload
 
 ## Web publication
 
+Use the [prebuilt LLFX procedure](LLFX-PREBUILT.md) for a separately built image.
+Check [SDK and firmware rights](LLFX-LICENSING.md) before distribution.
+
 Publish prepared artifacts under `web/` in `main`. [Publish COMPUTE web distribution](../.github/workflows/publish-web.yml) runs on main and is the sole publisher. Effect workflows verify builds and produce artifacts. Commit firmware, editor, LLFX, catalog and updated Basic Pack together before pushing the complete change set. A manual dispatch on `main` also uses the latest committed distribution.
 
 The publisher checks the catalog inventory, LLFX identity, CRC and SHA-256. It generates the [Sound Editor control index](EDITOR-EVENTS.md#sound-editor-control-descriptions-in-080-alpha) from those same packages. It refreshes the Basic Pack from the active catalog using the approved module IDs in `tools/basic-pack.json`, and regenerates `web/basic/manifest.json`, package copies, the manifest pin and published checksum list. To change the Basic Pack composition, edit only `tools/basic-pack.json` and refresh; the generated directory is not a second source of truth. To make those updates locally, run `node tools/llfx-distribution.mjs --refresh`. The unflagged command verifies the derived files without writing. Archived LLFX stay under `archive/llfx/` on `main`.
@@ -52,7 +55,7 @@ Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang 
 
 System CI builds both native profiles on each side, compares performance by profile, and exercises NOR dump, cold NAM admission and cold USB negotiation. Legacy is the default profile for the longer topology and recovery scenarios. The old diagnostic `m12-nor-dump` targets a smaller, pre-LIB5 slot. When the layout or build scheme changes, check the workflow defaults, profile list in the runner, package staging, linker map and `tests/agent_checks.py` together.
 
-The [module catalog](../web/modules/catalog.json) defines the active library. Test its module IDs against Make's source and target paths. The New view uses the first catalog timestamp for each ID (`addedAt` in UTC). Keep that date on updates. Retired Legacy packages and their catalog live under `archive/llfx/legacy/`. The broad Make build goals also expose experimental and archived sources for explicit work. Use `make ettorebox-archive-test` for archived amp DSP or build a named package for older LLFX investigations. Historical binaries can remain inputs to compatibility tests.
+The [module catalog](../web/modules/catalog.json) defines the active library. Match source IDs to Make's source and target paths. Check declared prebuilt IDs against the binary inventory. The New view uses the first catalog timestamp for each ID (`addedAt` in UTC). Keep that date on updates. Retired Legacy packages and their catalog live under `archive/llfx/legacy/`. The broad Make build goals also expose experimental and archived sources for explicit work. Use `make ettorebox-archive-test` for archived amp DSP or build a named package for older LLFX investigations. Historical binaries can remain inputs to compatibility tests.
 
 The extended gain check uses the current LIB5 Legacy build. It compares recorded levels when the package identity and bytes match the original nominal sweep. For the phase-sensitive references, COMPUMULATOR aligns the capture using the number of silent frames already processed by the slot. All active packages are rendered and checked for execution, PCM output and clipping. The older M9 build targets its original Flash slot.
 

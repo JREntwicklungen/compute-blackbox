@@ -1,4 +1,9 @@
 // Compare the checked-out distribution with the catalog, entirely offline.
+import {checkInventory,checkPrebuilt,checkUpdate,runStrict} from "../tools/llfx-prebuilt.mjs";
+import {fileURLToPath} from "node:url";
+import {DemoPedal} from "../web/demo-pedal.js";
+import {editorSlot,installedEffects,upload} from "../web/llfx.js";
+import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
@@ -9,6 +14,32 @@ const root = new URL("../web/modules/", import.meta.url);
 const {format, modules} = JSON.parse(await readFile(new URL("catalog.json", root)));
 assert.equal(format, 1);
 assert.ok(modules.length, "empty LLFX catalog");
+checkInventory(modules);
+checkPrebuilt(modules);
+// PRs compare against their merge base. The publisher checks the last Pages snapshot.
+const [base,pages]=process.argv.slice(2).filter(arg=>arg!=="--strict");
+const priorFile=file=>base==="--pages" ? readFile(pages+"/"+file) :
+  execFileSync("git",["show",base+":web/modules/"+file],{maxBuffer:16*1024*1024});
+const previous=base ? JSON.parse(await priorFile("catalog.json")).modules : [];
+
+async function checkEditor(row,bytes) {
+  const old=previous.find(m=>m.id===row.id);
+  checkUpdate(row,old);
+  const pedal=new DemoPedal(), link=pedal.link();
+  if (old && old.version!==row.version) {
+    const prior=await priorFile(old.file);
+    assert.equal(createHash("sha256").update(prior).digest("hex"),old.sha256);
+    pedal.seed([pedal.install(prior)]);
+  }
+  await upload(link,bytes,1,false,true);
+  const installed=await installedEffects(link);
+  assert.deepEqual(installed.map(m=>[m.id,m.version]),[[row.id,row.version]]);
+  if (!old || old.version===row.version) pedal.seed([pedal.modules.get(row.id)]);
+  const slot=await editorSlot(link,0,pedal.rev,true,true,true);
+  assert.equal(slot.params.length,row.parameterCount);
+  if (process.argv.includes("--strict")) runStrict(fileURLToPath(new URL(row.file,root)));
+}
+
 const files = modules.map(row => row.file);
 assert.equal(new Set(files).size, files.length, "duplicate catalog path");
 assert.equal(new Set(modules.map(row => row.id)).size, modules.length, "duplicate catalog ID");
@@ -45,7 +76,10 @@ for (const row of modules) {
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
   if(row.uiVersion!==4) assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);
   else assert.equal(bytes[6],6,row.file);
-  if (requiresGraph(bytes)) assert.equal(row.minFirmware,"0.9.6",row.file);
+  if (row.distribution==="prebuilt") {
+    assert(!labels.has(row.id) && !compat.some(m=>m.id===row.id),"Reserved LLFX ID");
+    await checkEditor(row,bytes);
+  } else if (requiresGraph(bytes)) assert.equal(row.minFirmware,"0.9.6",row.file);
   else if (bytes[6]===6) assert.equal(row.minFirmware,"0.9.0",row.file);
   else if (requiresWidgetHints(bytes)) assert.equal(row.minFirmware,"0.8.9",row.file);
   else if (bytes[6]===5) assert.equal(row.minFirmware,"0.8.8",row.file);

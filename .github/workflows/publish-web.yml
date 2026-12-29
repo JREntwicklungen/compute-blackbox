@@ -8,6 +8,8 @@ on:
       - 'tools/publish-web.sh'
       - 'tools/retire-preview-nam-backup.patch'
       - 'tools/llfx-distribution.mjs'
+      - 'tools/llfx-prebuilt.mjs'
+      - 'tools/llfx_inventory.py'
       - 'tools/basic-pack.json'
       - 'tests/agent_llfx.mjs'
       - '.github/workflows/publish-web.yml'

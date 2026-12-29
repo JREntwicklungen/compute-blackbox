@@ -24,7 +24,7 @@ for attempt in 1 2 3; do
     git worktree add --quiet --detach "$tmp/pages" "$pages"
     (
         cd "$tmp/main"
-        node tests/agent_llfx.mjs
+        node tests/agent_llfx.mjs --pages "$tmp/pages/modules"
         node tools/llfx-distribution.mjs --refresh
         node tools/llfx-distribution.mjs
         node tests/installer.mjs

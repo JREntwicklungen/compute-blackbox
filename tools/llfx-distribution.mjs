@@ -1,4 +1,5 @@
 // Refresh or verify the derived distribution files using the active catalog.
+import {checkPrebuilt} from "./llfx-prebuilt.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync as read, writeFileSync as write, readdirSync, existsSync, unlinkSync} from "node:fs";
@@ -17,6 +18,7 @@ const catalog = json("web/modules/catalog.json");
 // The approved IDs follow the catalog unless a shipped Basic Pack binary is pinned.
 const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
+checkPrebuilt(catalog.modules);
 assert.equal(selection.format, 1);
 assert.equal(selection.modules.length, 48, "Basic Pack requires 48 approved IDs");
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
@@ -48,6 +50,7 @@ const modules = selection.modules.map(({id, pin}) => {
   const row = byId.get(id);
   assert(row, `Basic Pack module ${id} is not in the active catalog`);
   assert.equal(row.origin, "COMPUTE", `Basic Pack requires a native module: ${row.name}`);
+  assert.notEqual(row.distribution,"prebuilt","Basic Pack requires separately cleared source modules");
   const file = basename(row.file);
   assert(file.endsWith(".llfx"), row.file);
   const {version, sha256: digest} = pin ?? row;

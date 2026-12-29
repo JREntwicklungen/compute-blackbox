@@ -128,8 +128,13 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert(!activeSources.has(id),file+" repeats an active module ID");
   activeSources.set(id,spec);
 }
-for (const {id,version,name} of rows) {
+for (const {id,version,name,distribution="source",license,abi} of rows) {
   const spec=activeSources.get(id);
+  if (distribution==="prebuilt") {
+    assert(!spec && license && abi,"Invalid prebuilt listing for "+name);
+    continue;
+  }
+  assert.equal(distribution,"source");
   assert(spec,`Missing active LLFX source for ${name}`);
   assert.equal(version,spec.version,name);
   assert.equal(name,libraryName(spec.name),name);

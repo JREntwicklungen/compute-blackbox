@@ -13,6 +13,8 @@ from types import SimpleNamespace
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
+from llfx_inventory import split_inventory
+
 spec = importlib.util.spec_from_file_location("runner", root / "tools/agent_checks.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
@@ -330,9 +332,11 @@ class Selection(unittest.TestCase):
     def test_active_catalog_routes_legacy_and_retired_sources(self):
         catalog = json.loads((root / "web/modules/catalog.json").read_bytes())["modules"]
         rows = runner.inventory()
-        active = runner.active_inventory(rows=rows)
+        active, binaries = split_inventory(rows=rows)
+        self.assertEqual(active, runner.active_inventory(rows=rows))
         ids = {int(json.loads((root / path).read_bytes())["id"], 0) for path in active}
-        self.assertEqual(ids, {row["id"] for row in catalog})
+        self.assertEqual(ids, {row["id"] for row in catalog if row.get("distribution") != "prebuilt"})
+        self.assertEqual(len(active) + len(binaries), len(catalog))
         self.assertIn("modules/ettorebox/m77-od.json", rows)
         self.assertNotIn("modules/ettorebox/m77-od.json", active)
         self.assertIn("modules/pedal-effects/rockman-dist.json", active)
@@ -340,6 +344,19 @@ class Selection(unittest.TestCase):
             manifest = f"modules/pedal-effects/{path}.json"
             self.assertIn(manifest, rows)
             self.assertNotIn(manifest, active)
+
+    def test_prebuilt_is_explicit_and_never_a_make_target(self):
+        module = {"id": 123, "distribution": "prebuilt", "file": "prebuilt/0000007b.llfx"}
+        self.assertEqual(split_inventory(rows={}, modules=[module]), ({}, {123: module["file"]}))
+        for invalid in [[module, module], [{"id": 123}], [dict(module, distribution="binary")]]:
+            with self.assertRaises(ValueError):
+                split_inventory(rows={}, modules=invalid)
+        source = "modules/pedal-effects/rockman-dist.json"
+        ident = int(str(json.loads((root / source).read_bytes())["id"]), 0)
+        with self.assertRaisesRegex(ValueError, "already has source"):
+            split_inventory(rows={source: ()}, modules=[dict(module, id=ident)])
+        plan = runner.select(["web/modules/" + module["file"]], "auto")
+        self.assertEqual(plan, {"groups": ["editor", "llfx-catalog"], "modules": []})
 
     def test_firmware_artifacts_follow_manifest_after_version_change(self):
         with tempfile.TemporaryDirectory() as tmp:

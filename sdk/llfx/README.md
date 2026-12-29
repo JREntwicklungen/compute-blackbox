@@ -1,5 +1,7 @@
 # LLFX SDK — native DSP modules for COMPUTE
 
+[SDK license and DSP exclusions](LICENSE.md) · [Prebuilt release procedure](../../docs/LLFX-PREBUILT.md)
+
 [Experimental ABI 1.6, 512-bit snapshots and UI 4](ABI16.md)
 
 LLFX is COMPUTE's native, independently installable effect format for the supported AC791N Black Box. The current 48 kHz runtime loads compatible pi32v2 executable modules into SRAM, with metadata-driven controls, per-instance state and resource/deadline admission. Modules can be installed in Flash and used by saved LLP presets; compatible firmware also supports temporary RAM loads.
@@ -208,7 +210,7 @@ ABI 1.1 has a single process entry and zero host imports. Use a single executabl
 
 On M6 BlackBox_972, USB upload and foreground flash reads share a 65,534-byte buffer. The latency build reserves 14,496 bytes of SRAM for three aligned instance descriptors and histories. The loader uses first fit in the remaining executable image pool and shares identical live images. A replacement needs a contiguous extent while the old route is still live. On M5 the foreground receives and validates in a separate 4096-byte staging buffer. Three aligned 4096-byte banks follow resident RAM code in on-chip executable SRAM. The linker checks their end against the RAMTEXT boundary and the target PC guard covers that region. Copying uses the direct SRAM mapping and a pi32v2 `csync` before publishing the indirect call address. CPU1 is held stopped. Two user slots share the image pool and use distinct state. A spare instance, a spare image bank and alternate M4 route storage allow the foreground to prepare a replacement while the old route runs. Only admission and publication exclude the audio IRQ. A partial or rejected upload leaves the previous route available.
 
-Native modules execute with firmware privileges. Install code from a trusted source. The CRC detects transfer damage. It provides no signature or runtime isolation. Publish the LLFX, its SHA-256, source revision, module version and required ABI together.
+Native modules execute with firmware privileges. Install code from a trusted source. The CRC detects transfer damage. It provides no signature or runtime isolation. Publish the LLFX, SHA-256, module version and required ABI together. Publish the source revision for source releases. Retain private build provenance for independently cleared binary releases.
 
 ## RAM transfer protocol
 
