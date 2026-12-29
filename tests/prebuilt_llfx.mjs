@@ -93,6 +93,12 @@ try {
     git("add",catalog,"web/modules/controls.json","web/modules/"+row.file);
     const guard=()=>run("tools/catalog-module.mjs","--check-staged",input,approval);
     guard();
+    const cleanCatalog=read(catalog);
+    writeFileSync(join(cwd,catalog),cleanCatalog.toString().replace('{','{"format":"unapproved",'));
+    git("add",catalog);
+    assert.throws(guard,/Unexpected staged catalog changes/);
+    writeFileSync(join(cwd,catalog),cleanCatalog);
+    git("add",catalog);
     git("add","web/offline-index.json");
     assert.throws(guard,/Unexpected staged release files/);
     git("restore","--staged","web/offline-index.json");

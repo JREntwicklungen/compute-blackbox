@@ -10,7 +10,7 @@ import {fileURLToPath} from "node:url";
 import {defaultVersion} from "../web/catalog.js";
 import {categories} from "../web/llfx-categories.js";
 import {describeModule} from "../web/llfx-description.js";
-import {libraryName, moduleMemory, requiresGraph, requiresWidgetHints} from "../web/module-library.js";
+import {libraryName, moduleMemory, requiresGraph, requiresGraphLabels, requiresWidgetHints} from "../web/module-library.js";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const json=file=>JSON.parse(readFileSync(root+file));
@@ -32,13 +32,16 @@ function releaseRow(bytes,{license,licenseText,addedAt}) {
   assert(typeof license==="string" && /^[A-Za-z0-9][A-Za-z0-9.+-]{0,79}$/.test(license),"License ID required");
   assert(typeof licenseText==="string" && licenseText.trim() && licenseText.length<=32768 &&
          !/[\x00-\x08\x0b-\x1f]/.test(licenseText),"Public license terms and notices required");
-  assert(typeof addedAt==="string" && Number.isFinite(Date.parse(addedAt)),"Invalid release date");
+  assert(typeof addedAt==="string" && Number.isFinite(Date.parse(addedAt)) &&
+         new Date(addedAt).toISOString()===addedAt,"Invalid release date");
   const memory=moduleMemory(bytes);
   assert(Math.ceil(memory.stateBytes/16)*16+memory.splitStateBytes<=0x3e000,"Combined LLFX state exceeds SRAM");
   // For older ABIs promise only the tested M12 feature baseline.
   const minFirmware=requiresGraph(bytes) ? "0.9.6" : bytes[6]===6 ? "0.9.0" :
                     requiresWidgetHints(bytes) ? "0.8.9" : "0.8.8";
   const firmware=json("web/firmware/"+defaultVersion+"/manifest.json");
+  assert(!(requiresGraphLabels(bytes) && firmware.build==="f6224d7764ba"),
+         "Alternate GRAPH labels need the updated 0.9.6 firmware");
   const compare=new Intl.Collator("en",{numeric:true});
   const abi=bytes[5]+"."+bytes[6];
   assert(/^\d+\.\d+\.\d+$/.test(defaultVersion) && firmware.version===defaultVersion && compare.compare(defaultVersion,minFirmware)>=0 &&
@@ -111,12 +114,14 @@ export function checkStaged(path,metadata) {
   assert(files.includes(target) && files.includes(catalog) &&
          files.every(f=>[target,catalog,"web/modules/controls.json"].includes(f)),"Unexpected staged release files");
   assert(git("show",":"+target).equals(bytes),"Staged LLFX differs from approval");
-  const staged=JSON.parse(git("show",":"+catalog));
+  const content=git("show",":"+catalog);
+  const staged=JSON.parse(content);
   const entry=staged.modules.find(m=>m.id===row.id);
   if (!prior.modules.some(m=>m.id===row.id)) row.addedAt=entry.addedAt;
   prior.modules=prior.modules.filter(m=>m.id!==row.id);
   prior.modules.push(row);
-  assert.deepEqual(staged,prior,"Unexpected staged catalog changes");
+  // Check exact bytes so duplicate JSON fields cannot hide unapproved material.
+  assert(content.equals(Buffer.from(JSON.stringify(prior,null,2)+"\n")),"Unexpected staged catalog changes");
   execFileSync("git",["diff","--exit-code","--quiet","--","web"],{cwd:root});
   execFileSync(process.execPath,["tools/llfx-distribution.mjs"],{cwd:root,stdio:"inherit"});
 }
