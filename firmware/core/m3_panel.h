@@ -530,7 +530,7 @@ static int editor_prompt_buttons(unsigned keys,unsigned up);
 // planned for different endpoints, even for an edit of just one direction.
 static unsigned set_usb_routes(unsigned send,unsigned ret)
 {
-    if (send>SEND_OUTPUT || ret>RETURN_OUTPUT) return FX_BOUNDS;
+    if (send>SEND_DI_WET || ret>RETURN_OUTPUT) return FX_BOUNDS;
     unsigned io=adaptive_usb_request;
     if (io) {
         unsigned load=usb_services_for(io | (gate.enabled ? LOAD_GATE : 0),send,ret);
@@ -632,7 +632,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
         field = first + wrapped(field-first, step, count);
 #if COMPUTE_M7
     } else if (field==USB_SEND || field==OUTPUT) {
-        unsigned send=field==USB_SEND ? wrapped(send_gated,step,3) : send_gated;
+        unsigned send=field==USB_SEND ? wrapped(send_gated,step,4) : send_gated;
         unsigned ret=field==OUTPUT ? wrapped(usb_return,step,3) : usb_return;
         set_usb_routes(send,ret);
 #endif
@@ -1217,7 +1217,7 @@ static void panel_pitch(void)
 #if COMPUTE_M7
 static const char *usb_setting(unsigned item)
 {
-    static const char *const labels[][3]={{"RAW DI","POST GATE","OUTPUT"},{"OFF","INPUT","OUTPUT"}};
+    static const char *const labels[][4]={{"RAW DI","POST GATE","OUTPUT","DI + WET"},{"OFF","INPUT","OUTPUT"}};
     return item==USB_SEND ? labels[0][send_gated] : labels[1][usb_return];
 }
 #endif

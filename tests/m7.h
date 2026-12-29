@@ -812,6 +812,10 @@ static int test_presets(unsigned k)
     usb_audio.playback.produced=2;
     usb_send_pcm(hot,packet,2,1);
     assert(packet[0]==0x80007fff && packet[1]==0x80007fff);
+    const int32_t dry_pair[]={0x00f00000,0x200000,0x300000,0};
+    const int32_t wet_pair[]={0x200000,0x400000,0x900000,0x900000};
+    usb_send_di_wet(dry_pair,wet_pair,packet,2,1);
+    assert(packet[0]==0x3000f000 && packet[1]==0x7fff3000);
     assert(usb_mix_pcm(hot,hot,packet,2,0)==hot);
     assert(hot[2]==536870912 && hot[3]==-536870912);
     graph_transfer(&half,hot,4);
@@ -830,10 +834,10 @@ static int test_presets(unsigned k)
         assert(!chain_add(0,0) && fx_live.enabled==1 && active_mode==DMA48_8);
     }
     assert(!llp_new());
-    for (unsigned send=0;send<3;++send) for (unsigned ret=0;ret<3;++ret) {
+    for (unsigned send=0;send<4;++send) for (unsigned ret=0;ret<3;++ret) {
         assert(!editor_action(ED_USB_ROUTES,(uint8_t[]){send,ret},2));
         assert(send_gated==send && usb_return==ret);
-        assert(editor_action(ED_USB_ROUTES,(uint8_t[]){3,0},2)==FX_BOUNDS);
+        assert(editor_action(ED_USB_ROUTES,(uint8_t[]){4,0},2)==FX_BOUNDS);
         assert(send_gated==send && usb_return==ret);
         assert(set_interface(UAC_AS_IF,1)==0x48 && set_interface(UAC_ASO_IF,1)==0x48);
         adaptive_service();
@@ -853,7 +857,8 @@ static int test_presets(unsigned k)
         for (unsigned i=0;i<8;++i) {
             int v=ret==RETURN_OFF ? 0x100000 : 0x180000;
             assert(out[2*i]==v && out[2*i+1]==-v);
-            assert(cap->samples[i]==(send==SEND_OUTPUT && ret==RETURN_INPUT ? 0xe8001800u : 0xf0001000u));
+            assert(cap->samples[i]==(send==SEND_DI_WET ? 0x00001000u :
+                send==SEND_OUTPUT && ret==RETURN_INPUT ? 0xe8001800u : 0xf0001000u));
         }
         assert(set_interface(UAC_AS_IF,0)==0x48 && set_interface(UAC_ASO_IF,0)==0x48);
         adaptive_service();
@@ -863,25 +868,30 @@ static int test_presets(unsigned k)
     field=USB_SEND;
     panel_push(); assert(page==EDIT_VALUE && field==USB_SEND);
     panel_turn(-1);
+    assert(!strcmp(panel_value(),"OUTPUT"));
+    panel_turn(-1);
     assert(!strcmp(panel_value(),"POST GATE"));
     panel_turn(1);
     assert(!strcmp(panel_value(),"OUTPUT"));
+    panel_turn(1);
+    assert(!strcmp(panel_value(),"DI + WET"));
     field=OUTPUT;
     panel_turn(-1);
     assert(!strcmp(panel_value(),"INPUT"));
     uint8_t routes_request[]={ED_STATE,1,0,0,0,14,0}, routes_reply[132];
     unsigned routes_size=0;
     assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_size==132);
-    assert(routes_reply[17]==(llp_edit.scene | SEND_OUTPUT<<2 | RETURN_INPUT<<4));
+    assert(routes_reply[17]==(llp_edit.scene | SEND_DI_WET<<2 | RETURN_INPUT<<4));
     routes_request[5]=12;
     assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_reply[17]==llp_edit.scene);
     assert(!llp_save(2,0));
     assert(store_pause_audio()>=0 && llp_boot());
-    assert(send_gated==SEND_OUTPUT && usb_return==RETURN_INPUT);
+    assert(send_gated==SEND_DI_WET && usb_return==RETURN_INPUT);
     uint8_t exported[LLP2_FILE_BYTES];
     llp_encode(exported,sizeof exported,&llp_edit);
     LlpPreset portable;
     assert(!llp_decode(exported,sizeof exported,&portable) && !portable.usb_extra);
+    assert(!(portable.usb_flags&1));
     assert(!llp_new() && !send_gated && !usb_return);
     assert(!llp_save(2,0));
     // Recall the empty preset at both frequencies during full-duplex USB.

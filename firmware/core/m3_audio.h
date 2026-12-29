@@ -62,7 +62,7 @@ static volatile uint32_t clock_frame, clock_phase;
 static SmartGate gate;
 static unsigned tuning, reamp, send_gated;
 #if COMPUTE_M7
-enum { SEND_RAW, SEND_GATE, SEND_OUTPUT };
+enum { SEND_RAW, SEND_GATE, SEND_OUTPUT, SEND_DI_WET };
 enum { RETURN_OFF, RETURN_INPUT, RETURN_OUTPUT };
 static uint8_t usb_return;
 #endif
@@ -83,7 +83,7 @@ enum { LOAD_INPUT_MIX=64, LOAD_OUTPUT_MIX=128, LOAD_SEND_OUTPUT=256,
 #if COMPUTE_M7
 static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
 {
-    if ((load&LOAD_IN) && send==SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
+    if ((load&LOAD_IN) && send>=SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
     if (load&LOAD_OUT)
         load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
     return load;
@@ -242,6 +242,20 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
 }
 
 #if COMPUTE_M7
+// Keep the dry ADC sample and a mono fold of the processed output in one USB frame.
+static __attribute__((noinline,section(".xip_cold"))) void usb_send_di_wet(
+    const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
+{
+    for (unsigned i=0;i<frames;++i) {
+        int32_t left=wet[2*i], right=wet[2*i+1];
+        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
+        else { left=pcm24(left); right=pcm24(right); }
+        int32_t mono=(left+right)/2;
+        packet[i]=(uint16_t)(pcm24(raw[2*i])>>8) | (uint32_t)(uint16_t)(mono>>8)<<16;
+    }
+    usb_push(&usb_audio.capture,packet,frames);
+}
+
 static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm(
     const int32_t *src,int32_t *tx,uint32_t *packet,unsigned frames,int input)
 {
@@ -263,10 +277,12 @@ static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm
 }
 
 static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_output(
-    const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
+    const int32_t *raw,const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
 {
-    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1))
-        usb_send_pcm(rx,packet,frames,rx==tx);
+    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1)) {
+        if (send_gated==SEND_DI_WET) usb_send_di_wet(raw,rx,packet,frames,rx==tx);
+        else usb_send_pcm(rx,packet,frames,rx==tx);
+    }
     if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
         return usb_mix_pcm(rx,tx,packet,frames,0);
     return rx;
@@ -417,7 +433,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     // Tap before monitoring and analog volume. Reuse packet only after
     // capture has copied it, so duplex never loops the monitor into SEND.
     if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
-        rx=usb_output(rx,tx,packet,frames,routes);
+        rx=usb_output(raw,rx,tx,packet,frames,routes);
     }
 #endif
     // Fade after route selection so the physical outputs also mute during monitoring.

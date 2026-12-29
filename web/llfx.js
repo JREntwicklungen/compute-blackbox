@@ -761,7 +761,7 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     if (splitMerge===14) {
       route.usbSend=(b[17]>>2)&3;
       route.usbReturn=b[17]>>4;
-      if (route.usbSend>2 || route.usbReturn>2) throw Error("Invalid USB routes");
+      if (route.usbSend>3 || route.usbReturn>2) throw Error("Invalid USB routes");
       b[17]&=3;
     }
     if (splitMerge>=12) {

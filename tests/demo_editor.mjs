@@ -23,7 +23,7 @@ const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHIN
   assert.equal(p.decode(p.encode(old)).usbReturn,0);
   const route=async()=>liveState(l);
   const write=async(op,data)=>editorEdit(l,(await route()).rev,op,data);
-  for (const send of [0,1,2]) for (const ret of [0,1,2]) {
+  for (const send of [0,1,2,3]) for (const ret of [0,1,2]) {
     const before=await route();
     await write(edit.usbRoutes,[send,ret]);
     const now=await liveState(l,before), decoded=p.decode(p.encode(p.working));
@@ -37,7 +37,7 @@ const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHIN
   for (const version of ["0.9.6","0.8.1",undefined])
     assert.equal((await liveState(device,null,version==="0.9.6",version)).usbReturn,undefined);
   const saved=await liveState(device,null,true,"0.9.7");
-  assert.deepEqual([saved.usbSend,saved.usbReturn],[2,2]);
+  assert.deepEqual([saved.usbSend,saved.usbReturn],[3,2]);
 }
 const pedal=new DemoPedal(), link=pedal.link();
 const caps=await effectCapabilities(link);

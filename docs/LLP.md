@@ -123,13 +123,14 @@ In **Preset Settings**, choose the recording source with **USB send** and the pl
 | SEND · RAW DI | Analog input before Smart Gate (default) |
 | SEND · POST GATE | Analog input after Smart Gate and before effects |
 | SEND · OUTPUT | Stereo chain including tails and Master EQ, before USB output monitoring and physical Master volume |
+| SEND · DI + WET (custom fork) | USB channel 1: raw left ADC before gate; channel 2: mono average of clipped left and right chain output at the OUTPUT tap. Analog output remains stereo. Existing AUX send ownership still takes priority. |
 | RETURN · OFF | No USB playback in the analog mix (default) |
 | RETURN · INPUT | Add playback after the gate and before the effects |
 | RETURN · OUTPUT | Add playback after Master EQ and before physical Master volume |
 
 The analog instrument stays connected. A module that claims an AUX direction takes priority for that direction. OUTPUT send with INPUT return records processed playback too. Disable software monitoring of the recorded track in the DAW when using this combination to prevent feedback. Lower playback gain if the sum clips.
 
-On 0.9.7, turn PARA to apply the selected route. Pressing PARA on either USB value has no action. Tap HOME to return. Sound Editor and Demo expose the same choices under Settings → Preset Settings. Save the preset to keep both routes. LLP6 carries both extra choices. Earlier portable formats only carry the original two USB bits and rely on the bank preference journal for SEND OUTPUT and RETURN INPUT. An old reamp flag recalls OUTPUT monitoring.
+On 0.9.7, turn PARA to apply the selected route. Pressing PARA on either USB value has no action. Tap HOME to return. Sound Editor and Demo expose the same choices under Settings → Preset Settings. Save the preset to keep both routes. LLP6 carries both extra choices. The custom DI + WET mode uses both existing send bits; older firmware reads it as OUTPUT, and older portable preset exports fall back to RAW DI. Use matching custom editor and firmware. Earlier portable formats only carry the original two USB bits and rely on the bank preference journal for SEND OUTPUT and RETURN INPUT. An old reamp flag recalls OUTPUT monitoring.
 
 USB Audio locks the running DMA while the host keeps an audio interface open, even when the track is silent. Stop and release the audio device in the DAW to unlock it. USB MIDI and the editor alone leave MINIMAL free to choose a size.
 

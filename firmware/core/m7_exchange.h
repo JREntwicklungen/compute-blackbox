@@ -52,6 +52,8 @@ static void llp_encode(uint8_t *bytes,unsigned size,const LlpPreset *preset)
     memcpy(bytes,&magic,4);
     memcpy(bytes+4,&length,4);
     llp_pack(bytes+8,preset,size-12);
+    // Legacy portable formats cannot carry DI + WET; fall back to RAW DI.
+    if ((preset->usb_extra&1) && (preset->usb_flags&1)) bytes[8+434]&=~1u;
     bytes[8+432]&=~0x30u; // portable channel byte keeps reserved bits clear
     uint32_t crc=llp_crc(bytes,size);
     memcpy(bytes+size-4,&crc,4);

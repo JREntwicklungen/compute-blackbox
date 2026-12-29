@@ -299,7 +299,7 @@ export class DemoPedal {
       case edit.map: w.maps[i]=data.length===1 ? null : Array.from(data.slice(1));break;
       case edit.sceneCc: this.sceneCc=i;break;
       case edit.usbRoutes:
-        if(data.length!==2 || i>2 || data[1]>2)throw Error("Invalid USB routes");
+        if(data.length!==2 || i>3 || data[1]>2)throw Error("Invalid USB routes");
         w.usbSend=i;w.usbReturn=data[1];break;
       case edit.overclock: w.overclock=i;break;
       case edit.presetColor: w.color=i;break;
@@ -356,7 +356,7 @@ export class DemoPedal {
         manual:mode?raw[424]>>4&1:Number(b!==50),mix:mode?[code|((raw[424]&32)<<2),...raw.slice(1245)]:[100-b,100,b,100]});
     }
     Object.assign(p,{raw,scene:raw[424]&3,bpm:raw[435]<=1?120:raw[435],color:raw[434]>>3&7,overclock:raw[434]>>6,
-      usbSend:raw[432]&16?2:raw[434]&1,usbReturn:raw[432]&32?1:(raw[435]<=1?raw[435]:raw[434]&2)?2:0,
+      usbSend:((raw[432]>>3)&2)|(raw[434]&1),usbReturn:raw[432]&32?1:(raw[435]<=1?raw[435]:raw[434]&2)?2:0,
       limit:raw[427],latency:raw[426]&7,gate:[raw[428],raw[429],raw[430]&7,raw[431]&7],
       sceneColors:p.sceneColors.map((_,j)=>get16(raw,436+2*j)),slots:p.slots.map((_,k)=>this.decodeSlot(raw,k))});
     p.maps=p.maps.map((_,i)=>{
@@ -371,8 +371,8 @@ export class DemoPedal {
   encode(p) {
     const raw=p.raw?.slice()??new Uint8Array(1248),name=fixed(p.name,16);
     raw[424]=p.scene;raw[427]=p.limit;raw[435]=p.bpm;
-    raw[432]=(raw[432]&~48)|(p.usbSend===2?16:0)|(p.usbReturn===1?32:0);
-    raw[434]=(raw[434]&4)|(p.usbSend===1?1:0)|(p.usbReturn===2?2:0)|(p.color<<3)|(p.overclock<<6);
+    raw[432]=(raw[432]&~48)|((p.usbSend&2)<<3)|(p.usbReturn===1?32:0);
+    raw[434]=(raw[434]&4)|(p.usbSend&1)|(p.usbReturn===2?2:0)|(p.color<<3)|(p.overclock<<6);
     raw[426]=p.latency;raw.set(p.gate,428);
     p.sceneColors.forEach((v,i)=>raw.set(u16(v),436+i*2));
     if(p.raw && !p.routeEdited) {
