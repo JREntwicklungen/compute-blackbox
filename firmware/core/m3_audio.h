@@ -235,6 +235,34 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 }
 #endif
 
+#if COMPUTE_M7
+// Share the PCM capture implementation across RAW, GATE, AUX and OUTPUT.
+// No extra work in the audio slice when capture is disabled. Neither
+// physical output nor USB playback is modified by this capture-only path.
+static __attribute__((noinline,minsize)) void usb_send_output(
+    const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
+{
+    for (unsigned i=0;i<frames;++i) {
+        int32_t left=wet[2*i], right=wet[2*i+1];
+        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
+        if (raw) {
+            // Sum signed 24-bit values (25-bit range). Truncate the average
+            // toward zero before quantizing to PCM16, exactly as (sum/2)>>8.
+            // Combining the shifts avoids a signed division in the capture loop.
+            int32_t sum=pcm24(left)+pcm24(right);
+            right=(sum+(int32_t)((uint32_t)sum>>31))>>9;
+            left=raw[2*i];
+        } else right >>= 8;
+        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)right<<16;
+    }
+    usb_push(&usb_audio.capture,packet,frames);
+}
+static inline __attribute__((always_inline)) void usb_send_pcm(
+    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
+{
+    usb_send_output(NULL,src,packet,frames,headroom);
+}
+#else
 static inline __attribute__((always_inline)) void usb_send_pcm(
     const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
 {
@@ -245,26 +273,9 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
     }
     usb_push(&usb_audio.capture,packet,frames);
 }
+#endif
 
 #if COMPUTE_M7
-// One cold OUTPUT capture loop serves both stereo and DI + WET.
-static inline __attribute__((always_inline)) void usb_send_output(
-    const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
-{
-    for (unsigned i=0;i<frames;++i) {
-        int32_t left=wet[2*i], right=wet[2*i+1];
-        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
-        if (raw) {
-            // Clipped PCM already has the correct sign extension, so
-            // use the same arithmetic for both native and processed words.
-            right=(pcm24(left)+pcm24(right))/2;
-            left=raw[2*i];
-        }
-        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
-    }
-    usb_push(&usb_audio.capture,packet,frames);
-}
-
 static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm(
     const int32_t *src,int32_t *tx,uint32_t *packet,unsigned frames,int input)
 {

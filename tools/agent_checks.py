@@ -661,7 +661,7 @@ def native_diagnostics(base_fw, head_fw, out):
                 rows = {}
                 for line in data.decode(errors="replace").splitlines():
                     # GNU-style ELF symbol table: address, flags, section, size, name.
-                    match = re.match(r"^([0-9a-fA-F]+)\\s+.*?\\bF\\s+(\\S+)\\s+([0-9a-fA-F]+)\\s+(\\S+)\\s*$", line)
+                    match = re.match(r"^([0-9a-fA-F]+)\s+.*?\bF\s+(\S+)\s+([0-9a-fA-F]+)\s+(\S+)\s*$", line)
                     if match:
                         address, section, size, symbol = match.groups()
                         rows[(section, symbol)] = (int(address, 16), int(size, 16))

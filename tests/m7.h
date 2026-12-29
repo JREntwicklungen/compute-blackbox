@@ -821,6 +821,14 @@ static int test_presets(unsigned k)
     const int32_t native_pair[]={0x00ffffff,0x00000000,0x00800000,0x007fffff};
     usb_send_output(dry_pair,native_pair,packet,2,0);
     assert(packet[0]==0x0000f000 && packet[1]==0x00003000);
+    const int32_t negative_boundary[]={0x00fffdff,0,0x00fffdfd,0};
+    usb_send_output(dry_pair,negative_boundary,packet,2,0);
+    assert(packet[0]==0xfffff000 && packet[1]==0xfffe3000);
+    const int32_t positive_boundary[]={511,0,512,0};
+    usb_send_output(dry_pair,positive_boundary,packet,2,0);
+    assert(packet[0]==0x0000f000 && packet[1]==0x00013000);
+    usb_send_pcm(native_pair,packet,2,0);
+    assert(packet[0]==0x0000ffff && packet[1]==0x7fff8000);
     assert(usb_mix_pcm(hot,hot,packet,2,0)==hot);
     assert(hot[2]==536870912 && hot[3]==-536870912);
     graph_transfer(&half,hot,4);
