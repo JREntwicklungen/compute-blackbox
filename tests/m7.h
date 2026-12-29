@@ -813,20 +813,17 @@ static int test_presets(unsigned k)
     usb_send_pcm(hot,packet,2,1);
     assert(packet[0]==0x80007fff && packet[1]==0x80007fff);
     const int32_t dry_pair[]={0x00f00000,0x200000,0x300000,0};
-    const int32_t wet_pair[]={0x200000,0x400000,0x900000,0x900000};
+    const int32_t wet_pair[]={0x200000,0x400000,0x900000,-0x900000};
     usb_send_output(dry_pair,wet_pair,packet,2,1);
-    assert(packet[0]==0x3000f000 && packet[1]==0x7fff3000);
+    assert(packet[0]==0x2000f000 && packet[1]==0x7fff3000);
     usb_send_output(NULL,wet_pair,packet,2,1);
-    assert(packet[0]==0x40002000 && packet[1]==0x7fff7fff);
+    assert(packet[0]==0x40002000 && packet[1]==0x80007fff);
     const int32_t native_pair[]={0x00ffffff,0x00000000,0x00800000,0x007fffff};
     usb_send_output(dry_pair,native_pair,packet,2,0);
-    assert(packet[0]==0x0000f000 && packet[1]==0x00003000);
-    const int32_t negative_boundary[]={0x00fffdff,0,0x00fffdfd,0};
-    usb_send_output(dry_pair,negative_boundary,packet,2,0);
-    assert(packet[0]==0xfffff000 && packet[1]==0xfffe3000);
-    const int32_t positive_boundary[]={511,0,512,0};
-    usb_send_output(dry_pair,positive_boundary,packet,2,0);
-    assert(packet[0]==0x0000f000 && packet[1]==0x00013000);
+    assert(packet[0]==0xfffff000 && packet[1]==0x80003000);
+    const int32_t negative_wet[]={-0x900000,0x100000,-256,0x700000};
+    usb_send_output(dry_pair,negative_wet,packet,2,1);
+    assert(packet[0]==0x8000f000 && packet[1]==0xffff3000);
     usb_send_pcm(native_pair,packet,2,0);
     assert(packet[0]==0x0000ffff && packet[1]==0x7fff8000);
     assert(usb_mix_pcm(hot,hot,packet,2,0)==hot);
@@ -870,7 +867,7 @@ static int test_presets(unsigned k)
         for (unsigned i=0;i<8;++i) {
             int v=ret==RETURN_OFF ? 0x100000 : 0x180000;
             assert(out[2*i]==v && out[2*i+1]==-v);
-            assert(cap->samples[i]==(send==SEND_DI_WET ? 0x00001000u :
+            assert(cap->samples[i]==(send==SEND_DI_WET ? (ret==RETURN_INPUT ? 0x18001000u : 0x10001000u) :
                 send==SEND_OUTPUT && ret==RETURN_INPUT ? 0xe8001800u : 0xf0001000u));
         }
         assert(set_interface(UAC_AS_IF,0)==0x48 && set_interface(UAC_ASO_IF,0)==0x48);

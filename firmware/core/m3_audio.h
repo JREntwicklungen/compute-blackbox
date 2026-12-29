@@ -247,23 +247,21 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
 }
 
 #if COMPUTE_M7
-// Keep the latency-sensitive RAW/GATE/AUX path inlined as upstream.
-// Share only the cold OUTPUT and DI+WET packing loop.
+// OUTPUT keeps stereo; DI + WET selects the physical left/mono chain
+// signal for USB channel 2, before USB output monitoring and Master gain.
+// Select sources once per slice. Native ADC words need only PCM16 packing.
 static inline __attribute__((always_inline)) void usb_send_output(
     const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
 {
+    const int32_t *left=raw ? raw : wet;
+    const int32_t *right=wet+(raw ? 0 : 1);
     for (unsigned i=0;i<frames;++i) {
-        int32_t left=wet[2*i], right=wet[2*i+1];
-        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
-        if (raw) {
-            // Sum signed 24-bit values (25-bit range). Truncate the average
-            // toward zero before quantizing to PCM16, exactly as (sum/2)>>8.
-            // Combining the shifts avoids a signed division in the capture loop.
-            int32_t sum=pcm24(left)+pcm24(right);
-            right=(sum+(int32_t)((uint32_t)sum>>31))>>9;
-            left=raw[2*i];
-        } else right >>= 8;
-        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)right<<16;
+        int32_t l=left[2*i], r=right[2*i];
+        if (headroom) {
+            if (!raw) l=audio_clip24(l);
+            r=audio_clip24(r);
+        }
+        packet[i]=(uint16_t)(l>>8) | (uint32_t)(uint16_t)(r>>8)<<16;
     }
     usb_push(&usb_audio.capture,packet,frames);
 }
