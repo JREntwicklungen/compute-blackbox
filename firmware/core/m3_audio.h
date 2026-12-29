@@ -255,12 +255,11 @@ static inline __attribute__((always_inline)) void usb_send_output(
 {
     const int32_t *left=raw ? raw : wet;
     const int32_t *right=wet+(raw ? AUDIO_OUT_MONO : 1);
+    const int clip_left=headroom && !raw;
     for (unsigned i=0;i<frames;++i) {
         int32_t l=left[2*i], r=right[2*i];
-        if (headroom) {
-            if (!raw) l=audio_clip24(l);
-            r=audio_clip24(r);
-        }
+        if (clip_left) l=audio_clip24(l);
+        if (headroom) r=audio_clip24(r);
         packet[i]=(uint16_t)(l>>8) | (uint32_t)(uint16_t)(r>>8)<<16;
     }
     usb_push(&usb_audio.capture,packet,frames);
