@@ -143,10 +143,16 @@ def run(pw, folder):
     # Synthetic publication in the temporary tree only.
     catalog = site / "modules/catalog.json"
     data = json.loads(catalog.read_bytes())
-    row = dict(data["modules"][0], name="OFFLINE TEST", id=0x53575431, file="offline-test.llfx")
-    image = bytearray((site / "modules" / data["modules"][0]["file"]).read_bytes())
+    template = next(m for m in data["modules"] if m["name"] == "COMPUTRESSOR")
+    image = bytearray((site / "modules" / template["file"]).read_bytes())
+    image[40:60] = b"OFFLINE TEST\0CMP".ljust(20, b"\0")
+    row = dict(template, name="OFFLINE TEST", id=0x53575431, file="prebuilt/53575431.llfx",
+               distribution="prebuilt", license="GPL-3.0-only", licenseText="Local test. See LICENSE.",
+               abi=f"{image[5]}.{image[6]}", parameterCount=image[32])
     data["modules"].append(row)
-    binary = site / "modules" / row["file"]
+    resource = "modules/" + row["file"]
+    binary = site / resource
+    binary.parent.mkdir(exist_ok=True)
 
     def release(version):
         struct.pack_into("<II", image, 12, row["id"], version)
@@ -170,7 +176,7 @@ def run(pw, folder):
     page.evaluate("""() => navigator.locks.request("compute-editors-v1:/compute-blackbox/update",()=>{})""")
     traffic.clear()
     release(2)
-    blocked.add("modules/offline-test.llfx")
+    blocked.add(resource)
     page.locator("#library-refresh").click()
     status(page, PENDING)
     assert version() == 1
@@ -188,8 +194,10 @@ def run(pw, folder):
     binary.write_bytes(image)
     traffic.clear()
     page.locator("#library-refresh").click()
-    page.wait_for_function("""async()=> (await (await fetch('modules/catalog.json')).json()).modules.at(-1).version===2""")
-    assert [p for p in traffic if p.endswith(".llfx")] == ["modules/offline-test.llfx"], traffic
+    # Wait for the worker to finish the retry before sampling the HTTP log.
+    status(page, READY)
+    assert version() == 2
+    assert [p for p in traffic if p.endswith(".llfx")] == [resource], traffic
     assert page.evaluate("""async()=> {
       const library=await import('./module-library.js');
       return (await library.downloadModule((await library.moduleCatalog()).at(-1))).length;
