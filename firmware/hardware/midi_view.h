@@ -68,6 +68,6 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void midi_view(voi
         setting_pair(r,global ? 152 : 96,label,value,selected,mp.editing);
     }
     line(5,llp_learning ? "Move CC   Push: cancel" : llp_message ? llp_message :
-         !global && f==MAP_DELETE ? "Push: delete  2xHOME back" :
-         mp.editing ? "Turn: edit   Push: apply" : "Push: edit   2xHOME back",SMALL,UI_DIM,BLK);
+         !global && f==MAP_DELETE ? "Push: delete  HOME back" :
+         mp.editing ? "Turn: edit   Push: apply" : "Push: edit   HOME back",SMALL,UI_DIM,BLK);
 }

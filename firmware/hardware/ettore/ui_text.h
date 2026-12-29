@@ -10,7 +10,7 @@
 // Read a whole scanline once per glyph. Only the XL face exceeds 32 pixels.
 static unsigned ft_pattern(const op_font *f, unsigned g, unsigned y)
 {
-    unsigned block = f->index[y * ((f->n + 7u) / 8u) + g / 8];
+    unsigned block = f->index[f->rows[y] + g / 8];
     return ft_blocks[block * 8 + g % 8];
 }
 
@@ -20,10 +20,14 @@ static int ft_glyph(const op_font *f, char c)
     for (int i = 0; i < f->n; i++) if (f->chars[i] == c) return i;
     return 0;                                          /* unknown -> 1st character (space) */
 }
+static unsigned ft_advance(const op_font *f, unsigned g)
+{
+    return f->metrics[f->n==95 ? 3*ft_metric_id[g] : g];
+}
 static uint32_t ft_width(const op_font *f, const char *s)
 {
     uint32_t w = 0;
-    while (*s) w += f->adv[ft_glyph(f, *s++)];
+    while (*s) w += ft_advance(f,ft_glyph(f, *s++));
     return w;
 }
 static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
@@ -34,15 +38,15 @@ static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, c
     if (x + w > 240u) w = 240u - x;
     while (s[n] && n < 40u) {                          /* characters that fit in the box */
         int g = ft_glyph(f, s[n]);
-        if (tw + f->adv[g] > w) break;
-        gi[n] = (uint8_t)g; tw += f->adv[g]; n++;
+        if (tw + ft_advance(f,g) > w) break;
+        gi[n] = (uint8_t)g; tw += ft_advance(f,g); n++;
     }
     uint32_t lpad = align == 1 ? (w - tw) / 2u : (align == 2 ? w - tw : 0u), rpad = w - tw - lpad;
     lcd_win(x, y, w, end-first);
     for (uint32_t r = first; r < end; r++) {
         for (uint32_t i = 0; i < lpad; i++) lcd_px(bg);
         for (uint32_t k = 0; k < n; k++) {
-            uint32_t a = f->adv[gi[k]];
+            uint32_t a = ft_advance(f,gi[k]);
             unsigned pattern = ft_pattern(f, gi[k], r);
             uint32_t bits = f->pixels[pattern];
             for (uint32_t c = 0; c < a; ++c) {

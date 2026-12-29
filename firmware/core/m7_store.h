@@ -29,8 +29,8 @@ typedef struct {
     uint8_t gate_on, threshold, attack:3, mid:5, release:3, end:5;
     // Former channel byte: low nibble MIDI channel, bit 7 opts out of
     // long-tap mute. All previously valid records have bits 4..7 clear.
-    // usb_extra is RAM-only. The bank keeps the extra routes in the
-    // existing preference journal, outside the portable LLP record.
+    // LLP6 includes usb_extra. Older portable formats clear the two
+    // bits and keep extra routes only in their bank preference journal.
     uint8_t channel:4, usb_extra:2, channel_reserved:1, long_tap_unmuted:1;
     uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];

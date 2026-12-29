@@ -155,25 +155,20 @@ static __attribute__((noinline)) unsigned bank_reset(void)
     return llp_mount();
 }
 
-static unsigned bank_read(unsigned b,unsigned index,unsigned off,uint8_t *out,unsigned *size)
+static unsigned bank_read_record(unsigned b,unsigned index,unsigned *slot)
 {
-    if (off>=BANK_RECORD || index>=bank_counts[b]) return FX_BOUNDS;
     for (unsigned g=0;g<BANK_PAGES;++g) {
         unsigned page=bank_pages[b][g];
         if (!page) continue;
         BankHeader h;
         if (bank_header(page,&h) || h.uid!=library.bank[b].uid || h.group!=g) return FX_DAMAGED;
         if (index>=h.count) { index-=h.count; continue; }
-        LlpPreset p;
-        unsigned rc=bank_record(page,&h,index,&p);
+        unsigned rc=bank_record(page,&h,index,&llp_bank);
         if (rc) return rc;
-        unsigned slot=h.item[index].slot;
+        *slot=h.item[index].slot;
         const BankCursor *c=journal.cursor+b;
-        if (c->uid==h.uid && (c->valid[slot/8]&(1u<<(slot%8))))
-            p.scene=(c->scenes[slot/4]>>(2*(slot%4)))&3;
-        *size=BANK_RECORD-off>128 ? 128 : BANK_RECORD-off;
-        if (!off) { out[0]=slot; memcpy(out+1,&p,*size-1); }
-        else memcpy(out,(const uint8_t *)&p+off-1,*size);
+        if (c->uid==h.uid && (c->valid[*slot/8]&(1u<<(*slot%8))))
+            llp_bank.scene=(c->scenes[*slot/4]>>(2*(*slot%4)))&3;
         return FX_OK;
     }
     return FX_DAMAGED;
@@ -204,6 +199,29 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
         if (sound_changed() && preset_change!=PRESET_AUTO_DISCARD && p[17]!=1) return FX_ORDER;
         return bank_switch(b);
     }
+    if (action==BANK_READ && n==20) {
+        // Reuse the one-record recall cache for the ten USB fragments.
+        // Negative keys cannot alias a live slot. Recheck revision and UID
+        // above on every fragment, including after a pedal-side recall.
+        static uint32_t cached_rev;
+        unsigned index=p[17],off=fx_u16(p+18),slot=0;
+        if (off>=BANK_RECORD || index>=bank_counts[b]) return FX_BOUNDS;
+        int key=-2-(int)(b*LLP_SLOTS+index);
+        if (!off || llp_cached!=key || cached_rev!=rev) {
+            if (resume_mode>=0) return FX_RESUME_FAILED;
+            int mode=library_park();
+            if (mode==-2) return FX_AUDIO_BUSY;
+            llp_cached=-1;
+            unsigned rc=library_resume(mode,bank_read_record(b,index,&slot));
+            if (rc) return rc;
+            llp_cached=key;
+            cached_rev=rev;
+        }
+        *size=BANK_RECORD-off>128 ? 128 : BANK_RECORD-off;
+        if (!off) {out[0]=slot; memcpy(out+1,&llp_bank,*size-1);}
+        else memcpy(out,(const uint8_t *)&llp_bank+off-1,*size);
+        return FX_OK;
+    }
     unsigned rows=0;
     if (action==BANK_IMPORT) {
         if (n<=21 || fx_upload.id!=fx_u32(p+1) || fx_upload.size!=fx_u16(p+5) ||
@@ -224,7 +242,6 @@ static __attribute__((noinline,minsize)) unsigned bank_exchange(const uint8_t *p
         if (rc && journal_good) bank_focus(old);
         if (!rc) preset_changed();
     }
-    else if (action==BANK_READ && n==20) rc=bank_read(b,p[17],fx_u16(p+18),out,size);
     else if (action==BANK_REMOVE && n==18 && b==bank_active && (int)p[17]!=llp_active) {
         rc=bank_replace(p[17],NULL,llp_selected);
         if (!rc) live_target=0;

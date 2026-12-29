@@ -55,7 +55,7 @@ static int panel_shift(unsigned keys,int use)
     }
     return (keys & KEY_MOD) || ((keys & KEY_PUSH) && (para_shift || para_used));
 }
-static unsigned mod_replace_preview, mod_replace_slot;
+static uint8_t mod_replace_preview, mod_replace_slot;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US,
        REPLACE_HOLD_TICKS=1400000u*FM1_TICKS_PER_US };
 static volatile uint32_t usb_ms;
@@ -71,7 +71,7 @@ static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
 static unsigned confirm_foot;
 static int save_then_load=-1;
 static void preset_confirm_foot(unsigned foot);
-static unsigned confirm_kind, confirm_choice, confirm_origin, confirm_slot, confirm_save;
+static uint8_t confirm_kind, confirm_choice, confirm_origin, confirm_slot, confirm_save;
 static uint32_t confirm_revision;
 static void confirm_open(unsigned kind, unsigned slot);
 static unsigned confirm_push(void);
@@ -89,7 +89,7 @@ static void tuner_prefs_service(void);
 static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
-static unsigned button_index, button_target, setup_cursor, in_setup;
+static uint8_t button_index, button_target, setup_cursor, in_setup;
 enum { LLP_SAVE, LLP_LOAD, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_NAME, LLP_COLOR, LLP_SCENE, LLP_COPY_SCENE, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
@@ -117,10 +117,10 @@ static int live_preset_feet(void)
     if (live_fsw<2) return live_fsw;
     return live_fsw==2 ? external_midi_ready() : !external_midi_ready();
 }
-typedef struct {int service; unsigned field; const char *name;} SetupItem;
+typedef struct {int8_t service; uint8_t field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
-    {LLP_SETTING,LLP_COLOR,"Color"},
     {BUTTON_SERVICE,0,"Panel buttons"},
+    {LLP_SETTING,LLP_COLOR,"Color"},
     {MIDI_SETTING,0,"MIDI Assignments"},
     {GATE_SERVICE,0,"Smart Gate"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
@@ -131,7 +131,6 @@ static const SetupItem preset_items[]={
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
 static const SetupItem global_items[]={
-    {CPU_SERVICE,0,"CPU usage"},
 #if COMPUTE_LIB6
     {GLOBAL_PICK,GLOBAL_BANK,"PRESET BANK"},
 #endif
@@ -142,9 +141,10 @@ static const SetupItem global_items[]={
     {MIDI_SETTING,0,"MIDI"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {TUNER_SERVICE,0,"Tuner"},
-    {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"}
+    {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"},
+    {CPU_SERVICE,0,"CPU usage"}
 };
-static unsigned setup_group;
+static uint8_t setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","MASTER EQ",
 #if COMPUTE_BLE
                                       "BLUETOOTH",
@@ -394,7 +394,7 @@ static void panel_effect_open(unsigned slot)
 
 #if COMPUTE_ADAPTIVE
 static const char *const latency_labels[] = {"MINIMAL", "FIXED 8", "FIXED 16", "FIXED 32", "FIXED 64", "FIXED 128"};
-static unsigned latency_edit, limit_edit;
+static uint8_t latency_edit, limit_edit;
 static unsigned latency_index(void)
 {
     for (unsigned i = 0; i < sizeof latency_modes / sizeof latency_modes[0]; ++i)
@@ -525,6 +525,25 @@ static void panel_effect_turn(int step, int modifiers)
 static int editor_prompt_turn(void);
 static int editor_prompt_buttons(unsigned keys,unsigned up);
 #endif
+#if COMPUTE_M7
+// The host can negotiate a stream during admission. Never publish a pair
+// planned for different endpoints, even for an edit of just one direction.
+static unsigned set_usb_routes(unsigned send,unsigned ret)
+{
+    if (send>SEND_OUTPUT || ret>RETURN_OUTPUT) return FX_BOUNDS;
+    unsigned io=adaptive_usb_request;
+    if (io) {
+        unsigned load=usb_services_for(io | (gate.enabled ? LOAD_GATE : 0),send,ret);
+        DmaDecision d=plan_graph(&fx_live,load,fixed_mode,dsp_limit);
+        if (d.mode<0) {adaptive_notice(d.reason); return FX_MODE;}
+    }
+    fm1_irq_off();
+    int valid=io==adaptive_usb_request;
+    if (valid) {send_gated=send; usb_return=ret;}
+    fm1_irq_on();
+    return valid ? FX_OK : FX_ORDER;
+}
+#endif
 static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifiers)
 {
     int shifted=modifiers!=0;
@@ -615,15 +634,7 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
     } else if (field==USB_SEND || field==OUTPUT) {
         unsigned send=field==USB_SEND ? wrapped(send_gated,step,3) : send_gated;
         unsigned ret=field==OUTPUT ? wrapped(usb_return,step,3) : usb_return;
-        unsigned io=adaptive_usb_request;
-        unsigned load=usb_services_for(io | (gate.enabled ? LOAD_GATE : 0),send,ret);
-        if (io) {
-            DmaDecision d=plan_graph(&fx_live,load,fixed_mode,dsp_limit);
-            if (d.mode<0) { adaptive_notice(d.reason); return; }
-        }
-        fm1_irq_off();
-        if (io==adaptive_usb_request) { send_gated=send; usb_return=ret; }
-        fm1_irq_on();
+        set_usb_routes(send,ret);
 #endif
     } else {
         fm1_irq_off();
@@ -676,6 +687,7 @@ static __attribute__((noinline,minsize)) void panel_push(void)
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==MIDI_VIEW) midi_panel(0,0);
+    else if (page==EDIT_VALUE && service==USB_SERVICE) return;
     else if (page==SETTING_PICK) setup_pick_apply();
     else if (page==MASTER_EQ_VIEW) master_eq_push();
     else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==SETTINGS || page==EDIT_VALUE)) {
@@ -800,12 +812,11 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     drain_keys &= keys;
     keys &= ~drain_keys;
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US, AUTO_TAP_HOLD_TICKS=1200000u*FM1_TICKS_PER_US };
-    static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
+    static const uint16_t key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static uint8_t pending_tap, second_tap;
     if (page!=SEQUENCE_VIEW && pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
-        if (working_screen()) live_mode^=1;
-        panel_home();
+        if (working_screen()) {live_mode^=1; panel_home();}
     }
 #endif
 #if COMPUTE_M7
@@ -860,7 +871,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     unsigned para_consumed=para_used, mod_consumed=mod_used;
     if (!((keys|raw) & KEY_PUSH)) para_shift=para_used=0;
     if (!((keys|raw) & KEY_MOD)) mod_used=0;
-    if (page==SEQUENCE_VIEW) {
+    if (page==SEQUENCE_VIEW && !((keys|up)&KEY_HOME) && !rom_chord) {
         pending_tap=second_tap=held=mod_replace_preview=0;
         foot.single=foot_chord=foot.long_press=rom_chord=0;
         if (down & ~KEY_PUSH) {
@@ -994,7 +1005,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     }
     if ((up & KEY_HOME) && !home_fired) {
 #if COMPUTE_M7
-        if (second_tap) {
+        if (!working_screen() || second_tap) {
             second_tap=0;
             if (working_screen()) llp_panel_open();
             else chain_panel_back();

@@ -43,11 +43,11 @@ static unsigned first_free_preset(void)
     return slot;
 }
 static char name_draft[FX_SLOTS+1] __attribute__((section(".noinit")));
-static unsigned name_at, draft_color;
+static uint8_t name_at, draft_color;
 static uint32_t draft_epoch;
 static unsigned save_then_origin;
 enum { AS_SLOT=1, AS_OPTIONS, AS_NAME, AS_COLOR };
-static unsigned copy_action;
+static uint8_t copy_action;
 enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE, DIRECT_MICRO, DIRECT_MICRO_NAME };
 enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_PRESET, MANAGE_BACK, MANAGE_COUNT };
 static unsigned direct_level, direct_slot, direct_choice, direct_action;
@@ -58,7 +58,11 @@ static const char *direct_message;
 static void micro_panel_save(void);
 static MicroRecord micro_original __attribute__((section(".fx_states")));
 static MicroRecord micro_last __attribute__((section(".fx_states")));
-static uint8_t micro_ids[32+MICRO_USERS] __attribute__((section(".panel.scratch")));
+// Both pickers rebuild their index on entry and cannot be open together.
+static union {
+    uint8_t micro[32+MICRO_USERS];
+    uint8_t modules[STORE_SLOTS];
+} panel_index __attribute__((section(".panel.scratch")));
 static unsigned micro_count;
 static FxInstance *micro_target;
 static uint32_t micro_target_crc;
@@ -606,7 +610,7 @@ static int library_choice(unsigned i)
 
 // The picker is shared by CHAIN, empty shortcuts and all replacement flows.
 _Static_assert(STORE_SLOTS<=UINT8_MAX,"library picker stores directory indices");
-static uint8_t add_modules[STORE_SLOTS] __attribute__((section(".panel.scratch")));
+
 static uint8_t add_offsets[LLFX_CAT_COUNT+1] __attribute__((section(".noinit")));
 static unsigned add_category __attribute__((section(".noinit")));
 static uint32_t add_revision __attribute__((section(".noinit")));
@@ -647,12 +651,12 @@ static __attribute__((noinline,minsize)) unsigned add_menu_open(uint32_t exclude
         if (limit && copies>=limit) continue;
         unsigned at=count++;
         while (at && (category<groups[at-1] ||
-               (category==groups[at-1] && library_name_before(entry,&library.entries[add_modules[at-1]])))) {
-            add_modules[at]=add_modules[at-1];
+               (category==groups[at-1] && library_name_before(entry,&library.entries[panel_index.modules[at-1]])))) {
+            panel_index.modules[at]=panel_index.modules[at-1];
             groups[at]=groups[at-1];
             --at;
         }
-        add_modules[at]=i;
+        panel_index.modules[at]=i;
         groups[at]=category;
     }
     unsigned at=0, first=LLFX_CAT_COUNT;
@@ -891,7 +895,7 @@ static __attribute__((noinline,minsize)) void chain_panel_push(void)
             unsigned at=chain_present(chain_cursor) ? CH_BEFORE+chain_cursor : chain_cursor;
             if (at>=CH_INSERT && at<CH_ITEMS) at=CH_AUTO+at-CH_INSERT;
             else if (!fx_live.parallel && at<FX_SLOTS && at==chain_gap(0,FX_SLOTS)) at=CH_AUTO;
-            rc=chain_add(add_modules[chain_choice],at);
+            rc=chain_add(panel_index.modules[chain_choice],at);
             if (!rc) chain_cursor=fx_selected;
         }
         break;
@@ -987,7 +991,7 @@ static void chain_panel_draw(void)
 enum { MEQ_SLOT, MEQ_LOW, MEQ_MID, MEQ_FREQ, MEQ_Q, MEQ_HIGH, MEQ_SAVE, MEQ_FIELDS };
 static const char *const master_eq_fields[]={"Master EQ","LOW","MID","MID FREQ","MID Q","HIGH","Save"};
 static const char *const master_eq_positions[]={"OFF","1","2","3"};
-static unsigned master_eq_field, master_eq_edit;
+static uint8_t master_eq_field, master_eq_edit;
 
 static void master_eq_turn(int step)
 {
@@ -1197,7 +1201,11 @@ static void direct_back(void);
 
 static __attribute__((noinline,minsize)) void chain_panel_back(void)
 {
-    if (page==CONFIRM_VIEW) {
+    if (page==SEQUENCE_VIEW) {
+        if (seq.mode==SEQ_VALUE) seq.mode=SEQ_SELECT;
+        else if (seq_current()) panel_effect_turn(-1-(int)seq.cursor,0);
+        panel_dirty=1;
+    } else if (page==CONFIRM_VIEW) {
         page=confirm_origin;
         if (page==LLP_VIEW && confirm_kind==ASK_SAVE_AS) llp_editing=AS_OPTIONS;
         else if (page==LIVE_BANK || (page==LLP_VIEW && llp_field==LLP_LOAD)) llp_editing=1;
@@ -1209,8 +1217,15 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
 #if COMPUTE_BLE
     else if (page==SETTING_PICK && setup_group==BT_ENTRY) {page=BT_VIEW; panel_dirty=1;}
 #endif
-    else if (page==MIDI_VIEW) {llp_learning=0; page=SETTINGS_GROUP; panel_dirty=1;}
+    else if ((page==MIDI_VIEW || page==FX_EDIT || page==FX_VIEW) && llp_learning) {
+        llp_learning=0; panel_dirty=1;
+    } else if (page==MIDI_VIEW) {
+        if (mp.editing) mp.editing=0;
+        else page=SETTINGS_GROUP;
+        panel_dirty=1;
+    }
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
+    else if (page==MASTER_EQ_VIEW && master_eq_edit) {master_eq_edit=0; panel_dirty=1;}
     else if (page==MASTER_EQ_VIEW) master_eq_back();
 #if COMPUTE_BLE
     else if (page==BT_VIEW) bt_menu_back();
@@ -1229,13 +1244,26 @@ static __attribute__((noinline,minsize)) void chain_panel_back(void)
     else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
         if (chain_level==CH_LIBRARY && !picking_category) {
             add_back_to_category(&chain_choice);
-        } else chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
+        } else if (chain_level==CH_BOUNDARY) {chain_level=CH_POINT; chain_choice=0;}
+        else if (chain_level==CH_GAIN && chain_cursor==CH_MERGE) chain_level=CH_MIX;
+        else if (chain_level==CH_DEST || (chain_level==CH_LIBRARY && chain_cursor<FX_SLOTS && chain_present(chain_cursor)))
+            chain_level=CH_ACTION;
+        else chain_level=CH_BLOCKS;
         chain_message=0;
         panel_dirty=1;
     } else if (page==CHAIN_VIEW && in_setup) {
         page=SETTINGS_GROUP; panel_dirty=1;
-    } else if ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain) {
+    } else if (page==FX_EDIT) {
+        page=FX_VIEW;
+        panel_dirty=1;
+    } else if (page==FX_VIEW && fx_menu && fx_live.slot[fx_selected]) {
+        fx_field=FX_BACK;
+        fx_menu_press(fx_live.slot[fx_selected]);
+        panel_dirty=1;
+    } else if (page==FX_VIEW && fx_from_chain) {
+        unsigned action=chain_level==CH_ACTION && chain_cursor==fx_selected;
         chain_panel_open();
+        if (action) chain_level=CH_ACTION;
         panel_dirty=1;
     } else if (working_screen()) {
         llp_panel_open();
@@ -1452,7 +1480,7 @@ static unsigned micro_preview(unsigned choice)
     unsigned opened=micro_open();
     if (opened) return opened;
     MicroRecord next=micro_original;
-    unsigned rc=choice==micro_count ? FX_OK : micro_row(micro_target,micro_ids[choice],&next);
+    unsigned rc=choice==micro_count ? FX_OK : micro_row(micro_target,panel_index.micro[choice],&next);
     if (!rc) rc=micro_apply(micro_target,&next);
     if (!rc) micro_capture_native(micro_target,&micro_last);
     return rc;
@@ -1469,7 +1497,7 @@ static void micro_panel_open(void)
     micro_resource(micro_target,&micro_original);
     micro_last=micro_original;
     direct_revision=library.revision;
-    micro_count=micro_indices(micro_target,micro_ids);
+    micro_count=micro_indices(micro_target,panel_index.micro);
     direct_choice=0;
     direct_page(DIRECT_MICRO);
     if (micro_count) {
@@ -1519,7 +1547,8 @@ static void direct_turn(int step)
 
 static void direct_back(void)
 {
-    if (direct_level==DIRECT_MICRO || direct_level==DIRECT_MICRO_NAME) {
+    if (direct_level==DIRECT_MICRO_NAME) {direct_page(DIRECT_MICRO); return;}
+    if (direct_level==DIRECT_MICRO) {
         if (micro_panel_current()) {
             unsigned off=fx_parameter_offset(micro_target->image);
             uint8_t port[LLFX_SNAPSHOT32_PATTERNS+32];
@@ -1539,12 +1568,21 @@ static void direct_back(void)
         add_back_to_category(&direct_choice); panel_dirty=1;
     }
     else if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
+    else if (direct_level==DIRECT_REPLACE && quick_replace && fx_from_chain && direct_key==BUTTON_NONE &&
+             chain_level==CH_ACTION && chain_cursor==direct_slot) {
+        page=CHAIN_VIEW; panel_dirty=1;
+    }
     else if (direct_level==DIRECT_REPLACE && !quick_replace) direct_page(DIRECT_MANAGE);
     else if ((direct_level==DIRECT_MANAGE || direct_level==DIRECT_REPLACE) && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
         if (fx_live.slot[direct_slot]) {
-            unsigned chain=fx_from_chain,key=direct_key;
-            panel_effect_open(direct_slot);
-            fx_from_chain=chain; direct_key=key;
+            if (!quick_replace && fx_selected==direct_slot) {
+                page=FX_VIEW;
+                panel_dirty=1;
+            } else {
+                unsigned chain=fx_from_chain,key=direct_key;
+                panel_effect_open(direct_slot);
+                fx_from_chain=chain; direct_key=key;
+            }
         } else direct_page(DIRECT_MISSING);
     } else panel_home();
 }
@@ -1590,11 +1628,11 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
             if (slot==FX_SLOTS) slot=chain_gap(0,FX_SLOTS);
             if (slot!=direct_slot || chain_present(slot)) {panel_shortcut(key); return;}
             unsigned where=assigned_slot(key)>=0 ? slot : CH_AUTO+(fx_live.parallel ? route_part(slot) : 0);
-            rc=chain_add(add_modules[direct_choice],where);
+            rc=chain_add(panel_index.modules[direct_choice],where);
             if (!rc) {panel_effect_open(fx_selected); direct_key=key;}
         } else {
             unsigned chain=fx_from_chain,key=direct_key;
-            rc=chain_replace(add_modules[direct_choice],direct_slot,1);
+            rc=chain_replace(panel_index.modules[direct_choice],direct_slot,1);
             if (!rc) {
                 fx_from_chain=chain; direct_key=key;
                 chain_cursor=direct_slot;

@@ -18,52 +18,52 @@ llfx_categories[LLFX_CAT_COUNT]={
     {"SFX", "SFX", 0, 0xeaca},
     {"Other", "FX", 0, 0x8493},
 };
-static const struct { const char *text; uint8_t length, category; } llfx_category_aliases[]={
-    {"CMP", 3, LLFX_CAT_CMP},
-    {"COMP", 4, LLFX_CAT_CMP},
-    {"DYN", 3, LLFX_CAT_CMP},
-    {"DYNAMICS", 8, LLFX_CAT_CMP},
-    {"COMPRESSOR", 10, LLFX_CAT_CMP},
-    {"COMPRESSION", 11, LLFX_CAT_CMP},
-    {"DRV", 3, LLFX_CAT_DRV},
-    {"DRIVE", 5, LLFX_CAT_DRV},
-    {"DIST", 4, LLFX_CAT_DRV},
-    {"DISTORTION", 10, LLFX_CAT_DRV},
-    {"OVERDRIVE", 9, LLFX_CAT_DRV},
-    {"FUZZ", 4, LLFX_CAT_DRV},
-    {"BOOST", 5, LLFX_CAT_DRV},
-    {"AMP", 3, LLFX_CAT_AMP},
-    {"AMPLIFIER", 9, LLFX_CAT_AMP},
-    {"CAB", 3, LLFX_CAT_CAB},
-    {"CABINET", 7, LLFX_CAT_CAB},
-    {"IR", 2, LLFX_CAT_CAB},
-    {"EQ", 2, LLFX_CAT_EQ},
-    {"EQUALIZER", 9, LLFX_CAT_EQ},
-    {"EQUALISER", 9, LLFX_CAT_EQ},
-    {"PIT", 3, LLFX_CAT_PIT},
-    {"PITCH", 5, LLFX_CAT_PIT},
-    {"PITCH SHIFT", 11, LLFX_CAT_PIT},
-    {"OCTAVE", 6, LLFX_CAT_PIT},
-    {"MOD", 3, LLFX_CAT_MOD},
-    {"MODULATION", 10, LLFX_CAT_MOD},
-    {"MODULATION FX", 13, LLFX_CAT_MOD},
-    {"DLY", 3, LLFX_CAT_DLY},
-    {"DELAY", 5, LLFX_CAT_DLY},
-    {"DEL", 3, LLFX_CAT_DLY},
-    {"ECHO", 4, LLFX_CAT_DLY},
-    {"REV", 3, LLFX_CAT_REV},
-    {"REVERB", 6, LLFX_CAT_REV},
-    {"SYN", 3, LLFX_CAT_SYN},
-    {"SYNTH", 5, LLFX_CAT_SYN},
-    {"SYNTHESIS", 9, LLFX_CAT_SYN},
-    {"SYNTHESIZER", 11, LLFX_CAT_SYN},
-    {"SYNTHESISER", 11, LLFX_CAT_SYN},
-    {"SFX", 3, LLFX_CAT_SFX},
-    {"GLITCH", 6, LLFX_CAT_SFX},
-    {"GLI", 3, LLFX_CAT_SFX},
-    {"GLX", 3, LLFX_CAT_SFX},
-    {"SPECIAL FX", 10, LLFX_CAT_SFX},
-    {"FX", 2, LLFX_CAT_FX},
-    {"OTHER", 5, LLFX_CAT_FX},
-    {"EFFECT", 6, LLFX_CAT_FX},
-};
+static const uint8_t llfx_category_aliases[]=
+    "\x03" "CMP"
+    "\x04" "COMP"
+    "\x03" "DYN"
+    "\x08" "DYNAMICS"
+    "\x0a" "COMPRESSOR"
+    "\x0b" "COMPRESSION"
+    "\x13" "DRV"
+    "\x15" "DRIVE"
+    "\x14" "DIST"
+    "\x1a" "DISTORTION"
+    "\x19" "OVERDRIVE"
+    "\x14" "FUZZ"
+    "\x15" "BOOST"
+    "\x23" "AMP"
+    "\x29" "AMPLIFIER"
+    "\x33" "CAB"
+    "\x37" "CABINET"
+    "\x32" "IR"
+    "\x42" "EQ"
+    "\x49" "EQUALIZER"
+    "\x49" "EQUALISER"
+    "\x53" "PIT"
+    "\x55" "PITCH"
+    "\x5b" "PITCH SHIFT"
+    "\x56" "OCTAVE"
+    "\x63" "MOD"
+    "\x6a" "MODULATION"
+    "\x6d" "MODULATION FX"
+    "\x73" "DLY"
+    "\x75" "DELAY"
+    "\x73" "DEL"
+    "\x74" "ECHO"
+    "\x83" "REV"
+    "\x86" "REVERB"
+    "\x93" "SYN"
+    "\x95" "SYNTH"
+    "\x99" "SYNTHESIS"
+    "\x9b" "SYNTHESIZER"
+    "\x9b" "SYNTHESISER"
+    "\xa3" "SFX"
+    "\xa6" "GLITCH"
+    "\xa3" "GLI"
+    "\xa3" "GLX"
+    "\xaa" "SPECIAL FX"
+    "\xb2" "FX"
+    "\xb5" "OTHER"
+    "\xb6" "EFFECT"
+;

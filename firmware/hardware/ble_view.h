@@ -50,6 +50,6 @@ static void bt_view(void)
     char passkey[13];
     const char *key=bt_passkey(passkey);
     const char *failure=bt.failure ? bt_error_text() : bt_radio_failure();
-    const char *help=*failure ? failure : *key ? key : "Push: select  2xHOME back";
+    const char *help=*failure ? failure : *key ? key : "Push: select  HOME back";
     line(5,llp_message ? llp_message : help,SMALL,UI_DIM,BLK);
 }

@@ -55,7 +55,8 @@ enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * F
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE,
        // 7..9 are the original Flash protocol errors (m6_store.h).
        FX_STATE_RAM=10, FX_CODE_RAM, FX_INSTANCES, FX_SLOT_USED, FX_PARALLEL,
-       FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING, FX_INSTANCE_LIMIT=21, FX_AUX_BUSY };
+       FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING, FX_INSTANCE_LIMIT=21, FX_AUX_BUSY,
+       FX_RESUME_FAILED, FX_STORED_OFFLINE, FX_STORED_REJECTED };
 typedef struct {
     const uint8_t *image;
     union {
@@ -274,7 +275,7 @@ static __attribute__((noinline,minsize)) FxControl fx_control(const uint8_t *ima
 }
 
 // 96 ticks per quarter makes every supported division integral.
-static const struct { char label[12]; unsigned ticks; float hz_per_bpm; } divisions[] = {
+static const struct { char label[6]; uint16_t ticks; float hz_per_bpm; } divisions[] = {
     {"OFF",0,0.f},
     {"1/1",384,96.f/(60.f*384)},
     {"1/2",192,96.f/(60.f*192)},

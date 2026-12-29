@@ -53,11 +53,11 @@ static __attribute__((noinline)) unsigned storage_exchange(const uint8_t *p,unsi
             if (offset>=e->size || offset%128 || store_damaged[i]) return FX_DAMAGED;
             uint32_t token=fx_u32(p+1);
             if (!offset) {
-                int mode=llp_pause();
+                if (resume_mode>=0) return FX_RESUME_FAILED;
+                int mode=library_park();
                 if (mode==-2) return FX_AUDIO_BUSY;
                 fx_upload.id=0;
-                unsigned rc=store_file(i,fx_transfer,NULL);
-                if (!store_resume_audio(mode)) return FX_MODE;
+                unsigned rc=library_resume(mode,store_file(i,fx_transfer,NULL));
                 if (rc) return rc;
                 fx_upload.id=token;
                 fx_upload.slot=i;

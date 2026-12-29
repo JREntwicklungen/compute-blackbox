@@ -4,8 +4,9 @@ enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX
 enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS, STORAGE_MICRO_PUT=51, STORAGE_LLP_PUT, STORAGE_LLP_CHECK,
        STORAGE_WORK_INFO, STORAGE_WORK_READ, STORAGE_WORK_PUT, STORAGE_WORK_LOAD };
 static struct {
-    uint32_t id;
-    unsigned size, received, slot, parallel, committed;
+    uint32_t id, received; // received also holds a resource generation on reads
+    uint16_t size;
+    uint8_t slot, parallel, committed;
 } fx_upload;
 
 #if COMPUTE_M7
@@ -86,11 +87,12 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
 #endif
     if (p[0] == FX_PERSIST) {
         if (n != 7 || offset != fx_upload.size || offset != fx_upload.received) return FX_ORDER;
-        if (fx_upload.committed == FX_UPDATE_PENDING) return FX_UPDATE_PENDING;
+        if (fx_upload.committed == FX_UPDATE_PENDING || fx_upload.committed == FX_STORED_OFFLINE ||
+            fx_upload.committed == FX_STORED_REJECTED) return fx_upload.committed;
         if (fx_upload.committed) return fx_upload.committed == FX_PERSIST ? FX_OK : FX_ORDER;
         unsigned rc = store_edit(fx_u32(fx_transfer+12), fx_transfer, offset, 0);
         if (!rc) fx_upload.committed = FX_PERSIST;
-        if (rc == FX_UPDATE_PENDING) fx_upload.committed = FX_UPDATE_PENDING;
+        if (rc == FX_UPDATE_PENDING || rc == FX_STORED_OFFLINE || rc == FX_STORED_REJECTED) fx_upload.committed = rc;
         return rc;
     }
     if (fx_upload.committed == FX_PERSIST) return FX_ORDER;

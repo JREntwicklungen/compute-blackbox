@@ -768,7 +768,8 @@ static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next
         if ((old ? fx_u32(old->image+12) : llp_edit.slot[i].id)!=id) continue;
         if (old && fx_u32(old->image+8)==size && old->crc==fx_u32(file+size-4) &&
             !memcmp(old->image,file,size)) continue;
-        unsigned rc=fx_stage(next,file,size,i,fx_live.parallel);
+        // llp_module_update validated this exact upload before scanning slots.
+        unsigned rc=fx_stage_image(next,(FxCheckedImage){.bytes=file},i,fx_live.parallel);
         if (rc) return rc;
         unsigned bit=1u<<i;
         unsigned enabled=old ? fx_live.enabled : llp_edit.enabled[llp_edit.scene];
@@ -778,8 +779,46 @@ static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next
     return FX_OK;
 }
 
+// Single foreground transaction. Never start another erase during recovery.
+static uint8_t library_audible;
+static int library_park(void)
+{
+    library_audible=amp_state==AMP_READY;
+    return park_preset_audio();
+}
+
+// Wait for actual DMA progress. If warm validation forced a full open,
+// use the ordinary amp sequence only for a previously audible session.
+static unsigned library_fade(unsigned rc)
+{
+    if (active_mode>=0 && library_audible && amp_state==AMP_OFF) {
+        uint32_t start=fm1_ticks();
+        do {
+            if (!wait_silent()) goto stalled;
+        } while (!restore_output((fm1_ticks()-start)/(1000u*FM1_TICKS_PER_US),0,master.position));
+        store_audio_restarted=STORE_AUDIO_AUDIBLE;
+    } else fade_from_silence();
+    if (active_mode>=0 && amp_state==AMP_READY) {
+        uint32_t start=fm1_ticks();
+        while (((volatile Master *)&master)->remaining) {
+            if (fm1_ticks()-start>=12000u*FM1_TICKS_PER_US) goto stalled;
+        }
+    }
+    return rc;
+stalled:
+    recover_stalled_stream();
+    return FX_RESUME_FAILED;
+}
+
+static unsigned library_resume(int mode,unsigned rc)
+{
+    if (!store_resume_audio(mode)) return rc ? rc : FX_RESUME_FAILED;
+    return library_fade(rc);
+}
+
 static unsigned llp_module_update(uint8_t *file,unsigned size)
 {
+    if (resume_mode>=0) return FX_RESUME_FAILED;
     unsigned rc=fx_validate(file,size);
     if (rc) return rc;
     FxSetup next=fx_live;
@@ -803,19 +842,25 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
         adaptive_notice("LLFX minimum DMA");
         return FX_MODE;
     }
-    int mode=park_preset_audio();
+    int mode=library_park();
     if (mode==-2) return FX_AUDIO_BUSY;
     rc=store_ready ? FX_OK : store_mount();
     if (!rc) rc=store_change(fx_u32(file+12),file,size,0);
-    if (!store_resume_audio(mode)) return rc ? rc : FX_MODE;
-    if (!rc && affected) rc=fx_publish_edit(&next);
-    fade_from_silence();
-    if (rc || !affected) return rc ? rc : pending ? FX_UPDATE_PENDING : FX_OK;
-    llp_missing &= ~affected;
-    llp_capture(&llp_edit);
-    preset_changed();
-    panel_dirty=1;
-    return FX_OK;
+    if (rc) return library_resume(mode,rc);
+    // NOR has sealed the new generation. A lost ACK must never re-run
+    // publication or misreport an admission failure as a failed write.
+    if (!store_resume_audio(mode)) return FX_STORED_OFFLINE;
+    if (affected) {
+        if (fx_publish_edit(&next)) rc=FX_STORED_REJECTED;
+        else {
+            llp_missing &= ~affected;
+            llp_capture(&llp_edit);
+            preset_changed();
+            panel_dirty=1;
+        }
+    }
+    if (library_fade(FX_OK) || resume_mode>=0) return FX_STORED_OFFLINE;
+    return pending ? FX_UPDATE_PENDING : rc;
 }
 
 static int llp_ram_error(unsigned rc)

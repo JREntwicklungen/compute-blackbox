@@ -106,7 +106,7 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         const op_font *f=faces[font];
         unsigned top=f->h, end=0;
         for (const char *s=c->text;*s;++s) {
-            const uint8_t *ink=f->ink+2*ft_glyph(f,*s);
+            const uint8_t *ink=f->metrics+3*ft_metric_id[ft_glyph(f,*s)]+1;
             if (ink[0]<top) top=ink[0];
             if (ink[1]>end) end=ink[1];
         }
@@ -124,8 +124,8 @@ static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,u
         unsigned w=c->width;
         char first[sizeof c->text];
         unsigned n=0, used=0;
-        while (c->text[n] && used+FT_SM.adv[ft_glyph(&FT_SM,c->text[n])]<=w-12) {
-            used+=FT_SM.adv[ft_glyph(&FT_SM,c->text[n])];
+        while (c->text[n] && used+ft_advance(&FT_SM,ft_glyph(&FT_SM,c->text[n]))<=w-12) {
+            used+=ft_advance(&FT_SM,ft_glyph(&FT_SM,c->text[n]));
             first[n]=c->text[n]; ++n;
         }
         first[n]=0;
@@ -355,8 +355,8 @@ static __attribute__((noinline,minsize)) void live_header(int index,const char *
     if (ft_width(f,name)>w) f=&FT_MD;
     for (;;) {
         used=cut=0;
-        while (name[cut] && used+f->adv[ft_glyph(f,name[cut])]<=w)
-            used+=f->adv[ft_glyph(f,name[cut++])];
+        while (name[cut] && used+ft_advance(f,ft_glyph(f,name[cut]))<=w)
+            used+=ft_advance(f,ft_glyph(f,name[cut++]));
         if (ft_width(f,name+cut)<=w || f==&FT_SM) break;
         f=&FT_SM;
     }
@@ -376,7 +376,7 @@ static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
 {
     while (*text) {
         unsigned glyph=ft_glyph(&FT_XL,*text++);
-        unsigned width=FT_XL.adv[glyph];
+        unsigned width=ft_advance(&FT_XL,glyph);
         unsigned row=y/scale;
         unsigned pattern=row<FT_XL.h ? ft_pattern(&FT_XL,glyph,row) : 0;
         uint32_t bits=FT_XL.pixels[pattern];
@@ -414,7 +414,7 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
 {
     const op_font *f=&FT_MD;
     int glyph=ft_glyph(f,'A'+scene);
-    unsigned advance=f->adv[glyph],pad=(w-2*advance)/2;
+    unsigned advance=ft_advance(f,glyph),pad=(w-2*advance)/2;
     // A..D occupy source rows 9..18. Center their ink in the compact tiles.
     unsigned first=live_numbers ? 5 : 3;
     lcd_win(x,y,w,36);
@@ -547,7 +547,7 @@ static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
     for (int step=-1;step<=1;++step) {
         unsigned at=step<0 ? add_step(choice,-1) : step>0 ? next : choice;
         if (step && (at==choice || (step<0 && at==next))) continue;
-        const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
+        const StoreEntry *entry=picking_category ? NULL : &library.entries[panel_index.modules[at]];
         unsigned category=entry ? add_category : at;
         if (category==LLFX_CAT_COUNT) {
             line(3+step,"SPLIT",step?MEDIUM:NAME,step?UI_DIM:BLK,step?BLK:UI_ROUTING);
@@ -616,7 +616,7 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
         line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
         library_rows(chain_choice);
-        line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
+        line(5,picking_category ? "Push: open  HOME back" : "Push: add   HOME back",SMALL,UI_DIM,BLK);
         return;
     }
     signal_path(slot);
@@ -631,9 +631,9 @@ static __attribute__((noinline,minsize)) void chain_view(unsigned faults)
     const char *receipt=playing_receipt();
     if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : slot==CH_TITLE ? "PARA presets   HOME live" :
-        chain_level==CH_BOUNDARY ? "Push: apply   2xHOME back" :
+        chain_level==CH_BOUNDARY ? "Push: apply   HOME back" :
         chain_level==CH_BLOCKS && slot==CH_MERGE ? "Tap: mix  Hold: menu" :
-        chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Tap: mode  Hold: menu" : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+        chain_level==CH_BLOCKS && slot==CH_SPLIT ? "Tap: mode  Hold: menu" : moving ? "Push: move   HOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   HOME back",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void direct_view(void)
@@ -665,7 +665,7 @@ static __attribute__((noinline,minsize)) void direct_view(void)
             if (at<0 || (unsigned)at>micro_count) continue;
             const char *label="SAVE AS";
             if ((unsigned)at<micro_count && micro_panel_current() && direct_revision==library.revision) {
-                unsigned id=micro_ids[at];
+                unsigned id=panel_index.micro[at];
                 const uint8_t *b=micro_factory(micro_target->image);
                 label=id>=MICRO_USER ? (micro_cached && id-MICRO_USER<micro_bank.count ? micro_bank.rows[id-MICRO_USER].name : "--") : (const char *)b+8+id*(16+b[6]);
             }
@@ -685,7 +685,7 @@ static __attribute__((noinline,minsize)) void direct_view(void)
         uint16_t bg=direct_level==DIRECT_EMPTY ? shortcut_color(direct_key) : YEL;
         line(3,label,NAME,BLK,bg);
     }
-    if (direct_message || direct_level!=DIRECT_MANAGE) line(5,direct_message ? direct_message : picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    if (direct_message || direct_level!=DIRECT_MANAGE) line(5,direct_message ? direct_message : picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   HOME back",SMALL,UI_DIM,BLK);
 }
 
 // Keep the full choice on the wire for cached editor definitions.
@@ -761,7 +761,7 @@ static __attribute__((noinline,minsize)) void route_view(void)
 {
     int split=chain_cursor==CH_SPLIT;
     cell(0,0,240,split ? "SPLIT" : "MERGE",NAME,BLK,UI_ROUTING,FX_TITLE);
-    line(1,"2xHOME: back",SMALL,UI_DIM,BLK);
+    line(1,"HOME: back",SMALL,UI_DIM,BLK);
     if (split) {
         parameter_edit("MODE",split_modes[fx_live.mode],0,FLAT,0);
         return;
@@ -869,7 +869,7 @@ static __attribute__((noinline,minsize)) void presets_view(void)
             for (unsigned i=0;i<3;++i)
                 line(i+2,i ? llp_labels[LLP_NAME+i-1] : "SAVE COPY",MEDIUM,
                      i==copy_action ? BLK:WHT,i==copy_action ? YEL:BLK);
-            line(5,llp_message ? llp_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+            line(5,llp_message ? llp_message : "PARA select   HOME back",SMALL,UI_DIM,BLK);
             return;
         } else if (save_as) line(1,"Copy color",MEDIUM,WHT,BLK);
         else line(1,llp_labels[llp_field],MEDIUM,YEL,BLK);
@@ -926,7 +926,7 @@ static __attribute__((noinline,minsize)) void presets_view(void)
         line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }
     line(5,llp_message ? llp_message : bank ? (llp_field==LLP_LOAD ? "Turn: preset    Push: load" : "Turn: slot   Push: select") :
-         name_is_open() ? "Push: next   Hold: done" : llp_editing && llp_field==LLP_SAVE_AS ? "Turn: color   Push: set" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+         name_is_open() ? "Push: next   Hold: done" : llp_editing && llp_field==LLP_SAVE_AS ? "Turn: color   Push: set" : "PARA select   HOME back",SMALL,UI_DIM,BLK);
 }
 
 static const char *bank_name(unsigned slot)
@@ -945,7 +945,7 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         line(1,slot_title(confirm_slot),MEDIUM,WHT,UI_CARD);
         cell(2,0,32,"",SMALL,YEL,BLK,DOWN_ARROW);
         cell(2,1,208,"Replace with",MEDIUM,UI_DIM,BLK,FLAT);
-        const char *name=add_candidate(direct_choice) ? module_title(STORE_NAME(&library.entries[add_modules[direct_choice]])) : "Changed";
+        const char *name=add_candidate(direct_choice) ? module_title(STORE_NAME(&library.entries[panel_index.modules[direct_choice]])) : "Changed";
         line(3,name,MEDIUM,BLK,llfx_categories[add_category].color);
         cell(4,0,120,"Cancel",MEDIUM,confirm_choice ? WHT:BLK,confirm_choice ? UI_CARD:YEL,FLAT);
         cell(4,1,120,"Replace",MEDIUM,confirm_choice ? BLK:WHT,confirm_choice ? YEL:UI_CARD,FLAT);
@@ -991,7 +991,7 @@ static __attribute__((noinline,minsize)) void confirmation_view(void)
         }
         line(2+i,options[i],MEDIUM,i==confirm_choice?BLK:WHT,i==confirm_choice?YEL:UI_CARD);
     }
-    line(5,llp_message ? llp_message : confirm_foot && preset_change==PRESET_FOOT_CONFIRM ? "Same foot: discard + load" : confirm_save ? "Unsaved changes" : "Push: apply  2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,llp_message ? llp_message : confirm_foot && preset_change==PRESET_FOOT_CONFIRM ? "Same foot: discard + load" : confirm_save ? "Unsaved changes" : "Push: apply  HOME back",SMALL,UI_DIM,BLK);
 }
 
 static const char *setting_summary(const SetupItem *item,char buf[32])
@@ -1053,7 +1053,7 @@ static void master_eq_view(void)
         }
     }
     line(5,llp_message ? llp_message : master_eq_edit ? "Turn: adjust   Push: done" :
-         master_eq_field==MEQ_SAVE ? "Push: save and return" : "Push: edit   2xHOME: save",SMALL,UI_DIM,BLK);
+         master_eq_field==MEQ_SAVE ? "Push: save and return" : "Push: edit   HOME: save",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void settings_view(void)
@@ -1138,8 +1138,8 @@ static __attribute__((noinline,minsize)) void settings_view(void)
     const char *receipt=group ? playing_receipt() : 0;
     if (receipt) {line(5,receipt,MEDIUM,WHT,BLK); return;}
     int audible=page==EDIT_VALUE && (service==GATE_SERVICE || service==USB_SERVICE);
-    line(5,audible ? "Push: done   2xHOME back" : (page==EDIT_VALUE || page==SETTING_PICK) ?
-         "Push: apply  2xHOME back":"Push: open   2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,page==EDIT_VALUE && service==USB_SERVICE ? "Turn: edit   HOME back" : audible ? "Push: done   HOME back" : (page==EDIT_VALUE || page==SETTING_PICK) ?
+         "Push: apply  HOME back":"Push: open   HOME back",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void xl_strip(unsigned x,unsigned y,unsigned w,const char *label,int sharp,
