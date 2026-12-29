@@ -251,14 +251,16 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
 // signal for USB channel 2, before USB output monitoring and Master gain.
 // Select sources once per slice. Native ADC words need only PCM16 packing.
 static inline __attribute__((always_inline)) void usb_send_output(
-    const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom)
+    const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom,unsigned di)
 {
-    const int32_t *left=raw ? raw : wet;
-    const int32_t *right=wet+(raw ? AUDIO_OUT_MONO : 1);
+    // di is a boolean, not a nullable source pointer. Avoid the redundant
+    // null selection seen in the native usb_output disassembly.
+    const int32_t *left=di ? raw : wet;
+    const int32_t *right=wet+1-di*(1-AUDIO_OUT_MONO);
     for (unsigned i=0;i<frames;++i) {
         int32_t l=left[2*i], r=right[2*i];
         if (headroom) {
-            if (!raw) l=audio_clip24(l);
+            if (!di) l=audio_clip24(l);
             r=audio_clip24(r);
         }
         packet[i]=(uint16_t)(l>>8) | (uint32_t)(uint16_t)(r>>8)<<16;
@@ -290,7 +292,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) const int32_t *usb
     const int32_t *raw,const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
 {
     if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1))
-        usb_send_output(send_gated==SEND_DI_WET ? raw : NULL,rx,packet,frames,rx==tx);
+        usb_send_output(raw,rx,packet,frames,rx==tx,send_gated==SEND_DI_WET);
     if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
         return usb_mix_pcm(rx,tx,packet,frames,0);
     return rx;

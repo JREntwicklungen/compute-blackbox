@@ -814,24 +814,30 @@ static int test_presets(unsigned k)
     assert(packet[0]==0x80007fff && packet[1]==0x80007fff);
     const int32_t dry_pair[]={0x00f00000,0x200000,0x300000,0};
     const int32_t wet_pair[]={0x200000,0x400000,0x900000,-0x900000};
-    usb_send_output(dry_pair,wet_pair,packet,2,1);
+    usb_send_output(dry_pair,wet_pair,packet,2,1,1);
     assert(packet[0]==0x2000f000 && packet[1]==0x7fff3000);
-    usb_send_output(NULL,wet_pair,packet,2,1);
+    usb_send_output(dry_pair,wet_pair,packet,2,1,0);
     assert(packet[0]==0x40002000 && packet[1]==0x80007fff);
     // The capture slot must match the unity-gain physical mono jack,
     // even with asymmetric stereo signals and clipping.
     int32_t physical_pair[]={wet_pair[0],wet_pair[1],wet_pair[2],wet_pair[3]};
     Master unity={.gain=GAIN_ONE};
     graph_transfer(&unity,physical_pair,4);
-    usb_send_output(dry_pair,wet_pair,packet,2,1);
+    usb_send_output(dry_pair,wet_pair,packet,2,1,1);
     for (unsigned i=0;i<2;++i)
         assert((uint16_t)(packet[i]>>16)==(uint16_t)(physical_pair[2*i+AUDIO_OUT_MONO]>>8));
     const int32_t native_pair[]={0x00ffffff,0x00000000,0x00800000,0x007fffff};
-    usb_send_output(dry_pair,native_pair,packet,2,0);
+    usb_send_output(dry_pair,native_pair,packet,2,0,1);
     assert(packet[0]==0xfffff000 && packet[1]==0x80003000);
     const int32_t negative_wet[]={-0x900000,0x100000,-256,0x700000};
-    usb_send_output(dry_pair,negative_wet,packet,2,1);
+    usb_send_output(dry_pair,negative_wet,packet,2,1,1);
     assert(packet[0]==0x8000f000 && packet[1]==0xffff3000);
+    // With no graph, raw and wet can be the same native stereo buffer.
+    // DI mode must still duplicate the physical mono slot, not select R.
+    usb_send_output(native_pair,native_pair,packet,2,0,1);
+    assert(packet[0]==0xffffffff && packet[1]==0x80008000);
+    usb_send_output(native_pair,native_pair,packet,2,0,0);
+    assert(packet[0]==0x0000ffff && packet[1]==0x7fff8000);
     usb_send_pcm(native_pair,packet,2,0);
     assert(packet[0]==0x0000ffff && packet[1]==0x7fff8000);
     assert(usb_mix_pcm(hot,hot,packet,2,0)==hot);
