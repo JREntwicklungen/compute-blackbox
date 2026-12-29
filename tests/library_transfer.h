@@ -111,9 +111,21 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     assert(!library_cmd(FX_BEGIN,3,size,begin,2,1));
     assert(!library_cmd(LIBRARY_ABORT,3,0,NULL,0,1));
     assert(library_cmd(FX_WRITE,3,0,file,63,1)==FX_ORDER);
+    assert(!set_latency(DMA48_8,80));
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    master.position=50;
+    run_periods(20);
+    assert(amp && !master.remaining);
     library_stage(4,file,size,0);
+    unsigned writes=mutations;
+    resume_mode=DMA48_8;
+    assert(library_cmd(FX_PERSIST,4,size,NULL,0,0)==FX_RESUME_FAILED && mutations==writes);
+    resume_mode=-1;
+    fail_warm=1; // first TX pair rejected, reopen muted and finish the real ramp
     assert(!library_cmd(FX_PERSIST,4,size,NULL,0,0));
     assert(!library_cmd(FX_PERSIST,4,size,NULL,0,0));
+    assert(!fail_warm && amp && amp_state==AMP_READY && active_mode==DMA48_8);
+    assert(master.target && !master.remaining && resume_mode<0);
     uint32_t id=fx_u32(file+12), version=fx_u32(file+16);
     assert(library.entries[0].id==id && library.entries[0].version==version);
 
@@ -176,6 +188,20 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     ++peer_generation; // lost commit acknowledgement, query the committed directory
     assert(library_cmd(FX_PERSIST,7,size,NULL,0,1)==FX_ORDER);
     assert(library.entries[0].version==version+1);
+    library_delete(FX_REMOVE,id,STORE_FX);
+
+    // Loss of both cold-open attempts after the directory seal. The
+    // transaction reply must be replayable without another erase or retry.
+    library_stage(71,file,size,0);
+    fail_warm=1; fail_open=2;
+    assert(library_cmd(FX_PERSIST,71,size,NULL,0,0)==FX_STORED_OFFLINE);
+    assert(active_mode<0 && resume_mode==DMA48_16 && !amp);
+    assert(library.entries[0].id==id && library.entries[0].version==version+1);
+    writes=mutations;
+    assert(library_cmd(FX_PERSIST,71,size,NULL,0,0)==FX_STORED_OFFLINE && mutations==writes);
+    clock_ticks+=1000001u*FM1_TICKS_PER_US;
+    store_recover_audio();
+    assert(active_mode==DMA48_16 && resume_mode<0);
     library_delete(FX_REMOVE,id,STORE_FX);
 
     size=read_file(nam,file,sizeof file);

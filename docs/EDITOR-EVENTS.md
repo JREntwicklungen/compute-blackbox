@@ -4,7 +4,7 @@ The pedal publishes a revision notification when the live state changes. The edi
 
 ## Editor support
 
-Sound Editor and Copilot require COMPUTE 0.8.0-alpha or later. USB and Bluetooth verify both read-only capability and identity pages before opening a session. The hardware profile must match BlackBox_974 (Legacy) or BlackBox_975 (Modern). The installer independently recognizes older pedals for backup and migration. Only the current release appears in the installer.
+Sound Editor and Copilot require COMPUTE 0.8.0-alpha or later. USB and Bluetooth verify both read-only capability and identity pages before opening a session. The hardware profile must match the product ID. LIB6 uses BlackBox_976 (Legacy) and BlackBox_977 (Modern). The installer independently recognizes older pedals for backup and migration. Only the current release appears in the installer.
 
 A real session uses the 16-slot route, MIDI settings page 11, sparse preset directory, contextual control samples and editor events. The periodic state check remains active to recover from dropped events. Demo runs in memory without a hardware handshake. The module catalog loads for Add FX on startup. Library rows are built when the tab opens.
 
@@ -116,3 +116,9 @@ for weight in Regular Medium; do
     --unicodes="$chars" --output-file="IosevkaAile-$weight-editor.woff2"
 done
 ```
+
+## USB Audio and library writes on 0.9.7
+
+On 0.9.7 or later request ED_STATE 35 page 14. It has the same 132 bytes and conditional refresh as page 12. Byte 17 contains scene in bits 0–1, USB Send in 2–3 (RAW DI, POST GATE, OUTPUT) and Return in 4–5 (OFF, INPUT, OUTPUT). Each enumeration starts at zero. ED_EDIT 38 action 34 takes the usual expected revision followed by two bytes, send then return. The pedal checks the pair against the active audio services before publishing it. Save uses the existing preset command. Earlier firmware continues on page 8 or 12 and sees no action 34.
+
+Wait for the result of each PERSIST before starting another upload. Status 6 signals admission rejection, 8 storage I/O failure, 16 an unsuccessful audio pause and 17 a stored version awaiting reload. Status 23 indicates incomplete audio recovery. Status 24 means the new module is stored but audio recovery failed, 25 that the live graph rejected the stored version. Stop a batch on 23–25 and reread the library before retrying. Repeating PERSIST with the same transaction after 24 or 25 returns that result without rewriting Flash.

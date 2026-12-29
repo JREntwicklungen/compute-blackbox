@@ -86,9 +86,17 @@ static int test_sequence32(const char *path)
         seq_open(&inst); seq_click(); seq_adjust(1,0);
         assert(fx_get(&inst,31)==4);
         if (j&1) assert(!editor_action(ED_PARAM,(uint8_t[]){0,31,6,0},4));
-        keys_at(exits[j],1800); keys_at(exits[j],2800); keys_at(0,2840);
+        keys_at(exits[j],1800);
+        if (!j) {
+            keys_at(0,1840);
+            assert(page==SEQUENCE_VIEW && seq.mode==SEQ_SELECT);
+            keys_at(KEY_HOME,1880); keys_at(0,1920);
+        } else {keys_at(exits[j],2800); keys_at(0,2840);}
         assert(page==FX_VIEW && fx_get(&inst,31)==(j&1 ? 6u : 4u) && !tap_mode);
     }
+    seq_open(&inst);
+    keys_at(KEY_HOME,3000); keys_at(KEY_HOME,3800); keys_at(0,3840);
+    assert(page==SETTINGS_HUB);
     puts("PASS 2/8/9/16/17/24/32 steps, playhead, PARA length editing, all exit keys, retained local/remote edits");
     return 0;
 }

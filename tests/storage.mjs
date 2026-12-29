@@ -6,7 +6,7 @@ import {spawn} from "node:child_process";
 import {readFile,writeFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {planUpgrade,verifyRestore,checkRefresh,basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {editorDefinition,editorValues,upload,installedEffects,uploadImpulse,microRequest,microList,midiState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
+import {editorDefinition,editorValues,upload,installedEffects,uploadImpulse,microRequest,microList,midiState,liveState,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 import {crc32} from "../web/stock-assets.js";
@@ -602,6 +602,19 @@ try {
     assert.equal((await midi()).maps[0].field,count-1);
   }
   if(six) {
+    await clear(link,status);
+    const routes=()=>liveState(link,null,true,"0.9.7");
+    await apply(edit.empty,[0]);
+    await apply(edit.usbRoutes,[2,1]);
+    await apply(edit.save,[0]);
+    const oldPage=await liveState(link,null,true,"0.9.6");
+    assert.equal(oldPage.usbSend,undefined);
+    assert.equal(oldPage.scene,0);
+    await apply(edit.empty,[1]);
+    assert.equal((await routes()).usbReturn,0);
+    await apply(edit.load,[0]);
+    const restored=await routes();
+    assert.deepEqual([restored.usbSend,restored.usbReturn,restored.scene],[2,1,0]);
     await clear(link,status);
     await (await import("./sound_pack.mjs")).interop(link);
   }

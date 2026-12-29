@@ -60,11 +60,15 @@ const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
 // The current release is the default, with an explicit rollback to 0.9.4.
 const rollback="0.9.4";
 assert.equal(defaultBuild,"0.9.6");
-assert.equal(defaultBuild,candidate);
+assert.equal(candidate,"0.9.7");
 for (const modern of [false,true,null]) for (const previous of [0,1])
   await assert.rejects(loadBuild("0.9.5",modern,previous),/Withdrawn/);
 for(const modern of [false,true]) {
   const active=await loadBuild(defaultBuild,modern);
+  const testing=await loadBuild(candidate,modern);
+  assert.equal(testing.product,active.product);
+  assert.equal(testing.layout,"LIB6");
+  assert.equal(testing.llfxAbi,active.llfxAbi);
   const prior=await loadBuild(rollback,modern);
   assert.equal(prior.build,"e15353f4ad16");
   assert.equal((await (await loadBuild(rollback,null)).packageFor(modern)).sha256,prior.sha256);
@@ -250,15 +254,25 @@ assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
 // Direct stock install with USB loss after the transaction is bound.
 // Leave the default installer loaded for the ordinary update checks below.
-for (const current of [await loadBuild(rollback),await loadBuild(defaultBuild)]) {
+for (const current of [await loadBuild(rollback),await loadBuild(candidate),await loadBuild(candidate,true),await loadBuild(defaultBuild)]) {
+  const isModern=current.profile==="Modern", stock=isModern?23:20;
   window.location.search="?version="+current.version;
-  await (await import(new URL(entry+"&factory="+current.version,root))).ready;
-  identified.id={text:"BlackBox_020",model:"BlackBox",version:20};
+  await (await import(new URL(entry+"&factory="+current.file,root))).ready;
+  identified.id={text:"BlackBox_0"+stock,model:"BlackBox",version:stock};
   identity=null;
   packages.length=0;
   await el("connect").onclick();
   assert.deepEqual(packages,[]);
-  const fixture=spawn("python3",["-c", "import sys; sys.path.insert(0,'tests'); from rom_recovery import fixture; sys.stdout.buffer.write(fixture())"]);
+  const fixture=spawn("python3",["-c",`
+import sys
+sys.path.insert(0,"tests")
+from rom_recovery import fixture, pxpkg
+modern = sys.argv[1] == "Modern"
+if modern:
+    pxpkg.REGIONS[0]=(0x9f000,0x1f000,*pxpkg.REGIONS[0][2:])
+    pxpkg.REGIONS[1]=(0,0x9f000,*pxpkg.REGIONS[1][2:])
+sys.stdout.buffer.write(fixture(0x41740 if modern else 0x3b740))
+`,current.profile]);
   const exited=once(fixture,"exit");
   const chunks=[];
   for await (const chunk of fixture.stdout) chunks.push(chunk);
@@ -362,7 +376,7 @@ for (const current of [await loadBuild(rollback),await loadBuild(defaultBuild)])
     put16(request+2,0x5a0d);
     put16(request+4,0x5a01);
     put16(request+6,0x5441);
-    raw.set(ascii.encode("ota-BlackBox_020"),request+8);
+    raw.set(ascii.encode("ota-BlackBox_0"+stock),request+8);
     put32(request+40,0xbd000);
     put32(request+44,117);
     raw.set(ascii.encode("ota.bin"),request+88);
@@ -391,12 +405,12 @@ for (const current of [await loadBuild(rollback),await loadBuild(defaultBuild)])
       return {finished:false};
     }
     assert.deepEqual(transfer,attempt);
-    for (const [a,b] of [[0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
+    for (const [a,b] of [[isModern?0x6000:0x4000,0xa3000],[0xa4000,0xa5000],[0xa6000,0xba000],[0xbf000,0xfd000]])
       raw.set(transfer.subarray(a,b),a);
     raw.fill(255,0xba000,0xbd000);
     restarted=true;
-    identified.id={text:current.product,model:"BlackBox",version:976};
-    identity=`COMPUTE|${current.version}|Legacy|LIB6|${current.llfxAbi}|${current.build}`;
+    identified.id={text:current.product,model:"BlackBox",version:976+Number(isModern)};
+    identity=`COMPUTE|${current.version}|${current.profile}|LIB6|${current.llfxAbi}|${current.build}`;
     return {finished:true};
   };
   try {
@@ -596,7 +610,8 @@ globalThis.fetch=trackPackage;
 for (const modern of [false,true]) {
   const prior=await loadBuild(rollback,modern), recommended=await loadBuild(defaultBuild,modern);
   const original=await loadBuild(defaultBuild,modern,1);
-  for (const [from,to] of [[original,recommended],[prior,recommended],[recommended,prior]]) {
+  const testing=await loadBuild(candidate,modern);
+  for (const [from,to] of [[recommended,testing],[testing,recommended],[original,recommended],[prior,recommended],[recommended,prior]]) {
     window.location.search="?version="+to.version;
     await (await import(new URL(entry+"&test="+to.file+"&from="+from.build,root))).ready;
     const info=b=>`COMPUTE|${b.version}|${b.profile}|LIB6|1.6|${b.build}`;
@@ -605,7 +620,7 @@ for (const modern of [false,true]) {
     packages.length=0;
     await el("connect").onclick();
     assert.equal(el("clean-install").checked,false);
-    assert.equal(el("recommended").textContent,to===prior ? "Rollback" : "Recommended");
+    assert.equal(el("recommended").textContent,to===prior ? "Rollback" : to===testing ? "Testing" : "Recommended");
     assert.equal(el("pkgver").textContent,to.label);
     assert.equal(el("install").disabled,false);
     assert.deepEqual(packages,["./firmware/"+to.version+"/"+to.file]);

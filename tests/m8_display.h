@@ -402,6 +402,9 @@ static void test_para_shift(void)
     keys_at(KEY_PUSH,2000); assert(page==FX_EDIT);
     keys_at(0,2000); assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE);
     chain_panel_back();
+    assert(page==FX_EDIT);
+    chain_panel_back();
+    assert(page==FX_VIEW);
 
     // TIMER5 sees the detent before the first debounced PARA sample.
     panel_push();
@@ -511,24 +514,24 @@ static void test_library_categories(void)
     }
     assert(direct_choice==LLFX_CAT_CMP);
     panel_push();
-    assert(!picking_category && !strcmp((const char *)library.entries[add_modules[direct_choice]].name,"COMPUTRESSOR"));
+    assert(!picking_category && !strcmp((const char *)library.entries[panel_index.modules[direct_choice]].name,"COMPUTRESSOR"));
     panel_turn(1);
-    assert(!strcmp((const char *)library.entries[add_modules[direct_choice]].name,"STUDIO"));
+    assert(!strcmp((const char *)library.entries[panel_index.modules[direct_choice]].name,"STUDIO"));
     panel_turn(1);
-    assert(add_modules[direct_choice]==3);
+    assert(panel_index.modules[direct_choice]==3);
     chain_panel_back();
     assert(picking_category && direct_choice==LLFX_CAT_CMP);
     panel_turn(1); panel_turn(1); panel_push();
-    assert(!picking_category && add_modules[direct_choice]==4);
+    assert(!picking_category && panel_index.modules[direct_choice]==4);
     panel_turn(1);
-    assert(add_modules[direct_choice]==2);
+    assert(panel_index.modules[direct_choice]==2);
     direct_key=2;
     direct_library(DIRECT_ADD);
     assert(add_candidate(LLFX_CAT_MOD) && add_candidate(LLFX_CAT_DRV));
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(-1);
     panel_push();
     frame(4400,50);
-    assert(!picking_category && add_modules[direct_choice]==5);
+    assert(!picking_category && panel_index.modules[direct_choice]==5);
     assert(!strcmp(glass[3][0].text,"TEST DRIVE"));
     assert(ft_width(&FT_SM,llfx_categories[LLFX_CAT_MOD].name)<98);
     library=saved;
@@ -1343,8 +1346,8 @@ static uint32_t panel_raster(const op_font *face)
 {
     uint32_t hash=2166136261u;
     for (unsigned g=0;g<face->n;++g) {
-        char label[]={face->chars[g],0};
-        unsigned w=face->adv[g];
+        char label[]={face->n==95 ? (char)(32+g) : face->chars[g],0};
+        unsigned w=ft_advance(face,g);
         assert(ft_box(0,0,w,label,face,1,0,0)==w);
         hash=(hash^w)*16777619u;
         assert(position_in_window==w*face->h);
@@ -1357,14 +1360,14 @@ static uint32_t panel_raster(const op_font *face)
 
 static void check_settings_order(void)
 {
-    static const char *const preset[]={"Color","Panel buttons","MIDI Assignments","Smart Gate",
+    static const char *const preset[]={"Panel buttons","Color","MIDI Assignments","Smart Gate",
         "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","Latency","Overclock","DSP limit","Back"};
-    static const char *const global[]={"CPU usage",
+    static const char *const global[]={
 #if COMPUTE_LIB6
         "PRESET BANK",
 #endif
         "MASTER RANGE","LATENCY OVERRIDE","LIVE VIEW","LIVE FSW","RECALL SCENE","PRESET CHANGE","KEEP LAST STATE",
-        "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","Back"};
+        "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","CPU usage","Back"};
     int saved=preset_fixed_mode;
     assert(!strcmp(group_names[0],"PRESET SETTINGS") && !strcmp(group_names[1],"GLOBAL SETTINGS") &&
            !strcmp(group_names[2],"MASTER EQ") && !strcmp(group_names[HUB_COUNT-1],"ABOUT"));
@@ -1513,7 +1516,11 @@ static void test_display(void)
     assert(page==SETTINGS_HUB && !live_mode);
     check_settings_order();
     panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
-    assert(setup_cursor==0 && setup_item(0)->field==LLP_COLOR);
+    assert(setup_cursor==0 && setup_item(0)->service==BUTTON_SERVICE);
+    panel_push(); panel_push(); assert(page==EDIT_VALUE);
+    keys_at(KEY_HOME,2250); keys_at(0,2270); assert(page==SETTINGS);
+    keys_at(KEY_HOME,2290); keys_at(0,2310); assert(page==SETTINGS_GROUP && !setup_cursor);
+    panel_turn(1); assert(setup_item(1)->field==LLP_COLOR);
     panel_push(); assert(page==SETTING_PICK && llp_field==LLP_COLOR);
     chain_panel_back();
     turn_to_service(LATENCY_SERVICE);
@@ -1528,8 +1535,8 @@ static void test_display(void)
     assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
     for (unsigned i=0;i<setup_count();++i) assert(strcmp(setup_item(i)->name,"Effect chain"));
     chain_panel_back(); assert(page==SETTINGS_HUB);
-    panel_turn(1); panel_push(); panel_push();
-    assert(page==CPU_VIEW && setup_cursor==0);
+    panel_turn(1); panel_push(); turn_to_service(CPU_SERVICE); panel_push();
+    assert(page==CPU_VIEW && setup_cursor==setup_count()-2);
     chain_panel_back();
     turn_to_service(LOGO_SERVICE);
     panel_push();
@@ -1559,6 +1566,7 @@ static void test_display(void)
     chain_panel_back(); assert(page==SETTINGS_HUB);
     panel_turn(1); assert(setup_group==MASTER_EQ_ENTRY);
     panel_push(); assert(page==MASTER_EQ_VIEW && master_eq_edit);
+    chain_panel_back(); assert(page==MASTER_EQ_VIEW && !master_eq_edit);
     chain_panel_back(); assert(page==SETTINGS_HUB && setup_group==MASTER_EQ_ENTRY);
     panel_turn(1);
 #if COMPUTE_BLE
@@ -1691,7 +1699,9 @@ static void test_display(void)
     panel_push(); panel_push();
     assert(page==FX_VIEW); frame(500,51);
     panel_push(); panel_adjust(1,1); frame(600,51);
-    chain_panel_back(); frame(700,51);
+    chain_panel_back(); assert(page==FX_VIEW);
+    chain_panel_back(); assert(page==CHAIN_VIEW && chain_level==CH_ACTION && chain_field==CH_PARAMS);
+    chain_panel_back(); assert(working_screen()); frame(700,51);
     assert(!set_latency(DMA48_8,80));
     unsigned opened=opens, faults=dma.stats->faults, transfers=dma.stats->transfers;
     ui_pixels=0;

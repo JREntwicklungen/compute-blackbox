@@ -31,6 +31,27 @@ await uploadImpulse(link,await image("modules/pedal-effects-v1/ir/Atlanta.llir")
 const settings={device:{demo:true},cache:{},valid:()=>true,report:()=>{},ask:async()=>true,
   bankName:async(name,proposed)=>({name:proposed}),conflicts:async()=>[],
   send:(l,b)=>l.demo?l.installModule(b):upload(l,b,1,false,true)};
+// Actual File input, including a failed recovery after a sealed write.
+for (const count of [1,2,3]) {
+  const virtual=new DemoPedal();
+  const files=[file(fx,"one.llfx"),file(other,"two.llfx"),
+    file(await image("basic/chorus-bbd.llfx"),"three.llfx")].slice(0,count);
+  let busy=false;
+  await execute(virtual.link(),"import",files,{...settings,cache:{},send:async(l,b)=>{
+    assert(!busy);busy=true;
+    await l.installModule(b);
+    busy=false;
+  }});
+  assert.equal(virtual.modules.size,count);
+  if(count===3) {
+    let calls=0;
+    await assert.rejects(execute(new DemoPedal().link(),"import",files,{...settings,cache:{},send:async(l,b)=>{
+      await l.installModule(b);
+      if(++calls===2) throw Object.assign(Error("Recovery failed"),{pedalStatus:24});
+    }}),/2 \/ 3 confirmed.*Recovery failed/);
+    assert.equal(calls,2);
+  }
+}
 const bank={id:1,name:"DEFAULT",kind:"bank"};
 async function download(l,items,action="with",ctx=settings) {
   let blob;

@@ -57,12 +57,13 @@ function migration(entries) {
     ...positions.map((p,i)=>({kind:"preset",version:5,id:i+1,bytes:presetFile(p)}))
   ]},true);
 }
+// The current 48-module Basic Pack uses 78 packed resource pages.
 const preview=migration(files);
-assert.equal(preview.required,91);
+assert.equal(preview.required,92);
 for (let i=0;i<40;i++) assert.equal(preview.banks[0].positions[i][432],positions[i][432]);
 const old=encodeLibrary(initial,source,"LIB5").target;
 const {target,free}=convertLibrary(old,"LIB5");
-assert.equal(free,62);
+assert.equal(free,61);
 const current=readLibrary(target,"LIB6");
 assert.equal(current.banks[0].selected,35);
 assert.deepEqual(current.banks[0].positions,positions);
@@ -113,16 +114,16 @@ for(const [off,v] of [[429,255],[425,255],[430,7],[435,2]]) {
 }
 const other={name:"LIVE 2",uid:3,index:4,selected:5,positions:positions.map((p,i)=>i%5===0?p:null)};
 const more=encodeLibrary(target,{...current,banks:[...current.banks,other]},"LIB6");
-assert.equal(more.free,60);checkC(more.target);
+assert.equal(more.free,59);checkC(more.target);
 const chosen=readLibrary(convertLibrary(more.target,"LIB6",3).target,"LIB5");
 assert.deepEqual(chosen.banks[0].positions,other.positions);assert.equal(chosen.work,null);
 assert.equal(chosen.banks[0].selected,5);
 const full={...current,banks:Array.from({length:8},(_,i)=>({...source.banks[0],uid:i+1,index:i,name:i?"BANK"+i:"DEFAULT"}))};
 const all=encodeLibrary(initial,full,"LIB6");
-assert.equal(all.free,6);
+assert.equal(all.free,5);
 assert.throws(()=>checkC(all.target),/Cannot place/);
 const upgraded=encodeLibrary(initial,source,"LIB6",1,true);
-assert.equal(upgraded.free,56);
+assert.equal(upgraded.free,55);
 console.log("ABI 1.6 Basic Pack + 40 positions:",upgraded.free,"free pages");
 checkC(upgraded.target);
 const priorPack=basic("web/compat/abi14/");

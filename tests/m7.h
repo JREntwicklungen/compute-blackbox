@@ -500,7 +500,7 @@ static int test_presets(unsigned k)
     chain_panel_push(); assert(!picking_category);
     chain_panel_back(); assert(picking_category);
     chain_panel_push();
-    unsigned choice=add_modules[chain_choice];
+    unsigned choice=panel_index.modules[chain_choice];
     chain_panel_push(); assert(fx_live.slot[0]);
     assert(!chain_move(0,15) && fx_live.slot[15] && !fx_live.slot[0]);
     assert(chain_add(choice,15)==FX_SLOT_USED);
@@ -831,8 +831,10 @@ static int test_presets(unsigned k)
     }
     assert(!llp_new());
     for (unsigned send=0;send<3;++send) for (unsigned ret=0;ret<3;++ret) {
-        send_gated=send;
-        usb_return=ret;
+        assert(!editor_action(ED_USB_ROUTES,(uint8_t[]){send,ret},2));
+        assert(send_gated==send && usb_return==ret);
+        assert(editor_action(ED_USB_ROUTES,(uint8_t[]){3,0},2)==FX_BOUNDS);
+        assert(send_gated==send && usb_return==ret);
         assert(set_interface(UAC_AS_IF,1)==0x48 && set_interface(UAC_ASO_IF,1)==0x48);
         adaptive_service();
         assert(adaptive_services==usb_services(LOAD_IN|LOAD_OUT));
@@ -859,6 +861,7 @@ static int test_presets(unsigned k)
     page=EDIT_VALUE;
     service=USB_SERVICE;
     field=USB_SEND;
+    panel_push(); assert(page==EDIT_VALUE && field==USB_SEND);
     panel_turn(-1);
     assert(!strcmp(panel_value(),"POST GATE"));
     panel_turn(1);
@@ -866,6 +869,12 @@ static int test_presets(unsigned k)
     field=OUTPUT;
     panel_turn(-1);
     assert(!strcmp(panel_value(),"INPUT"));
+    uint8_t routes_request[]={ED_STATE,1,0,0,0,14,0}, routes_reply[132];
+    unsigned routes_size=0;
+    assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_size==132);
+    assert(routes_reply[17]==(llp_edit.scene | SEND_OUTPUT<<2 | RETURN_INPUT<<4));
+    routes_request[5]=12;
+    assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_reply[17]==llp_edit.scene);
     assert(!llp_save(2,0));
     assert(store_pause_audio()>=0 && llp_boot());
     assert(send_gated==SEND_OUTPUT && usb_return==RETURN_INPUT);

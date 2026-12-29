@@ -155,7 +155,7 @@ static void line(unsigned row,const char *s,unsigned font,unsigned fg,unsigned b
     (void)font; (void)fg; (void)bg;
     unsigned width=0;
     for (const unsigned char *ch=(const unsigned char *)s;*ch;++ch)
-        width+=FT_SM.adv[*ch>=32 && *ch<127 ? *ch-32 : 0];
+        width+=FT_SM.metrics[3*ft_metric_id[*ch>=32 && *ch<127 ? *ch-32 : 0]];
     assert(width<=228); // The LCD renderer falls back to SMALL with 6 px padding on each side.
     assert(row<6 && strlen(s)<sizeof test_lcd[0]);
     strcpy(test_lcd[row],s);

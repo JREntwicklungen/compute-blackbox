@@ -153,6 +153,8 @@ static int split_model(const char *file)
     frame(12400,50);
     assert(glass[3][0].fg==UI_ROUTING && glass[3][0].shape==PAN_BAR && !strcmp(glass[3][0].text,"R1"));
     chain_panel_back();
+    assert(chain_level==CH_MIX && chain_choice==3);
+    chain_panel_back();
     assert(chain_level==CH_BLOCKS && chain_cursor==CH_MERGE);
     llp_edit.midi[0]=(LlpMapping){2,53,2,0};
     slot_set_buttons(&llp_edit.slot[2],4);
@@ -163,7 +165,7 @@ static int split_model(const char *file)
         chain_panel_push(); chain_panel_turn(1);
         assert(chain_level==CH_BOUNDARY && path_source(3)==2 && fx_live.slot[2]==b);
         frame(12500+100*commit,50);
-        if (!commit) {chain_panel_back(); assert(fx_live.mid==2);}
+        if (!commit) {chain_panel_back(); assert(fx_live.mid==2 && chain_level==CH_POINT && !chain_choice); chain_panel_back();}
         else chain_panel_push();
     }
     assert(fx_live.mid==3 && fx_live.end==4 && fx_live.slot[3]==b && fx_live.slot[2]==post);

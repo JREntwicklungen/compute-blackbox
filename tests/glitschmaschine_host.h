@@ -161,7 +161,7 @@ static int test_glitschmaschine_host(char **paths)
     chain_choice=LLFX_CAT_SFX;
     assert(add_candidate(chain_choice));
     add_select_category(&chain_choice);
-    while (library.entries[add_modules[chain_choice]].id!=fx_u32(inst->image+12))
+    while (library.entries[panel_index.modules[chain_choice]].id!=fx_u32(inst->image+12))
         chain_choice=add_step(chain_choice,1);
     chain_panel_push();
     assert(!fx_live.slot[slot] && !strcmp(chain_message,"No contiguous state RAM"));

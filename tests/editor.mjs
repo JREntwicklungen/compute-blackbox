@@ -479,7 +479,7 @@ const store={
       if (commitError && commitError!==17 && item.id===harmony.id) code=commitError;
       else {
         target.version=item.version; target.damaged=false; written.push(item.id);
-        if (commitError===17 && item.id===pitch.id) code=17;
+        if ([17,24,25].includes(commitError) && item.id===pitch.id) code=commitError;
       }
     }
     const body=[...d.slice(6,13),code,...data];
@@ -513,6 +513,14 @@ directory[0].version--;
 directory[1].version--;
 commitError=17;
 assert.deepEqual((await batch()).split("\n"),["Updated 2 of 2 modules.",item(pitch)+" · Reload preset to apply",item(harmony)]);
+for (const code of [24,25]) {
+  directory[0].version=pitch.version-1;
+  directory[1].version=harmony.version-1;
+  commitError=code;
+  await assert.rejects(batch(),/Updated 1\/2.*LLFX installed/);
+  assert.equal(directory[0].version,pitch.version);
+  assert.equal(directory[1].version,harmony.version-1);
+}
 directory.length=0;
 assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");

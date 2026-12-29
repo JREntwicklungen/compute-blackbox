@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {controlCache,controlKey,controlRecord} from "../web/control-cache.js";
 import {DemoPedal,describeModule} from "../web/demo-pedal.js";
-import {effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,microList,microRequest,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
+import {liveState,effectCapabilities,editorState,editorSlot,editorDefinition,editorValues,editorEdit,microList,microRequest,editorNames,editorColors,installedEffects,instanceLimits,storageRequest,removeEffect,editorNamModels,uploadImpulse,le32,edit} from "../web/llfx.js?v=demo-1";
 
 import {localModule} from "../web/nam.js";
 import {encodeCab} from "../web/cab-wav.js";
@@ -13,6 +13,32 @@ const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
 const archive=new URL("../../archive/llfx/legacy/",root);
 const retired=JSON.parse(await readFile(new URL("catalog.json",archive))).modules;
 const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","POLY24","QUADRAMASCHINE","REPEAT","JVM AMP","SPEKTRALMASCHINE","CABINET","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
+{
+  const p=new DemoPedal(), l=p.link();
+  const legacy=p.encode(p.working);
+  legacy[435]=1;
+  const old=p.decode(legacy);
+  assert.deepEqual([old.bpm,old.usbReturn],[120,2]);
+  old.usbReturn=0;
+  assert.equal(p.decode(p.encode(old)).usbReturn,0);
+  const route=async()=>liveState(l);
+  const write=async(op,data)=>editorEdit(l,(await route()).rev,op,data);
+  for (const send of [0,1,2]) for (const ret of [0,1,2]) {
+    const before=await route();
+    await write(edit.usbRoutes,[send,ret]);
+    const now=await liveState(l,before), decoded=p.decode(p.encode(p.working));
+    for (const s of [now,decoded]) assert.deepEqual([s.usbSend,s.usbReturn],[send,ret]);
+  }
+  await write(edit.save,[0]);
+  await write(edit.temp,[]);
+  assert.equal((await route()).usbSend,0);
+  await write(edit.load,[0]);
+  const device={...l,demo:false};
+  for (const version of ["0.9.6","0.8.1",undefined])
+    assert.equal((await liveState(device,null,version==="0.9.6",version)).usbReturn,undefined);
+  const saved=await liveState(device,null,true,"0.9.7");
+  assert.deepEqual([saved.usbSend,saved.usbReturn],[2,2]);
+}
 const pedal=new DemoPedal(), link=pedal.link();
 const caps=await effectCapabilities(link);
 assert(caps.editor&&caps.incremental&&caps.moduleUI&&caps.snapshot32);

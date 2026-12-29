@@ -217,6 +217,10 @@ static int test_effect_menu(int count,char **files)
                 panel_effect_turn(1,0);
                 panel_push();
                 assert(fx_field==item && !fx_menu);
+                panel_push(); panel_effect_turn(1,0);
+                if (page==SEQUENCE_VIEW) seq_exit();
+                chain_panel_back();
+                assert(page==FX_VIEW && fx_field==item && !fx_menu);
             }
             if (k==view.graph) {
                 assert(page==SEQUENCE_VIEW && seq_current() && !seq.cursor);

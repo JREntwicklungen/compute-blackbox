@@ -133,6 +133,8 @@ def connect(browser, bluetooth, pedal, scale=1, init_script=None):
         page.wait_for_function("typeof window.decide==='function'")
         page.evaluate("window.decide(1)")
     page.wait_for_function("document.querySelector('[data-slot=\"0\"] .tsel')!==null")
+    for row in ("usb-send-row", "usb-return-row"):
+        assert page.locator("#"+row).evaluate("e => e.hidden")
     if bluetooth and not page.locator("#block").is_visible():
         page.locator('[data-slot="0"] .tsel').tap()
     return page, errors

@@ -799,6 +799,23 @@ int main(int argc,char **argv)
     assert(bank_counts[0]==40 && store_free_sectors(&library)==133);
     reads6=bytes6=0;
     assert(!bank_focus(0) && reads6==14 && bytes6==3584);
+    // Memory import compares dependencies with ten 128-byte requests.
+    // Only the first may read NOR or interrupt audio.
+    uint8_t cmd[20]={ED_BANK,1,0,0,0,0,0,BANK_READ}, chunk[128], record[BANK_RECORD];
+    ota_wr32(cmd+9,editor_revision());
+    ota_wr32(cmd+13,library.bank[0].uid);
+    reads6=0;
+    for (unsigned off=0;off<BANK_RECORD;off+=128) {
+        cmd[18]=off; cmd[19]=off>>8;
+        unsigned n=0;
+        assert(!bank_exchange(cmd,sizeof cmd,chunk,&n) && n && n<=128 && n<=BANK_RECORD-off);
+        memcpy(record+off,chunk,n);
+        assert(reads6==2);
+    }
+    assert(record[0]<40 && !memcmp(record+1,&p,sizeof p));
+    cmd[9]^=1;
+    unsigned reply_size=0;
+    assert(bank_exchange(cmd,sizeof cmd,chunk,&reply_size)==FX_ORDER);
     read_cost(39,2,1504);
     read_cost(39,0,0);
     for (unsigned j=0;j<40;++j) { assert(!bank_replace(j,NULL,40)); reboot(); assert(!llp_exists(j)); }

@@ -1,0 +1,1252 @@
+{
+  "0.9.6": {
+    "m12-unified": {
+      "memory": {
+        "appBytes": 281252,
+        "flashFreeBytes": 35996,
+        "packageBytes": 353284,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15208,
+        "SRAM.data": 208,
+        "SRAM.bss": 95328,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 281252,
+        "slotBytes": 325440,
+        "paddingBytes": 44188,
+        "linkerFreeBytes": 35996,
+        "flashOutsideSlotBytes": 18624,
+        "otaBytes": 8176,
+        "wrapperBytes": 1044,
+        "packageBytes": 353284,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.703632898661553,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 2.0026832294724644,
+          "irq_peak_us": 40.12916666666667,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 126.5295138888889
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.72748446673027,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 2.0028371287557434,
+          "irq_peak_us": 40.25208333333333,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 126.4107638888889
+        },
+        "dma16": {
+          "cpu0_irq_percent": 1.8844978020096474,
+          "cpu0_firmware_percent": 5,
+          "cpu1_scheduled_percent": 1.89381057716174,
+          "irq_peak_us": 7.520833333333334,
+          "last_dma_frames": 16,
+          "peak_dma_frames": 16,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 32,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "4ce9b3c513f33ecc9e834810a379939c135f1f282a2d253bcb9ba69c29b4890a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 684,
+            "cpu0_user": 2748,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 325.80208333333337
+        },
+        "install-duplex-fixed": {
+          "cpu0_irq_percent": 10.168809248416641,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.444377197514643,
+          "irq_peak_us": 42.9375,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.5002096717366635,
+          "output_sha256": "e3ef8a799a20822041401d411211b5621a56f18d0e3dd41b4edd908359a9d746",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8076,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 123.17743055555556,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "install-duplex-minimal": {
+          "cpu0_irq_percent": 10.177931863970494,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.44303654995089,
+          "irq_peak_us": 42.94583333333333,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.5002521709493335,
+          "output_sha256": "78bd5c3a9271574323ef8aa17fea86b505909036dba269e42ec4e581038c4a89",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8076,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 123.60659722222222,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "cab-sram": {
+          "cpu0_irq_percent": 57.10568656119589,
+          "cpu0_firmware_percent": 61,
+          "cpu1_scheduled_percent": 26.3820510833687,
+          "irq_peak_us": 110.94375000000001,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 17,
+          "cpu1_outside_dispatcher_percent": 24.549368997471692,
+          "output_sha256": "332dfca4df76cc6b75a08b2965d8f4c2e99685577b737b68ce074bfdb2230140",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1228,
+            "cpu0_user": 2804,
+            "cpu1_irq": 256,
+            "cpu1_user": 184
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 55.716319444444444,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 250,
+            "packets": 250,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "cold-cab": {
+          "cpu0_irq_percent": 56.26172790530117,
+          "cpu0_firmware_percent": 63,
+          "cpu1_scheduled_percent": 26.434057801508445,
+          "irq_peak_us": 108.59166666666667,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 17,
+          "cpu1_outside_dispatcher_percent": 24.626928813185465,
+          "output_sha256": "b4b9271dfd34ae24f65d5864b405c0d105ffc8caae7d1fa0fa13c5ed52d64a84",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1228,
+            "cpu0_user": 2804,
+            "cpu1_irq": 256,
+            "cpu1_user": 184
+          },
+          "diagnostics": [
+            {
+              "frame": 0,
+              "reason": "USB capture rate differs from requested rate",
+              "nearby_blocks": [
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29770958,
+                  "cpu0_pc": 33561338,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 8,
+                  "frames": 8,
+                  "irq_pc_sample": 33556936,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 218302,
+                  "previous_irq_ticks": 261698,
+                  "rate": 48000
+                },
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29778536,
+                  "cpu0_pc": 33557256,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 16,
+                  "frames": 8,
+                  "irq_pc_sample": 33560748,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 229932,
+                  "previous_irq_ticks": 250056,
+                  "rate": 48000
+                }
+              ],
+              "functions": [
+                "LLFX/CAB-IR.llfx",
+                "LLFX/polyharm.llfx",
+                "adaptive_observe",
+                "callback",
+                "dma_callback",
+                "fm1_alnk0_irq",
+                "fm1_cpu1_main"
+              ],
+              "wav": "problem-1.wav"
+            },
+            {
+              "frame": 0,
+              "reason": "USB capture did not deliver audio",
+              "nearby_blocks": [
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29770958,
+                  "cpu0_pc": 33561338,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 8,
+                  "frames": 8,
+                  "irq_pc_sample": 33556936,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 218302,
+                  "previous_irq_ticks": 261698,
+                  "rate": 48000
+                },
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29778536,
+                  "cpu0_pc": 33557256,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 16,
+                  "frames": 8,
+                  "irq_pc_sample": 33560748,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 229932,
+                  "previous_irq_ticks": 250056,
+                  "rate": 48000
+                }
+              ],
+              "functions": [
+                "LLFX/CAB-IR.llfx",
+                "LLFX/polyharm.llfx",
+                "adaptive_observe",
+                "callback",
+                "dma_callback",
+                "fm1_alnk0_irq",
+                "fm1_cpu1_main"
+              ],
+              "wav": "problem-2.wav"
+            }
+          ],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 58.05694444444445,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 250,
+            "packets": 0,
+            "rate": 0,
+            "underruns": 0
+          }
+        }
+      }
+    },
+    "m12-modern": {
+      "memory": {
+        "appBytes": 281252,
+        "flashFreeBytes": 35996,
+        "packageBytes": 353283,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15208,
+        "SRAM.data": 208,
+        "SRAM.bss": 95328,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 281252,
+        "slotBytes": 317248,
+        "paddingBytes": 35996,
+        "linkerFreeBytes": 35996,
+        "flashOutsideSlotBytes": 26816,
+        "otaBytes": 8175,
+        "wrapperBytes": 1044,
+        "packageBytes": 353283,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.707301768319784,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 2.002725897950667,
+          "irq_peak_us": 40.16597222222222,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 126.49548611111112
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.714695502931008,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 2.0028076983309795,
+          "irq_peak_us": 40.148611111111116,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 126.49895833333333
+        },
+        "dma16": {
+          "cpu0_irq_percent": 1.8823093973353036,
+          "cpu0_firmware_percent": 5,
+          "cpu1_scheduled_percent": 1.8938060772870227,
+          "irq_peak_us": 7.520833333333334,
+          "last_dma_frames": 16,
+          "peak_dma_frames": 16,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 32,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "4ce9b3c513f33ecc9e834810a379939c135f1f282a2d253bcb9ba69c29b4890a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 684,
+            "cpu0_user": 2748,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 325.8100694444445
+        },
+        "install-duplex-fixed": {
+          "cpu0_irq_percent": 10.169289798809837,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.443253110029028,
+          "irq_peak_us": 42.9375,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.50023987147558,
+          "output_sha256": "e3ef8a799a20822041401d411211b5621a56f18d0e3dd41b4edd908359a9d746",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8076,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 122.99340277777779,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "install-duplex-minimal": {
+          "cpu0_irq_percent": 10.184348417624191,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.441492909400311,
+          "irq_peak_us": 42.94583333333333,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.50010701415031,
+          "output_sha256": "78bd5c3a9271574323ef8aa17fea86b505909036dba269e42ec4e581038c4a89",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8076,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 123.70902777777778,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        }
+      }
+    }
+  },
+  "0.9.7-pre": {
+    "m12-unified": {
+      "memory": {
+        "appBytes": 281908,
+        "flashFreeBytes": 35340,
+        "packageBytes": 353284,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15208,
+        "SRAM.data": 208,
+        "SRAM.bss": 95344,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 281908,
+        "slotBytes": 325440,
+        "paddingBytes": 43532,
+        "linkerFreeBytes": 35340,
+        "flashOutsideSlotBytes": 18624,
+        "otaBytes": 8176,
+        "wrapperBytes": 1044,
+        "packageBytes": 353284,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.727992508469196,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.9944954379689008,
+          "irq_peak_us": 41.388194444444444,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 125.27777777777779
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.740539492852598,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.994626593145871,
+          "irq_peak_us": 41.40763888888889,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 124.58576388888889
+        }
+      }
+    },
+    "m12-modern": {
+      "memory": {
+        "appBytes": 281908,
+        "flashFreeBytes": 35340,
+        "packageBytes": 353283,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15208,
+        "SRAM.data": 208,
+        "SRAM.bss": 95344,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 281908,
+        "slotBytes": 317248,
+        "paddingBytes": 35340,
+        "linkerFreeBytes": 35340,
+        "flashOutsideSlotBytes": 26816,
+        "otaBytes": 8175,
+        "wrapperBytes": 1044,
+        "packageBytes": 353283,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.72799420726812,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.9944956097170758,
+          "irq_peak_us": 41.388194444444444,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 125.27256944444444
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.741953250343098,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.994631612963567,
+          "irq_peak_us": 41.40763888888889,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 124.55069444444445
+        },
+        "install-duplex-minimal": {
+          "cpu0_irq_percent": 10.202527127542053,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.454644413988625,
+          "irq_peak_us": 41.69583333333333,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.4937200809817,
+          "output_sha256": "78bd5c3a9271574323ef8aa17fea86b505909036dba269e42ec4e581038c4a89",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8080,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 124.96909722222223,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        }
+      }
+    }
+  },
+  "0.9.7": {
+    "m12-unified": {
+      "memory": {
+        "appBytes": 280944,
+        "flashFreeBytes": 36304,
+        "packageBytes": 353284,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15108,
+        "SRAM.data": 208,
+        "SRAM.bss": 95280,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 280944,
+        "slotBytes": 325440,
+        "paddingBytes": 44496,
+        "linkerFreeBytes": 36304,
+        "flashOutsideSlotBytes": 18624,
+        "otaBytes": 8176,
+        "wrapperBytes": 1044,
+        "packageBytes": 353284,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.629216861296857,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.9961346572949599,
+          "irq_peak_us": 35.08923611111111,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 131.43125
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.640745427498338,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.996245372210103,
+          "irq_peak_us": 35.10868055555556,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 131.54652777777778
+        },
+        "dma16": {
+          "cpu0_irq_percent": 1.8816698606295212,
+          "cpu0_firmware_percent": 5,
+          "cpu1_scheduled_percent": 1.8857407026755872,
+          "irq_peak_us": 7.520486111111111,
+          "last_dma_frames": 16,
+          "peak_dma_frames": 16,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 32,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "4ce9b3c513f33ecc9e834810a379939c135f1f282a2d253bcb9ba69c29b4890a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 684,
+            "cpu0_user": 2748,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 325.8128472222222
+        },
+        "install-duplex-fixed": {
+          "cpu0_irq_percent": 10.115739075962138,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.429451920415478,
+          "irq_peak_us": 46.55104166666667,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.493881572029665,
+          "output_sha256": "a16c859fc3f1ee2465eaefd59a1643715ec95c1ea21a38153230106da969301c",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8088,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 88.84166666666667,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "install-duplex-minimal": {
+          "cpu0_irq_percent": 10.119597010392779,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.429179834124516,
+          "irq_peak_us": 47.93680555555556,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.493751899510701,
+          "output_sha256": "d7c9f007befad321525228bdd9d6c0e812320e6cbef6764e12b428a98742643a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8088,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 117.5295138888889,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "install-fixed-no-usb": {
+          "cpu0_irq_percent": 9.635891869926533,
+          "cpu0_firmware_percent": 17,
+          "cpu1_scheduled_percent": 1.922339929425142,
+          "irq_peak_us": 44.553125,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "0e9e8810b80b5bdc82b68bd8b581d2236da36d222add76251ff4101aaaf8faff",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8088,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 121.33576388888889,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 0,
+            "packets": 0,
+            "rate": 0,
+            "underruns": 0
+          }
+        },
+        "cab-sram": {
+          "cpu0_irq_percent": 57.61644210837913,
+          "cpu0_firmware_percent": 61,
+          "cpu1_scheduled_percent": 26.402721297838678,
+          "irq_peak_us": 114.68680555555557,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 17,
+          "cpu1_outside_dispatcher_percent": 24.56987714801843,
+          "output_sha256": "332dfca4df76cc6b75a08b2965d8f4c2e99685577b737b68ce074bfdb2230140",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1480,
+            "cpu0_user": 2804,
+            "cpu1_irq": 256,
+            "cpu1_user": 184
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 51.97881944444445,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 250,
+            "packets": 250,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "cold-cab": {
+          "cpu0_irq_percent": 56.46634755207425,
+          "cpu0_firmware_percent": 64,
+          "cpu1_scheduled_percent": 26.44589087948706,
+          "irq_peak_us": 116.99201388888889,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 17,
+          "cpu1_outside_dispatcher_percent": 24.64297041038614,
+          "output_sha256": "b4b9271dfd34ae24f65d5864b405c0d105ffc8caae7d1fa0fa13c5ed52d64a84",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1480,
+            "cpu0_user": 2804,
+            "cpu1_irq": 256,
+            "cpu1_user": 184
+          },
+          "diagnostics": [
+            {
+              "frame": 0,
+              "reason": "USB capture rate differs from requested rate",
+              "nearby_blocks": [
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29771038,
+                  "cpu0_pc": 33556516,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 8,
+                  "frames": 8,
+                  "irq_pc_sample": 33556818,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 218609,
+                  "previous_irq_ticks": 261390,
+                  "rate": 48000
+                },
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29770994,
+                  "cpu0_pc": 33560624,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 16,
+                  "frames": 8,
+                  "irq_pc_sample": 33557408,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 230221,
+                  "previous_irq_ticks": 249748,
+                  "rate": 48000
+                }
+              ],
+              "functions": [
+                "LLFX/CAB-IR.llfx",
+                "adaptive_observe",
+                "callback",
+                "fm1_alnk0_irq",
+                "fm1_cpu1_main",
+                "iis_irq_handler"
+              ],
+              "wav": "problem-1.wav"
+            },
+            {
+              "frame": 0,
+              "reason": "USB capture did not deliver audio",
+              "nearby_blocks": [
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29771038,
+                  "cpu0_pc": 33556516,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 8,
+                  "frames": 8,
+                  "irq_pc_sample": 33556818,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 218609,
+                  "previous_irq_ticks": 261390,
+                  "rate": 48000
+                },
+                {
+                  "amp": true,
+                  "counter_changes": {},
+                  "cpu0_irq_hot_pc": 29770994,
+                  "cpu0_pc": 33560624,
+                  "cpu1_hot_pc": 29748280,
+                  "cpu1_pc": 29748280,
+                  "end": 16,
+                  "frames": 8,
+                  "irq_pc_sample": 33557408,
+                  "late": 0,
+                  "masked": 0,
+                  "overwritten": 0,
+                  "previous_irq_slack_ticks": 230221,
+                  "previous_irq_ticks": 249748,
+                  "rate": 48000
+                }
+              ],
+              "functions": [
+                "LLFX/CAB-IR.llfx",
+                "adaptive_observe",
+                "callback",
+                "fm1_alnk0_irq",
+                "fm1_cpu1_main",
+                "iis_irq_handler"
+              ],
+              "wav": "problem-2.wav"
+            }
+          ],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 49.67256944444445,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 250,
+            "packets": 0,
+            "rate": 0,
+            "underruns": 0
+          }
+        }
+      }
+    },
+    "m12-modern": {
+      "memory": {
+        "appBytes": 280944,
+        "flashFreeBytes": 36304,
+        "packageBytes": 353283,
+        "SRAM.ram_text": 3184,
+        "SRAM.fx_pool": 253952,
+        "SRAM.fx_states": 15136,
+        "SRAM.ble": 15108,
+        "SRAM.data": 208,
+        "SRAM.bss": 95280,
+        "SRAM.noinit": 14744
+      },
+      "physical": {
+        "appBytes": 280944,
+        "slotBytes": 317248,
+        "paddingBytes": 36304,
+        "linkerFreeBytes": 36304,
+        "flashOutsideSlotBytes": 26816,
+        "otaBytes": 8175,
+        "wrapperBytes": 1044,
+        "packageBytes": 353283,
+        "llfxBanksBytes": 71776
+      },
+      "cases": {
+        "bench-fixed": {
+          "cpu0_irq_percent": 19.62935596202918,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.9961348624531727,
+          "irq_peak_us": 35.081944444444446,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 131.48159722222223
+        },
+        "bench-minimal": {
+          "cpu0_irq_percent": 19.64074455457571,
+          "cpu0_firmware_percent": 23,
+          "cpu1_scheduled_percent": 1.9962452834880244,
+          "irq_peak_us": 35.10868055555556,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 16,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "b8a207ce823374744e2ff2a3649c019b10a538aa634c4b8a4fe7a0a2dce2a45d",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 2768,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 131.5559027777778
+        },
+        "dma16": {
+          "cpu0_irq_percent": 1.8816691534935481,
+          "cpu0_firmware_percent": 5,
+          "cpu1_scheduled_percent": 1.8857405507683844,
+          "irq_peak_us": 7.520486111111111,
+          "last_dma_frames": 16,
+          "peak_dma_frames": 16,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 0,
+          "impulse_latency_frames": 32,
+          "cpu1_outside_dispatcher_percent": 0.0,
+          "output_sha256": "4ce9b3c513f33ecc9e834810a379939c135f1f282a2d253bcb9ba69c29b4890a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 684,
+            "cpu0_user": 2748,
+            "cpu1_irq": 256,
+            "cpu1_user": 0
+          },
+          "diagnostics": [],
+          "frames": 12000,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 325.81145833333335
+        },
+        "install-duplex-fixed": {
+          "cpu0_irq_percent": 10.116308891179347,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.429945713408601,
+          "irq_peak_us": 46.55104166666667,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.493665648491601,
+          "output_sha256": "a16c859fc3f1ee2465eaefd59a1643715ec95c1ea21a38153230106da969301c",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8088,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 88.83715277777777,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        },
+        "install-duplex-minimal": {
+          "cpu0_irq_percent": 10.127030948301478,
+          "cpu0_firmware_percent": 20,
+          "cpu1_scheduled_percent": 7.43192044246055,
+          "irq_peak_us": 47.93680555555556,
+          "last_dma_frames": 8,
+          "peak_dma_frames": 8,
+          "dma_gap_frames": 0,
+          "late_blocks": 0,
+          "overwritten_blocks": 0,
+          "masked_blocks": 40,
+          "cpu1_outside_dispatcher_percent": 5.493951961557611,
+          "output_sha256": "d7c9f007befad321525228bdd9d6c0e812320e6cbef6764e12b428a98742643a",
+          "sampled_stack_peak_bytes": {
+            "cpu0_irq": 1124,
+            "cpu0_user": 8088,
+            "cpu1_irq": 256,
+            "cpu1_user": 96
+          },
+          "diagnostics": [],
+          "frames": 82296,
+          "clock_mhz": 360,
+          "rate": 48000,
+          "minimum_slack_us": 117.67430555555556,
+          "usb": {
+            "midi_pending": 0,
+            "out_lost": 0,
+            "out_packets": 1714,
+            "packets": 1714,
+            "rate": 48000,
+            "underruns": 0
+          }
+        }
+      }
+    }
+  }
+}

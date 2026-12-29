@@ -42,7 +42,8 @@ for(const modern of [0,1]) {
     console.log("PASS occupied LIB6",name,from.build,"→",current.build);
   }
   const cached=await loadBuild("0.9.5-fix",modern);
-  for(const [from,to] of [[current,cached],[cached,current]]) {
+  const recommended=await loadBuild("0.9.6",modern), testing=await loadBuild("0.9.7",modern);
+  for(const [from,to] of [[current,cached],[cached,current],[recommended,testing],[testing,recommended]]) {
     save(base+".nor",withApplication(from,wide));
     save(base+".image",to.image);
     exec(base+".nor",base+".image","bridge",base+".result");

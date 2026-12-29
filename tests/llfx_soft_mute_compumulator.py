@@ -21,6 +21,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--minimal", action="store_true")
+    parser.add_argument("--duplex", action="store_true")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     old = ROOT / "archive/llfx/bass-operator/BASS-OPERATOR-v1.llfx"
@@ -71,10 +73,11 @@ def main():
         pcm=[round(3600*sin(tau*110*i/RATE)) for i in range(frame+4800)]
         stream.writeframes(struct.pack(f"<{len(pcm)}h",*pcm))
     spec=args.out / "operations.json"
-    spec.write_text(json.dumps(dict(dma=8,modules=[str(old)],parameters={"0":{"FM RATIO":23}},events=events,
+    spec.write_text(json.dumps(dict(dma="minimal" if args.minimal else 8,modules=[str(old)],parameters={"0":{"FM RATIO":23}},events=events,
                                     transitions=windows,allow_dma_gap_frames=500)))
     dest=args.out / "operations"
     subprocess.run([ROOT/"tools/compumulator.sh","run","--mode","strict","--firmware",args.firmware,
+                    *(["--usb-capture","--usb-playback"] if args.duplex else []),
                     "--input",source,"--scenario",spec,"--out",dest],check=True)
     report=json.loads((dest/"report.json").read_bytes())
     assert [status(msg) for msg in report["usb"]["midi_received"]] == replies

@@ -162,9 +162,9 @@ DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CP
 
 ### Master EQ
 
-Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. Preset Settings opens on Color. Global Settings opens on CPU Usage. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
+Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. On recommended 0.9.6, Preset Settings opens on Color and Global Settings on CPU Usage. On [0.9.7 Testing](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.7), Panel buttons and Color come first, PRESET BANK opens Global Settings and CPU Usage precedes Back. Tap HOME once per menu level. Turn PARA for USB Send and Return, then save the preset. The same routes are available in Sound Editor and Demo. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
 
-Choose **Master EQ** directly in Settings. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Changes are audible immediately. Choose **Save** or double-press HOME to store the three slots and the selected position using the regular Global save.
+Choose **Master EQ** directly in Settings. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Changes are audible immediately. Choose **Save** or back out with HOME (double-press on 0.9.6, single on 0.9.7) to store the three slots and the selected position using the regular Global save.
 
 Master EQ applies to the physical stereo output after the chain and before Master volume. Its shelves are 120 Hz and 4 kHz. The mid bell ranges from 80 Hz to 6 kHz, with Q from 0.4 to 10. All three bands offer ±12 dB in 1 dB steps. Leave enough output headroom when boosting. The **3 BAND EQ** LLFX uses the same filters inside a chain and adds ±12 dB output gain.
 
