@@ -354,7 +354,6 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(instrument,frames,listeners);
 #endif
     int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
-    int step = (target > tuner_level) - (target < tuner_level);
     if (processed_load & LOAD_TUNER) tuner_tap(&tuner, raw, frames);
     if (processed_load & LOAD_GATE) {
         gate_process(&gate, raw, raw, tx, frames);
@@ -455,16 +454,21 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         tuner_output_last[1]=right;
     }
 #endif
-    if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {
+    if (!target || tuner_level != RAMP_FRAMES) {
+        // Only a fade needs its direction. The steady audio path does not.
+        int step = target ? 1 : -1;
         if (!tuner_level && !target) {
             for (unsigned i = 0; i < words; ++i) tx[i] = 0;
         } else {
+#if COMPUTE_M7
+            int native=target && rx==raw;
+#endif
             for (unsigned i = 0; i < words; i += 2) {
                 if (tuner_level != target) tuner_level += step;
 #if COMPUTE_M7
                 const int32_t *source=target ? rx+i : tuner_output_last;
                 for (unsigned ch=0;ch<2;++ch) {
-                    int sample=target && rx==raw ? pcm24(source[ch]) : source[ch];
+                    int sample=native ? pcm24(source[ch]) : source[ch];
                     tx[i+ch]=(int)((int64_t)sample*tuner_level/RAMP_FRAMES);
                 }
 #else
