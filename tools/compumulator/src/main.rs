@@ -364,6 +364,10 @@ fn main_run() -> Result<()> {
     );
     let masked = b.masked_overruns;
     b.irq_peak = 0;
+    b.irq_profile_on = j["irq_profile"] == true;
+    b.irq_profile_rows.clear();
+    b.irq_profile_samples.clear();
+    b.irq_profile_nested.clear();
     b.min_slack = None;
     let input = fs::read(j["pcm"].as_str().ok_or("input PCM")?)?;
     b.input = input
@@ -591,6 +595,13 @@ fn main_run() -> Result<()> {
         "final_pc":[m.cpu.pc,m.cpu1.as_ref().map(|c|c.pc)],"ticks_per_second":hz,"capture_ticks":end_tick.saturating_sub(start_tick),
         "sampled_stack_peak_bytes":stack_use,"epochs":epochs,"module_ranges":ranges,"before":before,"after":after,
         "events":history,"usb":usb_report,"flash_ops":m.soc.flash.ops,"power_cut":m.soc.flash.cut()});
+    if b.irq_profile_on {
+        let mut file = fs::File::create("irq-profile.jsonl")?;
+        for (number,start,ticks,block,samples,nested) in &b.irq_profile_rows {
+            writeln!(file,"{}",json!({"irq":number,"start":start,"ticks":ticks,
+                "block":block,"samples":samples,"nested":nested}))?;
+        }
+    }
     fs::write("machine.json", serde_json::to_vec(&report)?)?;
     Ok(())
 }

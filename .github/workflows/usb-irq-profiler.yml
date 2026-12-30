@@ -1,0 +1,59 @@
+name: USB IRQ differential profiler
+on:
+  push:
+    branches: ['feature/usb-irq-profiler']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install native toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build and profile three immutable firmware revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/irq-diff
+          for pair in "original $(git merge-base origin/main HEAD)" "irq-good a19fc850e9e07e5cebe00f12e559d2af045e6d58" "flash-good 09d3b149b5f1470d776f47c2b1279778fe3b031e"; do
+            read -r label sha <<< "$pair"
+            src="$RUNNER_TEMP/$label"
+            git worktree add --detach "$src" "$sha"
+            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            fw=("$src"/build/m12-unified/*.fwsc)
+            test "${#fw[@]}" = 1
+            sh tools/compumulator.sh run --mode strict --dma 16 --firmware "${fw[0]}" --out "build/irq-diff/$label-control"
+            sh tools/compumulator.sh run --mode strict --dma 16 --irq-profile --firmware "${fw[0]}" --out "build/irq-diff/$label"
+            python3 - "$label" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path("build/irq-diff")
+          a,b=[json.loads((root/(sys.argv[1]+suffix)/"report.json").read_text()) for suffix in ("-control","")]
+          for k in ("irq_peak_us","cpu0_irq_percent","cpu1_scheduled_percent","output_sha256"):
+              assert a[k]==b[k], (k,a[k],b[k])
+          PY
+          done
+          python3 tools/irq_diff.py build/irq-diff/{original,irq-good,flash-good}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: irq-differential-evidence
+          path: |
+            build/irq-diff/**/report.json
+            build/irq-diff/**/irq-profile-symbols.json
+            build/irq-diff/summary.json
+          retention-days: 7
+          if-no-files-found: warn

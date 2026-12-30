@@ -213,6 +213,7 @@ def capture(args):
             job["flash_trace"] = str(out / "flash.jsonl")
         if args.save_nor:
             job["save_nor"] = str(out / "settings.nor")
+        job["irq_profile"] = args.irq_profile
         job["stacks"] = stacks
         job["watch"] = watches
         job["stale_dma_history"] = script.get("stale_dma_history", False)
@@ -237,6 +238,12 @@ def capture(args):
                 w.writeframes(usb.read_bytes())
         usb.unlink()
     resolve = symbolizer(funcs, r["module_ranges"])
+    if args.irq_profile:
+        rows = [json.loads(line) for line in (out / "irq-profile.jsonl").read_text().splitlines()]
+        for row in rows:
+            row["functions"] = [resolve(pc) for _, pc, _ in row["samples"]]
+            row["nested_functions"] = [resolve(pc) for _, _, pc in row["nested"]]
+        write_json(out / "irq-profile-symbols.json", rows)
     by_core = [{}, {}]
     epochs = r.pop("epochs")
     for epoch in epochs:
@@ -465,6 +472,7 @@ def main():
     )
     p.add_argument("--flash-in", type=Path, help="restore the whole physical 1 MiB chip before boot")
     p.add_argument("--save-flash", action="store_true", help="export physical.nor on completion or guest failure")
+    p.add_argument("--irq-profile", action="store_true", help="record ALNK IRQ boundary PC samples and nested IRQs")
     p.add_argument("--trace-flash", action="store_true", help="write SPI0 read/program/erase transactions to flash.jsonl")
     p.add_argument("--flash-cut", type=int, help="cut upstream NOR mutation N in half and export the chip")
     p.add_argument("--nor", type=Path, help="initial library, LLP and panel sectors from --save-nor")
