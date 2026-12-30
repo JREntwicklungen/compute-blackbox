@@ -1,0 +1,54 @@
+name: USB IRQ boot timing causality
+on:
+  push:
+    branches: ['feature/usb-irq-profiler']
+    paths: ['.github/workflows/usb-irq-boot-causality.yml','tools/irq_boot_causality.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Toolchain
+        run: |
+          if [ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" ]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Isolate splash rendering and boot hash independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$PWD/build/boot-causality"
+          mkdir -p "$out"
+          src="$RUNNER_TEMP/boot-source"
+          git worktree add --detach "$src" 9d4e781d54ff7942ca77b384cdffd8b901785e23
+          for variant in original fixed-display fixed-hash both; do
+            for id in 868b796a4103 9d4e781d54ff; do
+              git -C "$src" restore firmware/core/compute.c tools/build.sh
+              python3 tools/irq_boot_causality.py modify "$src/firmware/core/compute.c" "$variant"
+              python3 tools/irq_build_id.py override "$src/tools/build.sh" "$id"
+              (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+              fw=("$src"/build/m12-unified/*.fwsc)
+              test "${#fw[@]}" = 1
+              sh tools/compumulator.sh run --mode strict --dma 16 --irq-profile --firmware "${fw[0]}" --out "$out/$variant-$id"
+              cp "$src/build/m12-unified/compute.map" "$out/$variant-$id/"
+              python3 tools/irq_boot_causality.py report "$out/$variant-$id"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-causality
+          path: build/boot-causality/
+          retention-days: 7
