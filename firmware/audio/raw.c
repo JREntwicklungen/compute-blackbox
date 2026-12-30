@@ -126,14 +126,15 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
                       int bytes, uint32_t ticks, unsigned banks)
 {
     AudioStats *s = p->stats;
-    const unsigned words = p->mode->words;
+    const AudioMode *mode = p->mode;
+    const unsigned words = mode->words;
     // ALNK encodes RX in bit 0 and TX in bit 1. Keep the entry snapshot
     // in registers. The caller separately samples ownership after writing.
     _Static_assert(RX == 0 && TX == 1, "ALNK bank bit order");
     const unsigned active = (banks >> dir) & 1u;
     const unsigned free_bank = 1u - active;
     ++s->events[dir];
-    if (bytes != (int)p->mode->half_bytes ||
+    if (bytes != (int)mode->half_bytes ||
         half != p->base[dir] + free_bank * words) {
 #if COMPUTE_BLE
         dma_input_rejected(dir,half,bytes);
@@ -145,13 +146,14 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
         return 0;
     }
 
-    unsigned period = p->mode->period_ticks;
-    if (p->previous[dir] && ticks - p->at[dir] > period + period / 2) {
+    unsigned period = mode->period_ticks;
+    int32_t *previous = p->previous[dir];
+    if (previous && ticks - p->at[dir] > period + period / 2) {
         ++s->long_interval[dir];
         audio_fault(s,AF_INTERVAL_RX+dir);
     }
     p->at[dir] = ticks;
-    if (p->previous[dir] == half) {
+    if (previous == half) {
         ++s->repeated[dir];
         audio_fault(s,AF_REPEAT_RX+dir);
         discard(p);
@@ -180,8 +182,9 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
     int32_t *rx = dir == RX ? half : partner;
     int32_t *tx = dir == TX ? half : partner;
     p->pending[RX] = p->pending[TX] = 0;
-    if (rx != p->base[RX] + (1u-(banks & 1u)) * words ||
-        tx != p->base[TX] + (1u-((banks >> 1) & 1u)) * words) {
+    // The current half was already validated against this same bank snapshot.
+    // Only the pending partner needs its ownership checked again.
+    if (partner != p->base[1-dir] + (1u-((banks >> (1-dir)) & 1u)) * words) {
         if (rx == p->base[RX] + (banks & 1u) * words ||
             tx == p->base[TX] + ((banks >> 1) & 1u) * words) ++s->active_reject;
         else ++s->bad_address;
