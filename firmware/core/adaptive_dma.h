@@ -311,19 +311,18 @@ static __attribute__((noinline,minsize)) const char *nam_admission_reason(
         count+=nam_effect(other);
         if (split_effect(other) && !fx_exchange(other->image) && fx_get(other,split_desc(other)[13])) long_cab=1;
     }
-    const char *reason=0;
-    if (!worker_online()) reason=worker_unavailable_reason();
-    else if (nam_lane.owner==nam && nam_lane.failed) reason=nam_lane.failed;
-    else if (count>1) reason="Second NAM active";
-    else if (long_cab || (spl.long_on && (!spl.owner || !fx_exchange(spl.owner->image))) ||
-             (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
-    else if (wet_requested(graph)) reason="CPU1: wet effect";
-    else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
+    if (!worker_online()) return worker_unavailable_reason();
+    if (nam_lane.owner==nam && nam_lane.failed) return nam_lane.failed;
+    if (count>1) return "Second NAM active";
+    if (long_cab || (spl.long_on && (!spl.owner || !fx_exchange(spl.owner->image))) ||
+             (spl.running && !fx_exchange(spl.job_owner->image))) return "CPU1: Long CAB";
+    if (wet_requested(graph)) return "CPU1: wet effect";
+    if (wet_retained(graph) || wet.inflight) return "CPU1: wet tail";
     // CPU1 remains reserved for NAM; USB uses the existing CPU0 ASRC
     // fallback. Only DMA8/16/32 have passed the coexistence matrix.
-    else if ((services & (LOAD_IN|LOAD_OUT)) &&
-             (locked<DMA48_32 || locked>DMA48_8)) reason="NAM USB: DMA8-32";
-    return reason;
+    if ((services & (LOAD_IN|LOAD_OUT)) &&
+             (locked<DMA48_32 || locked>DMA48_8)) return "NAM USB: DMA8-32";
+    return 0;
 }
 #endif
 
@@ -332,6 +331,10 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
     int user_enable=transition==DMA_USER_ENABLE;
     if (user_enable) transition=DMA_TOGGLE;
+    // A prospective SET_INTERFACE locks the same mode for every admission check.
+    int pinned = fixed;
+    if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
+        pinned = active_mode >= 0 ? active_mode : last_stream_mode;
 #if COMPUTE_M7
     if (latency_override==LATENCY_SAFE && minimum_frames<16) minimum_frames=16;
     unsigned declared=dma_minimum(graph,services).frames;
@@ -343,9 +346,8 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     // A hard refusal can return before the per-size loop.
     for (unsigned j=0;j<5;++j) d.event.row[j].reason=EV_RESOURCE;
 #endif
-    int locked=fixed>=0 ? fixed : services&(LOAD_IN|LOAD_OUT) ?
-        (active_mode>=0 ? active_mode : last_stream_mode) : -1;
-    if (locked>=0 && modes[locked].frames<declared) {
+
+    if (pinned>=0 && modes[pinned].frames<declared) {
         d.mode=-1;
         d.hard_refusal=1;
         d.reason=minimum_error;
@@ -353,7 +355,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     }
     FxInstance *nam=nam_requested(graph);
     if (nam) {
-        const char *reason=nam_admission_reason(graph,nam,services,locked);
+        const char *reason=nam_admission_reason(graph,nam,services,pinned);
         if (reason) {
             d.mode=-1;
             d.hard_refusal=1;
@@ -388,10 +390,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     if (services & LOAD_REAMP) service_ticks += 8 * FM1_TICKS_PER_US;
 
     if (fixed < 0) limit = MINIMAL_DSP_LIMIT;
-    // Include a prospective SET_INTERFACE in the lock before acknowledging it.
-    int pinned = fixed;
-    if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
-        pinned = active_mode >= 0 ? active_mode : last_stream_mode;
+
 #if COMPUTE_M7
     if (latency_override==LATENCY_SAFE && pinned>=0 && modes[pinned].frames<16) {
         d.mode=-1;
