@@ -110,3 +110,52 @@ clears the old boundary rather than mixing two loops. Those topology
 transitions still need separate click testing. Host arithmetic checks
 ramp endpoints and native signed PCM; callback matrix checks settled routing.
 20 us/16 frames return budget is provisional and requires native profiling.
+
+## Debug implementation from 1a1704569420
+
+This section supersedes earlier prototype status. Global Settings contains
+USB Flex, USB Capture 1, USB Capture 2, USB Flex Return and USB Fallback.
+Finish each panel choice with a push. The editor saves all five fields in
+one transaction. Close audio streams before saving. USB MIDI can stay open.
+Preset routing remains stored while Flex is enabled.
+
+| Bits | Values in ascending order |
+|---|---|
+| 0–1, 2–3 | DI, Send, Output, Post Gate |
+| 4–5 | Stereo, Mono L, Mono R, Off |
+| 6 | Pre FX, Post FX |
+| 7 | Preset routing, Flex |
+
+An enabled fallback with Send selected can replace the guitar with valid
+digital silence. A missing packet fades back to local audio in 128 samples.
+Return Off is appropriate for recording. In Flex reamp the capture taps
+stay on the input side. The tuner sends zero samples. The simultaneous
+Gate and explicit Send case keeps only left Gate in the packet after
+unpacking playback. Other gate snapshots use the unclaimed AUX send bank.
+Only live directions and unfinished fades enter the USB graph helpers.
+
+### Wire and storage
+
+* ED_STATE page 14 byte 18 bit 5 advertises page 15. Read page 15 with
+  the four revision bytes from page 14. A stale revision yields FX_ORDER.
+  ED_EDIT operation 35 takes the usual revision and one byte. On busy
+  streams the firmware returns FX_AUDIO_BUSY. During a save the same
+  admission guard as working-preset parking blocks new alternate settings.
+* MID2 bytes 17–19 are U, F, config. All three are zero for factory
+  settings. The existing CRC covers all 20 payload bytes. MID1 migration
+  clears the signature. A missing signature selects preset routing. No
+  changes to LLP, scene count, module ABI, USB endpoint format or rate.
+  Earlier firmware can read the MIDI fields but may discard Flex on save.
+* MIDI, panel and Flex saves share one record. EQ and Bluetooth sector
+  rewrites preserve the current MID2 through master_eq_program. Factory
+  reset clears it. The journal skips a torn append and retains the preceding
+  valid record. The original single-sector erase/rewrite is **not atomic**.
+  Power loss during compaction can lose global settings. No spare sector
+  has been appropriated from the preset or module areas.
+* SPL_STATS page 2 is a read-only 132-byte report. Its 33 little-endian
+  words are serialized in firmware/usb/m6_service.h and decoded by
+  web/usb-report.js. Page 0 and page 1 keep their prior meaning.
+  [Hardware test instructions](USB-PRAXISTEST.md) describe interpretation.
+
+The fixed service allowances remain provisional. No inference about
+worst-case analog timing follows from the host callback tests.

@@ -160,6 +160,35 @@ static void flex_fallback_test(void)
             assert(pcm24(tx[2*i])==l*256 && pcm24(tx[2*i+1])==r*256);
         }
     }
+    // A real all-zero return must finish the fade to silence. Removing
+    // both endpoints must still run the fade back with no USB services.
+    for (unsigned post=0;post<2;++post) {
+        usb_flex_global=usb_flex_global_encode(USB_FLEX_CH_SEND,USB_FLEX_CH_OUTPUT,0,post);
+        for (unsigned connection=0;connection<2;++connection) {
+            adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN;
+            usb_stream_set(&usb_audio.capture,48000,1);
+            usb_stream_set(&usb_audio.playback,48000,1);
+            usb_audio.playback.playing=usb_audio.capture.playing=1;
+            memset(usb_audio.playback.ready,0,sizeof usb_audio.playback.ready);
+            usb_audio.playback.produced=USB_FLEX_RAMP;
+            for (unsigned i=0;i<USB_FLEX_RAMP;i+=16) {
+                m3_transfer(&master,rx,tx,32);
+                assert(usb_flex_fade_state[post].blend==i+16);
+            }
+            assert(!pcm24(tx[30]) && !pcm24(tx[31]));
+            assert(usb_audio.capture.write==USB_FLEX_RAMP);
+            usb_stream_set(&usb_audio.capture,48000,0);
+            usb_stream_set(&usb_audio.playback,48000,0);
+            adaptive_services=0;
+            for (unsigned i=0;i<USB_FLEX_RAMP;i+=16) {
+                m3_transfer(&master,rx,tx,32);
+                assert(usb_flex_fade_state[post].blend==USB_FLEX_RAMP-i-16);
+            }
+            assert(pcm24(tx[30])==rx[30] && pcm24(tx[31])==rx[31]);
+            m3_transfer(&master,rx,tx,32);
+            for (unsigned i=0;i<32;++i) assert(pcm24(tx[i])==rx[i]);
+        }
+    }
     for (unsigned mute=0;mute<2;++mute) {
         usb_flex_global=usb_flex_global_encode(USB_FLEX_CH_SEND,USB_FLEX_CH_OUTPUT,0,1);
         adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN|
@@ -194,6 +223,14 @@ static int test_aux_resources(const char *file)
     usb_stream_set(&stream,48000,1);
     stream.playing=1;
     assert(!usb_take_ready(&stream,samples,8) && stream.recover && stream.underruns==1);
+    // A producer overrun invalidates old ready data before TIMER5 runs.
+    usb_stream_set(&stream,48000,1);
+    stream.playing=1;
+    stream.produced=8;
+    stream.write=USB_RING;
+    usb_push(&stream,samples,8);
+    assert(stream.overruns==1 && stream.recover);
+    assert(!usb_take_ready(&stream,samples,8) && !stream.consumed);
     static uint8_t bytes[8192];
     unsigned n=read_file(file,bytes,sizeof bytes);
     assert(!fx_install(bytes,n,0,0));
