@@ -74,3 +74,14 @@ remain unimplemented. A provisional 16 us per 16 frames budget is added
 for the flexible capture path pending native measurements. Host AUX tests
 exercise capture selections via m3_transfer; output exactness, enabled gate,
 no-owner fallback and reamp/tuner interactions require further tests.
+
+## AUX return increment
+
+The committed LOAD_FLEX_RETURN service enables stereo, mono L, mono R and
+off on the existing AUX playback input. Off still drains the transport,
+but does not expose an input pointer. Existing USBMASCHINE validity/fade
+logic is reused. Legacy routing, no-owner monitor and reamp remain unchanged.
+Tests extend the actual m3_transfer callback matrix to all 16 capture x 4
+return combinations on serial and parallel topology. The provisional
+8 us/16 frames return budget is not a measurement. Shared Pre/Post fallback
+return, transition smoothing, persistence and native qualification remain open.

@@ -82,8 +82,8 @@ static int32_t tuner_scale(int32_t sample, int level)
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
 enum { LOAD_INPUT_MIX=64, LOAD_OUTPUT_MIX=128, LOAD_SEND_OUTPUT=256,
-       LOAD_FLEX_CAPTURE=512,
-       LOAD_USB_ROUTES=LOAD_INPUT_MIX|LOAD_OUTPUT_MIX|LOAD_SEND_OUTPUT|LOAD_FLEX_CAPTURE };
+       LOAD_FLEX_CAPTURE=512, LOAD_FLEX_RETURN=1024,
+       LOAD_USB_ROUTES=LOAD_INPUT_MIX|LOAD_OUTPUT_MIX|LOAD_SEND_OUTPUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN };
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
 static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
@@ -92,8 +92,10 @@ static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
         if (usb_flex_global_enabled(usb_flex_global)) load|=LOAD_FLEX_CAPTURE;
         else if (send>=SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
     }
-    if (load&LOAD_OUT)
+    if (load&LOAD_OUT) {
+        if (usb_flex_global_enabled(usb_flex_global)) load|=LOAD_FLEX_RETURN;
         load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
+    }
     return load;
 }
 static unsigned usb_services(unsigned load) { return usb_services_for(load,send_gated,usb_return); }
@@ -405,11 +407,18 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M7
             if (routes&2) {
                 if (usb_take_ready(&usb_audio.playback,packet,frames)) {
-                    for (unsigned i=0;i<frames;++i) {
-                        aux_pcm[1][2*i]=(int16_t)packet[i]*256;
-                        aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                    if ((processed_load&LOAD_FLEX_RETURN) &&
+                        usb_flex_global_enabled(usb_flex_global)) {
+                        if (usb_flex_unpack_return(aux_pcm[1],packet,frames,
+                                                   usb_flex_global_return(usb_flex_global)))
+                            aux_slice.input=aux_pcm[1];
+                    } else {
+                        for (unsigned i=0;i<frames;++i) {
+                            aux_pcm[1][2*i]=(int16_t)packet[i]*256;
+                            aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                        }
+                        aux_slice.input=aux_pcm[1];
                     }
-                    aux_slice.input=aux_pcm[1];
                 }
             } else if (processed_load&LOAD_INPUT_MIX)
                 rx=usb_mix_pcm(rx,tx,packet,frames,1);
