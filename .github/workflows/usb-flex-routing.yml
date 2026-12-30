@@ -1,0 +1,15 @@
+name: USB flexible routing contract
+on:
+  push:
+    branches: ['feature/usb-flex-routing']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/usb_flex_routing.c -o /tmp/usb-flex-test
+          /tmp/usb-flex-test

@@ -1,0 +1,42 @@
+# USB flexible routing experiment
+
+Branch starts at 15379c7 (both native resource comparisons passed).
+No deployment or change to the DI/WET qualification branch.
+
+## Existing implementation
+
+USBMASCHINE already provides LOOP, SEND, RETURN modes, gains and a
+96-frame fade. Its LLFX AUX owner takes exclusive ownership per direction.
+Reuse that block and its existing port validity and recovery rules before
+considering a new native insert implementation.
+
+## Target
+
+One active loop at a shared send/return boundary; without an active insert,
+select Pre FX or Post FX. Default routing does not automatically enable a
+return: recording-only and disconnected USB must preserve local audio.
+An active LOOP replaces the dry path only when both transport directions
+are usable; preserve valid digital silence. No feedback from output monitor.
+
+Independent capture L/R sources: OFF, DI L/R, SEND L/R, WET L/R.
+User-facing mono means physical left slot. Stereo loop consumes both
+USB capture and playback channels; mono loop can leave a capture channel
+for DI or WET. Return channel mapping and mono duplication require explicit
+selection; do not silently downmix or bypass modules.
+
+Capture once per slice, after the last requested tap exists. Snapshot only
+when required, because the chain can overwrite in-place buffers. Do not
+reuse the transport packet as a tap buffer while playback consumes it.
+Legacy RAW/GATE/OUTPUT/DI_WET presets must remain bit-exact and retain the
+existing fast path. Do not expand persisted LLP fields until compatibility
+and migration are defined. A disabled explicit block restores the selected
+fallback for routing, but cannot activate a return by itself.
+
+## First increment
+
+usb_flex_routing.h defines and tests source selection and insertion
+precedence only. It is intentionally not called by production firmware.
+The config enabled field is reserved for selecting the new vs legacy path.
+Next integrate AUX capture + late packing, then return mapping and default
+loop semantics, admission costs, preset/protocol/editor, native simulation
+and hardware. Check resources for both profiles at every integrated step.
