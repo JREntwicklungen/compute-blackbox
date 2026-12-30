@@ -5,7 +5,7 @@ import { moduleCatalog, downloadModule, checkModule, catalogURL } from "../web/m
 
 const root=new URL("../web/modules/",import.meta.url);
 const manifest=JSON.parse(await readFile(new URL("catalog.json",root)));
-const row=manifest.modules.find(m=>m.name==="POLY24");
+const row=manifest.modules.find(m=>m.id===0x50323431);
 const bytes=new Uint8Array(await readFile(new URL(row.file,root)));
 assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
 const bad={...row,sha256:"0".repeat(64),url:new URL(row.file,catalogURL).href};

@@ -6,7 +6,7 @@ import {mkdir,readFile,writeFile,rename} from "node:fs/promises";
 import {relative,resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
-import {checkModule,panelButton,moduleMemory} from "../web/module-library.js";
+import {checkModule,isCommunityId,moduleDeveloper,panelButton,moduleMemory} from "../web/module-library.js";
 const [path,category,variant,catalogName]=process.argv.slice(2);
 if (path==="--check-staged") {
   if (process.argv.length!==5) throw Error("Supply one LLFX and its release approval JSON");
@@ -33,12 +33,13 @@ if (path==="--prebuilt") {
   if (!/^[\w./-]+\.llfx$/i.test(file) || file.includes("..")) throw new Error("Invalid catalog path");
   const bytes=await readFile(path);
   const {id,version}=checkModule(bytes);
+  if (isCommunityId(id)) throw Error("Reserved Community ID");
   const [name,tag]=bytes.toString("ascii",40,60).split("\0");
   const sha256=createHash("sha256").update(bytes).digest("hex");
   const previous=catalog.modules.find(m=>m.id===id);
   if (previous?.distribution==="prebuilt" || file.startsWith("prebuilt/")) throw Error("Reserved prebuilt ID or path");
   const addedAt=previous?.addedAt ?? new Date().toISOString();
-  row={...previous,id,version,origin:"COMPUTE",addedAt,name:(catalogName || name).toUpperCase(),category,panelButton:panelButton(tag),file,sha256,...moduleMemory(bytes)};
+  row={...previous,id,version,origin:"COMPUTE",addedAt,name:(catalogName || name).toUpperCase(),category,panelButton:panelButton(tag),file,sha256,...moduleMemory(bytes),developer:moduleDeveloper(bytes)};
   if (variant) row.variant=variant;
   if (previous?.version>version)
     throw new Error("A newer version of this module is already published.");

@@ -12,6 +12,26 @@ Start with [the module catalog](../../web/modules/catalog.json), [effect sources
 
 The optional [LLFX MIDI I/O extension](MIDI.md) covers MIDI metadata, per-block event timing and routing to USB or other instances.
 
+## Module identity and developer
+
+Keep the unsigned 32-bit ID for every version of an effect. The range
+`0x60000000` through `0x6fffffff` is reserved for registered third-party
+modules. Retired IDs stay reserved. Increase `version` on every update.
+
+Add `"developer": "Developer Name"` to the module manifest for optional
+Sound Editor attribution. Use a single nonblank line of UTF-8, at most
+64 **bytes** without control characters. Omit the key for identical output
+to earlier SDKs. No pedal display, descriptor, port or ABI change is needed.
+
+The SDK appends an unreferenced record to the native image after all entry
+points and before constants, sequences and micro presets. From left to right
+it contains zero padding to a multiple of four bytes for the whole record,
+the UTF-8 name, its one-byte length and the eight ASCII bytes `LLFXDEV1`.
+The existing code length, package length and CRC include the record. Its
+bytes count toward the normal image and memory limits. Read only at the
+declared code boundary of a checked package. A control-only definition
+does not contain the native image.
+
 ## Categories
 
 The [canonical categories](categories.json) define the panel menu order, short tags, RGB565 colors and native button groups. Use a short tag in `module.json`, such as `CMP` for Comp or `PIT` for Pitch. The SDK validates declared categories and writes their canonical tag. The pedal and editor recognize published aliases such as `COMP`, `PITCH` and `DRIVE`. A missing or unrecognized tag in an installed file appears under Other. The category remains part of the existing display field, so installed binaries retain their module IDs, ABI and parameter layouts.

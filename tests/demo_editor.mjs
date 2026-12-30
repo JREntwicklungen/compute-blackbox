@@ -12,7 +12,7 @@ const root=new URL("../web/modules/",import.meta.url);
 const catalog=JSON.parse(await readFile(new URL("catalog.json",root))).modules;
 const archive=new URL("../../archive/llfx/legacy/",root);
 const retired=JSON.parse(await readFile(new URL("catalog.json",archive))).modules;
-const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","POLY24","QUADRAMASCHINE","REPEAT","JVM AMP","SPEKTRALMASCHINE","CABINET","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
+const names=["FET COMP","CHORUS ENSEMBLE","SCHWARZLOCH","KENTAUR","PITSCHMASCHINE","GLITSCHMASCHINE","NAM","CAB IR","SYNFORMER24","QUADRAMASCHINE","REPEAT","JVM AMP","SPEKTRALMASCHINE","CABINET","OPTO LA-2","DOPPELFILTER","STRECKWERK","DIGITAL DELAY","USBMASCHINE","NEBELMASCHINE","ANALOG BBD","PITSCHLOCK","ORGANOID"];
 {
   const p=new DemoPedal(), l=p.link();
   const legacy=p.encode(p.working);
@@ -63,6 +63,10 @@ for(const name of names) {
   const snap=await state();
   const schema=await editorSlot(link,0,snap.rev,true,true,true);
   const sample=await editorValues(link,0,snap.rev);
+  if (row.id===0x50323431) {
+    assert.equal(m.name,name);
+    assert.equal(schema.name,name);
+  }
   assert.equal(schema.params.length,definition.params.length,name);
   assert.equal(sample.values.length,schema.params.length,name);
   assert.equal(schema.params.length,bytes[32],name);

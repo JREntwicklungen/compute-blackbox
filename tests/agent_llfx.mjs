@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile, readdir} from "node:fs/promises";
-import {categoryName, checkModule, moduleMemory, requiresMenuUI, requiresGraph, requiresWidgetHints, requiresReferences, requiresPanelUI, panelButton,
+import {categoryName, checkModule, moduleDeveloper, isCommunityId, moduleMemory, requiresMenuUI, requiresGraph, requiresWidgetHints, requiresReferences, requiresPanelUI, panelButton,
         realFft2048Declared, splitFft256Declared, asyncDuckDeclared, libraryName} from "../web/module-library.js";
 
 const root = new URL("../web/modules/", import.meta.url);
@@ -64,7 +64,10 @@ const labels = new Map();
 for (const file of await readdir(source, {recursive: true})) {
   if (!file.endsWith(".json")) continue;
   const spec = JSON.parse(await readFile(new URL(file, source)));
-  if (spec.id && spec.parameters) labels.set(Number(spec.id), spec);
+  if (spec.id && spec.parameters) {
+    assert(!isCommunityId(Number(spec.id)),file+" uses a reserved Community ID");
+    labels.set(Number(spec.id), spec);
+  }
 }
 
 for (const row of modules) {
@@ -72,6 +75,8 @@ for (const row of modules) {
   assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
   assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
   assert.equal(row.origin, "COMPUTE", row.file);
+  assert.equal(row.developer,moduleDeveloper(bytes),row.file);
+  if (labels.has(row.id)) assert.equal(row.developer,labels.get(row.id).developer,row.file);
   assert.ok(Number.isFinite(Date.parse(row.addedAt)), row.file);
   assert.equal(requiresMenuUI(bytes), row.uiVersion>=2, row.file);
   if(row.uiVersion!==4) assert.equal(requiresReferences(bytes), row.uiVersion===3, row.file);

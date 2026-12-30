@@ -741,8 +741,23 @@ def clock_pair(spec):
             meta.setdefault("stable_since", {})["SYNC"] = meta["stable_schema"]
 
 
+def developer_record(spec):
+    """Optional data at the end of the native image, before any constants."""
+    if "developer" not in spec:
+        return b""
+    name = spec["developer"]
+    if not isinstance(name, str) or not name.strip() or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name):
+        raise ValueError("developer must be a nonblank single-line name")
+    data = name.encode("utf-8")
+    if len(data) > 64:
+        raise ValueError("developer exceeds 64 UTF-8 bytes")
+    record = data + bytes([len(data)]) + b"LLFXDEV1"
+    return bytes(-len(record) % 4) + record
+
+
 def build(module, source, output, defines, version):
-    spec = json.loads(module.read_text())
+    spec = json.loads(module.read_text(encoding="utf-8"))
+    developer = developer_record(spec)
     # The host owns spillover. Keep its saved bit and all later offsets
     # stable by materialising a host descriptor at the original coordinate.
     if "host_tails" in spec:
@@ -991,6 +1006,9 @@ def build(module, source, output, defines, version):
         controls += bytes(-len(controls) % 16)  # retain the native object alignment
     if patterns is not None:
         constants = b"".join(struct.pack("16b", *row) for row in patterns)
+    # Keep entry offsets, instruction alignment and the split constant ABI.
+    if code:
+        code += developer
     bank = micro_bank(spec)
     total = len(bank) + 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)

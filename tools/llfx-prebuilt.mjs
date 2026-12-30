@@ -24,7 +24,7 @@ export function checkInventory(modules) {
 }
 
 function releaseRow(bytes,{license,licenseText,addedAt}) {
-  const {id,version,name,category,params,layout}=describeModule(bytes); // includes checkModule and CRC
+  const {id,version,name,category,params,layout,developer}=describeModule(bytes); // includes checkModule and CRC
   assert(id && version,"LLFX ID and version must be positive");
   assert.match(name,/^[ -~]+$/);
   const group=categories.find(c=>c.tag===category);
@@ -48,7 +48,7 @@ function releaseRow(bytes,{license,licenseText,addedAt}) {
          /^1\.\d+$/.test(firmware.llfxAbi) && compare.compare(firmware.llfxAbi,abi)>=0,
          "Incompatible Recommended firmware");
   return {id,version,name:libraryName(name),category:group.name,origin:"COMPUTE",panelButton:group.button,
-          distribution:"prebuilt",license,licenseText,abi,minFirmware,
+          distribution:"prebuilt",license,licenseText,abi,minFirmware,...(developer ? {developer} : {}),
           uiVersion:layout?.editor ? 4 : layout?.version ?? 0,parameterCount:params.length,
           file:"prebuilt/"+id.toString(16).padStart(8,"0")+".llfx",sha256:digest(bytes),...memory,addedAt};
 }

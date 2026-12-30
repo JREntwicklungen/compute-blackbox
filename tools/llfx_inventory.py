@@ -30,6 +30,13 @@ def catalog(cwd=ROOT):
     return json.loads((cwd / "web/modules/catalog.json").read_bytes())["modules"]
 
 
+def official_id(value):
+    ident = int(str(value), 0)
+    if 0x60000000 <= ident <= 0x6fffffff:
+        raise ValueError(f"official LLFX ID {ident:#x} reserved for Community")
+    return ident
+
+
 def split_inventory(cwd=ROOT, rows=None, modules=None):
     """Only source entries may enter Make. Never infer prebuilt from a missing source."""
     if modules is None:
@@ -39,12 +46,12 @@ def split_inventory(cwd=ROOT, rows=None, modules=None):
     sources = {}
     for manifest in rows:
         module = json.loads((cwd / manifest).read_bytes())
-        sources.setdefault(int(str(module["id"]), 0), []).append(manifest)
+        sources.setdefault(official_id(module["id"]), []).append(manifest)
     active = {}
     binaries = {}
     seen = set()
     for module in modules:
-        ident = module["id"]
+        ident = official_id(module["id"])
         if ident in seen:
             raise ValueError(f"duplicate catalog ID {ident}")
         seen.add(ident)
