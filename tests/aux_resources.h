@@ -301,6 +301,43 @@ static int test_aux_resources(const char *file)
     assert(set_interface(UAC_AS_IF,1)==0x48 && usb_audio.capture.enabled);
     assert(set_interface(UAC_AS_IF,0)==0x48);
     adaptive_service();
+    // A DAW can open either direction first, suspend with both open
+    // and change the endpoint rates before stopping in either order.
+    assert(!set_usb_flex(usb_flex_global_encode(USB_FLEX_CH_DI,USB_FLEX_CH_OUTPUT,
+                                               USB_FLEX_RETURN_OFF,0)));
+    for (unsigned first=0;first<2;++first) {
+        unsigned a=first ? UAC_ASO_IF : UAC_AS_IF, b=first ? UAC_AS_IF : UAC_ASO_IF;
+        unsigned rate=first ? 44100 : 48000;
+        host_rate(0x84,rate);
+        host_rate(4,rate);
+        assert(set_interface(a,1)==0x48);
+        adaptive_service();
+        assert(adaptive_services==usb_services(first ? LOAD_OUT : LOAD_IN));
+        assert(set_interface(b,1)==0x48);
+        adaptive_service();
+        assert(adaptive_services==usb_services(LOAD_IN|LOAD_OUT));
+        m3_transfer(&unity,raw,out,16);
+        assert(usb_audio.capture.write==8);
+        usb.suspended=1;
+        uac_service();
+        assert(!adaptive_usb_request && !usb_audio.capture.enabled && !usb_audio.playback.enabled);
+        m3_transfer(&unity,raw,out,16);
+        for (unsigned i=0;i<16;++i) assert(pcm24(out[i])==raw[i]);
+        usb.suspended=0;
+        uac_service();
+        assert(usb_audio.capture.enabled && usb_audio.playback.enabled);
+        unsigned next_rate=first ? 48000 : 44100;
+        host_rate(0x84,next_rate);
+        host_rate(4,next_rate);
+        assert(!usb_audio.capture.write && !usb_audio.playback.produced);
+        assert(set_interface(a,0)==0x48);
+        adaptive_service();
+        assert(adaptive_services==usb_services(first ? LOAD_IN : LOAD_OUT));
+        assert(set_interface(b,0)==0x48);
+        adaptive_service();
+        assert(!adaptive_services && !usb_fault_hold);
+    }
+    assert(!set_usb_flex(0));
     assert(!fx_install(bytes,n,1,0));
     puts("PASS AUX graph ownership, mode selection, bypass, parallel, instance version and rollback");
     return 0;

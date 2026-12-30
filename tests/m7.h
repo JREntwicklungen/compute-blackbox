@@ -912,6 +912,13 @@ static int test_presets(unsigned k)
     unsigned routes_size=0;
     assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_size==132);
     assert(routes_reply[17]==(llp_edit.scene | SEND_DI_WET<<2 | RETURN_INPUT<<4));
+    assert(routes_reply[18]&32);
+    uint8_t flex_request[11]={ED_STATE,1,0,0,0,15,0};
+    memcpy(flex_request+7,routes_reply,4);
+    assert(!editor_exchange(flex_request,11,routes_reply,&routes_size));
+    assert(routes_size==1 && !routes_reply[0]);
+    flex_request[7]^=1;
+    assert(editor_exchange(flex_request,11,routes_reply,&routes_size)==FX_ORDER);
     routes_request[5]=12;
     assert(!editor_exchange(routes_request,7,routes_reply,&routes_size) && routes_reply[17]==llp_edit.scene);
     assert(!llp_save(2,0));

@@ -18,3 +18,121 @@ Engineering run 52773022341 passed, NAM admission 52773022496 passed, resource r
 ## Constraints / tests
 
 Use CC=clang and pinned Jieli toolchain; run host suite make --old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx m8-test, routing contract, Quick Build m12-pair, resource compare with original baseline. Check CI after each step; no weakened thresholds, no model approximation. Long Engineering/phase checks and real hardware acceptance required before any release. The diagnostic branch runs host/contract and resource workflows, with Quick Build already covering feature/** firmware changes. No Pages permission or workflow added. Work in small commits, do not modify main or existing published installer, ask only for indispensable hardware measurements. Record confirmed causes separately from hypotheses and distinguish modeled vs measured behavior. 
+
+## Debug findings from the hardware branch
+
+The owner reports that an audio application must already be open for the
+failure. This shifts the first measurement to endpoint negotiation. The
+direction and time of SET_INTERFACE, USB rate, DMA profile, host monitoring
+and any electrical contribution are still unknown. No physical acceptance
+has taken place. See [the German bench procedure](USB-PRAXISTEST.md).
+
+### Findings from the code and deterministic tests
+
+* ALNK runs on CPU0 at priority 3. TIMER5 runs at priority 2 every 500 µs.
+  EP0 admits alternate settings before the foreground commits services.
+  EP4 and ASRC then run in TIMER5. A cable alone does not start the FIR.
+  XIP latency, critical sections and actual CPU1 completion time still need
+  measurement. The second bank check in 15379c7 tests the pending partner.
+  The current half was already validated against the same snapshot. No
+  evidence warrants removing the checks or changing IRQ priorities.
+* A full input ring previously dropped new frames without requiring a
+  re-prime outside AUX. Overflow now requests a new epoch. TIMER5 disables
+  the stream while resetting cursors and invalidates late worker publication.
+  Ring sizes and thresholds are unchanged. At 48 kHz, 144 input frames
+  represent 3 ms, and a 96-frame ready target represents 2 ms. Neither is
+  an end-to-end latency measurement. The 512/256 frame capacities alone
+  do not explain an arbitrarily long perceived delay.
+* An ASRC job could still own CPU1 on the first slice of a NAM graph.
+  The former owner check started too late. CPU1 is now reserved at commit.
+  If USB already won the mailbox, NAM leaves the slice untouched until
+  the job exits, without starting an unmatched prefix or spinning in ALNK.
+  This can expose a short dry transition and must be auditioned. A real
+  late suffix still follows the prior failure path. The synchronized FIR
+  window, worker barriers, model weights, admission limits and CAB vetoes
+  are unchanged. This race does not explain an already running NAM graph
+  on its own.
+* Flex previously allowed a direct playback echo from Output or Post Send
+  during reamp. Input-side capture now precedes reamp. Flex tuner capture
+  sends silence. A no-owner callback test feeds valid zero packets through
+  the full ramp and verifies dry L/R after both endpoints disconnect twice.
+* The host worker completes when the test advances it. The native USB
+  matrix normally attaches at 2200 ms and starts measuring after 3200 ms.
+  Counter deltas can miss faults during enumeration, and the USB model
+  does not measure the analog amplifier, host buffer or DAW monitor.
+  A direct host test now holds the mailbox across first NAM processing.
+  Native fixtures seed a CRC-valid MID2 and compare independent boots with
+  legacy DI+WET and Flex DI/Output at both rates with and without NAM/CAB.
+  Both use the same DSP, so a shared DSP error can survive that comparison.
+
+### Native regression evidence
+
+All deltas use the same-profile main merge base. IRQ values in this table
+are single-run emulator observations in µs. A successful package check
+does not satisfy the zero-growth limits.
+
+| Firmware input | App Δ bytes | BSS Δ bytes | CPU0 IRQ % Legacy / Modern | IRQ peak |
+|---|---:|---:|---|---:|
+| main | 0 | 0 | 1.88167 / 1.88167 | 7.5205 |
+| 25179e5c baseline branch | +52 | +32 | 1.88253 / 1.88185 | 9.9458 / 9.9444 |
+| 9f38b95c | +2696 | +32 | 1.99040 / 1.98658 | 10.3198 |
+| 1a170456 | +2648 | +32 | 1.91723 / 1.91303 | 9.8990 |
+| 80c3d3a1 | +2760 | +16 | 1.96016 / 1.96152 | 11.2434 |
+| 6831a8ff | +2904 | +16 | 1.94682 / 1.95325 | 9.8990 |
+
+The prototype's global byte had no writer, allowing native dead-code
+elimination. Removing the 128-byte source buffer therefore does not imply
+a 128-byte improvement vs main. At 1a170456 scheduled CPU1 changed by
+−0.00578 / −0.00579 percentage points. CPU0 firmware rose from 5 to 6%.
+These are idle comparisons, not Flex workload budgets.
+
+The phase job uses pinned scripts from 8e5854c2 against HEAD, four identities
+and five windows per layout. Worst control peaks were 22.8198 µs at
+9f38b95c and 18.6490 µs at 1a170456. The matched original also exceeded
+the fixed limit, reaching 12.6163 µs. All three failed. No thresholds
+were adjusted. Layout and identity effects prevent attributing a single
+peak delta to an instruction change.
+
+### USB isolation in 6831a8ffb7df
+
+With USB pinned, the prior foreground pressure path reported a warning
+and left both streams running. At the third strike, a driver fault or a
+measured deadline overrun now requests isolation when a USB direction
+is actually processed outside reamp. Budget-only excursions do not arm
+the latch. The next TIMER5 service disables both stream epochs, keeps
+the host cadence with zero capture and discards OUT. The application must
+close both directions to clear isolation. Existing DMA and NAM protections
+remain for subsequent failures. SPL_STATS page 2 word 15 bit 31 reports
+the latch. This is containment, not proof of the hardware root cause.
+The host test injects pressure, checks both physical output buffers at
+unity, verifies EP4 silence, closes each endpoint and reopens capture.
+A host buffer check does not measure the DAC or amplifier.
+
+Local macOS tests used Clang with Linux section attributes removed and
+CLOCK_MONOTONIC substituted for CLOCK_MONOTONIC_RAW for the wet host
+binary. Linux CI uses unmodified host flags and pinned Jieli tools.
+The fault-injected journal harness exercises production CRC and record
+logic, including legacy padding, simulated BLE settings and bond records,
+MIDI and EQ compaction, failed read, torn append and factory reset.
+
+[Quick Build](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202689),
+[host](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202712)
+and [contract](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202733)
+passed on 6831a8ff. [Resource comparison](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202675)
+failed on both profiles. 33,400 bytes of Flash remain. CPU0 firmware is
+6% vs 5% and CPU1 scheduled changed by −0.00683 / −0.00681 percentage
+points. [Engineering and phase checks](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202662)
+run separately and cannot waive this failure. Do not deploy.
+
+The additional AUX test opens capture first and playback first, suspends
+with both directions negotiated, verifies raw analog samples in the
+callback, resumes, changes rate between 44.1 and 48 kHz and closes one
+direction at a time. Both sequences passed locally with Flex Return Off.
+The test does not model actual interrupt preemption or DAW buffering.
+
+[Phase ranking for 6831a8ff](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202662/job/163458068807)
+failed. All 120 reports were present. The worst control peak was
+14.8990 µs, versus 12.6163 µs on the original. The lowest candidate
+maximum was 13.6490 µs with 32 bytes of panel padding. No candidate met
+the limits. There were no PCM hash differences in those phase windows.
+No linker padding was adopted.

@@ -83,3 +83,22 @@ IRQ-Sperre gelesen. Bei einem Wechsel wiederholen. Die Clock ist die letzte
 Beobachtung, kein Frequenzzähler. Ein Gap von null kann auch eine fehlende
 Messung anzeigen. Neue DMA-Fehler, NAM-Misses, XRUNs, Kanalverlust, hörbare
 Klicks oder abweichender NAM-Klang verhindern die Abnahme.
+
+## Diagnosebuild 6831a8ffb7df
+
+[Build für beide Profile](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202689)
+und [Qualifikation](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202662)
+gehören zusammen. Das Paket ist experimentell. Bis zur Freigabe den Test
+auf die bereits installierte Version beschränken.
+
+**USB isolated** bedeutet, dass die Firmware die USB-Audiobearbeitung nach
+einer Serie von DMA-Problemen abgeschaltet hat. Die App kann weiterhin
+offene Streams sehen. Capture liefert Nullen und Playback wird verworfen.
+Zuerst den Bericht kopieren, dann beide Richtungen vollständig schließen
+und die App erneut öffnen. Die Schutzfunktion gilt für den lokalen
+Gitarrenbetrieb. Reamp benötigt das USB-Signal und ist ausgenommen.
+
+Die erste Rückmeldung grenzt den Fehler bereits auf eine geöffnete
+Audio-App ein. Für den nächsten Vergleich sind die beiden Einzelfälle
+„nur Aufnahme“ und „nur Wiedergabe“ am aussagekräftigsten. Falls die
+App immer beide Richtungen öffnet, diesen Fall als Duplex kennzeichnen.
