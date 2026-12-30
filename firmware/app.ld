@@ -36,6 +36,10 @@ SECTIONS {
         /* Keep the foreground/USB group from sharing the final audio XIP
            cache line. LIB6 uses 64-byte lines; no SRAM or DSP changes. */
         . = ALIGN(DEFINED(LIB6_IMAGE) ? 64 : 1);
+        /* LIB6 cache layout: 48-byte separation selected by the strict
+           16-layout sweep (Legacy, identical PCM, no resource regression).
+           Keep non-LIB6 images unchanged. */
+        . += DEFINED(LIB6_IMAGE) ? 48 : 0;
         /* Keep panel indicators with the shift register, away from ALNK cache lines. */
         *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
             .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
