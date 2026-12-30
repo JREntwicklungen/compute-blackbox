@@ -821,8 +821,8 @@ static int test_presets(unsigned k)
     // The capture slot must match the unity-gain physical mono jack,
     // even with asymmetric stereo signals and clipping.
     int32_t physical_pair[]={wet_pair[0],wet_pair[1],wet_pair[2],wet_pair[3]};
-    Master unity={.gain=GAIN_ONE};
-    graph_transfer(&unity,physical_pair,4);
+    Master capture_unity={.gain=GAIN_ONE};
+    graph_transfer(&capture_unity,physical_pair,4);
     usb_send_output(dry_pair,wet_pair,packet,2,1,1);
     for (unsigned i=0;i<2;++i)
         assert((uint16_t)(packet[i]>>16)==(uint16_t)(physical_pair[2*i+AUDIO_OUT_MONO]>>8));

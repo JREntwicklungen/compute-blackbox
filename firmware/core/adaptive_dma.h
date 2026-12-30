@@ -342,7 +342,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         // CPU1 remains reserved for NAM; USB uses the existing CPU0 ASRC
         // fallback. Only DMA8/16/32 have passed the coexistence matrix.
         else if ((services & (LOAD_IN|LOAD_OUT)) &&
-                 (locked<0 || modes[locked].frames>32)) reason="NAM USB: DMA8-32";
+                 (locked<DMA48_32 || locked>DMA48_8)) reason="NAM USB: DMA8-32";
         if (reason) {
             d.mode=-1;
             d.hard_refusal=1;

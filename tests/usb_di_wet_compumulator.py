@@ -99,7 +99,29 @@ def run(fw, root, case, *, extended=False):
             assert max(map(abs,left))>32 and max(map(abs,right))>32, "silent channel"
             assert left!=right, "unexpected identical stereo channels"
             row["pcm_peaks"]=[max(map(abs,left)),max(map(abs,right))]
-            # Channel activity smoke, not an end-to-end equivalence test.
+            # The input is periodic at exactly one second; fit independent
+            # sine/cosine components so latency cannot masquerade as distortion.
+            # Ignore startup and the live scene switch. A one-second analysis
+            # window detects swaps, leakage, clipping and dropped samples.
+            import math
+            def amplitude(channel, hz):
+                start=rate*3
+                data=channel[start:start+rate]
+                assert len(data)==rate
+                c=sum(x*math.cos(2*math.pi*hz*i/rate) for i,x in enumerate(data))
+                s=sum(x*math.sin(2*math.pi*hz*i/rate) for i,x in enumerate(data))
+                return 2*math.hypot(c,s)/rate
+            a137,a431,a277=(amplitude(left,h) for h in (137,431,277))
+            # ASRC clock servo and filter cause small deviations from the
+            # raw reference. This is a conservative spectral gate, not a
+            # sample-exact comparison; exact packing is checked by m7-test.
+            assert abs(a137-4500)<450, ("DI fundamental",a137)
+            assert abs(a431-1200)<180, ("DI second tone",a431)
+            assert a277<45, ("DI right input leakage",a277)
+            row["di_spectral"]={"137Hz":a137,"431Hz":a431,"277Hz":a277}
+            row["wet_spectral"]={str(h):amplitude(right,h) for h in (137,431,277)}
+            # WET equivalence to the physical signal needs an independently
+            # timed pre-monitor/pre-Master reference; do not claim it here.
         row["passed"]=True
     except (AssertionError, KeyError, OSError, ValueError) as e:
         row["error"]=str(e) or "strict assertion failed"
