@@ -1,0 +1,108 @@
+name: USB IRQ microbenchmark (Legacy)
+on:
+  push:
+    branches: ['feature/usb-irq-micro']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: usb-irq-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  irq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: keys
+        shell: bash
+        run: |
+          echo "base=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
+          echo "runner=$(rustc -V | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/compumulator
+          key: irq-emu-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.runner }}-${{ hashFiles('tools/compumulator/build.py', 'tools/compumulator/blackbox.patch', 'tools/compumulator/Cargo*', 'tools/compumulator/src/**') }}
+      - uses: actions/cache@v4
+        id: baseline
+        with:
+          path: ${{ runner.temp }}/irq-baseline
+          key: irq-baseline-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.base }}-${{ hashFiles('tools/setup-toolchain.sh') }}-v1
+      - name: Install pinned toolchain
+        shell: bash
+        run: |
+          if [[ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" || ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/ld" || ! -x "$RUNNER_TEMP/jieli/toolchain/common/bin/objcopy" ]]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build or restore immutable baseline
+        env:
+          BASE: ${{ steps.keys.outputs.base }}
+        shell: bash
+        run: |
+          dest="$RUNNER_TEMP/irq-baseline"
+          if [[ "${{ steps.baseline.outputs.cache-hit }}" != true ]]; then
+            git worktree add --detach "$RUNNER_TEMP/irq-base-src" "$BASE"
+            (cd "$RUNNER_TEMP/irq-base-src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            mkdir -p "$dest"
+            cp "$RUNNER_TEMP/irq-base-src"/build/m12-unified/{*.fwsc,compute.elf,manifest.json} "$dest/"
+            (cd "$dest" && sha256sum *.fwsc compute.elf manifest.json > SHA256SUMS)
+            printf '%s\n' "$BASE" > "$dest/BASE"
+          fi
+          test "$(cat "$dest/BASE")" = "$BASE"
+          (cd "$dest" && sha256sum -c SHA256SUMS)
+      - name: Build candidate Legacy
+        run: |
+          sh tools/build.sh m12-unified
+          python3 tests/package.py build/m12-unified
+      - name: Measure same strict DMA16 reference
+        shell: bash
+        run: |
+          mkdir -p build/irq-micro
+          base=("$RUNNER_TEMP"/irq-baseline/*.fwsc)
+          head=(build/m12-unified/*.fwsc)
+          test "${#base[@]}" = 1 && test "${#head[@]}" = 1
+          sh tools/compumulator.sh run --mode strict --dma 16 --firmware "${base[0]}" --out build/irq-micro/base
+          sh tools/compumulator.sh run --mode strict --dma 16 --firmware "${head[0]}" --out build/irq-micro/head
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, "tools")
+          from agent_checks import validate_timing_pair
+          import agent_limits
+          root=Path("build/irq-micro")
+          paths=[root/t/"report.json" for t in ("base","head")]
+          reports=[json.loads(p.read_bytes()) for p in paths]
+          validate_timing_pair(reports,paths)
+          checks=agent_limits.timing_checks(*reports,agent_limits.limits_for(Path("tools/agent_limits.json")))
+          irq=next(c for c in checks if c["metric"]=="irq_peak_us")
+          pcm=reports[0]["output_sha256"]==reports[1]["output_sha256"]
+          result={"irq":irq,"samePCM":pcm,"allTimingChecks":checks}
+          (root/"summary.json").write_text(json.dumps(result,indent=2))
+          print("IRQ MICRO:",json.dumps(result),flush=True)
+          # Only the IRQ metric is the microbenchmark gate; strict simulation
+          # and bit-exact reference PCM must also pass. Other timing metrics
+          # are reported, not qualified by this one-profile diagnostic.
+          assert irq["passed"] and pcm, "IRQ or PCM regression"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: irq-micro-evidence
+          path: |
+            build/irq-micro/**/report.json
+            build/irq-micro/summary.json
+          retention-days: 7
+          if-no-files-found: warn
