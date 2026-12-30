@@ -503,6 +503,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("system-controls").disabled=!ready;
     $("preset-settings").disabled=!ready;
     $("panel-global").disabled=!ready;
+    $("usb-flex").disabled=!ready || state?.usbFlex===undefined;
     $("midi-global").disabled=!ready;
     $("midi-preset").disabled=!ready || midiRevision!==state?.rev;
     const used=names[Number($("live-presets").value)]!=null;
@@ -1730,7 +1731,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-clock").value=s.midiClock;
     $("live-thru").checked=!!s.midiThru;
     $("live-midi-bpm").checked=!!s.midiBpm;
-    $("usb-send-row").hidden=$("usb-return-row").hidden=s.usbSend===undefined;
+    $("usb-flex").hidden=s.usbFlex===undefined;
+    if (s.usbFlex!==undefined) {
+      $("flex-mode").value=s.usbFlex>>7;
+      $("flex-left").value=s.usbFlex&3;
+      $("flex-right").value=(s.usbFlex>>2)&3;
+      $("flex-return").value=(s.usbFlex>>4)&3;
+      $("flex-point").value=(s.usbFlex>>6)&1;
+    }
+    $("usb-send-row").hidden=$("usb-return-row").hidden=s.usbSend===undefined || !!(s.usbFlex&128);
     if (s.usbSend!==undefined) {
       $("usb-send").value=s.usbSend;
       $("usb-return").value=s.usbReturn;
@@ -2134,6 +2143,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
   $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("flex-save").onclick=()=>send(edit.usbFlex,[
+    (+$("flex-mode").value<<7) | (+$("flex-point").value<<6) | (+$("flex-return").value<<4) |
+    (+$("flex-right").value<<2) | +$("flex-left").value
+  ]);
   $("usb-send").onchange=()=>send(edit.usbRoutes,[+$("usb-send").value,state.usbReturn]);
   $("usb-return").onchange=()=>send(edit.usbRoutes,[state.usbSend,+$("usb-return").value]);
   $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);

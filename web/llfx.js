@@ -696,7 +696,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34, usbFlex:35});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -759,6 +759,11 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     if (splitMerge>=12 && (b[18]&16)) route.dmaCache=true;
     Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
     if (splitMerge===14) {
+      if (b[18]&32) {
+        const flex=await storageRequest(link,35,15,b.slice(0,4));
+        if (flex.length!==1) throw Error("Invalid global USB settings");
+        route.usbFlex=flex[0];
+      }
       route.usbSend=(b[17]>>2)&3;
       route.usbReturn=b[17]>>4;
       if (route.usbSend>3 || route.usbReturn>2) throw Error("Invalid USB routes");

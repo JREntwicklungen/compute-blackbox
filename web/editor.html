@@ -26,15 +26,15 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-page.js?v=lib6-1": "./editor-page.js?v=usb-1",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
-    "./editor.js?v=lib6-1": "./editor.js?v=usb-097",
+    "./editor.js?v=lib6-1": "./editor.js?v=usb-flex-1",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
     "./lib5-space.js": "./lib5-space.js?v=lib6-public-1",
     "./lib6.js": "./lib6.js?v=nor-upgrade-1",
     "./llfx-description.js?v=tempo-1": "./llfx-description.js?v=abi16-090",
-    "./llfx.js?v=dma-082": "./llfx.js?v=usb-097",
-    "./llfx.js?v=dma-085": "./llfx.js?v=usb-097",
-    "./llfx.js?v=editor-081": "./llfx.js?v=usb-097",
-    "./llfx.js?v=lib6-1": "./llfx.js?v=usb-097",
+    "./llfx.js?v=dma-082": "./llfx.js?v=usb-flex-1",
+    "./llfx.js?v=dma-085": "./llfx.js?v=usb-flex-1",
+    "./llfx.js?v=editor-081": "./llfx.js?v=usb-flex-1",
+    "./llfx.js?v=lib6-1": "./llfx.js?v=usb-flex-1",
     "./memory.js?v=editor-081": "./memory.js?v=memory-install-1",
     "./memory.js?v=lib6-1": "./memory.js?v=memory-install-1",
     "./memory-transfer.js": "./memory-transfer.js?v=usb-097",
@@ -145,6 +145,16 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     <div class="row"><button type="button" id="midi-defaults">Restore MIDI Defaults</button>
     </div>
     <p class="note">Scene Select uses values 0–3 for A–D. Use momentary switches for the other commands. Global commands take priority.</p>
+  </fieldset>
+  <fieldset class="card" id="usb-flex" hidden disabled>
+    <legend>Global Settings · USB Audio</legend>
+    <label>Routing <select id="flex-mode"><option value="0">Preset</option><option value="1">Flex</option></select></label>
+    <label>Capture 1 <select id="flex-left"><option value="0">DI</option><option value="1">Send</option><option value="2">Output</option><option value="3">Post Gate</option></select></label>
+    <label>Capture 2 <select id="flex-right"><option value="0">DI</option><option value="1">Send</option><option value="2">Output</option><option value="3">Post Gate</option></select></label>
+    <label>Return <select id="flex-return"><option value="0">Stereo</option><option value="1">Mono L</option><option value="2">Mono R</option><option value="3">Off</option></select></label>
+    <label>Fallback <select id="flex-point"><option value="0">Pre FX</option><option value="1">Post FX</option></select></label>
+    <button type="button" id="flex-save">Save USB settings</button>
+    <p class="note">Stop USB audio before saving. Flex overrides preset USB routing across all scenes. Choose the same source twice for stereo or two different sources for left mono. Without USBMASCHINE, a running Send and a valid Return replace the local signal at the fallback point. Select Off for recording only.</p>
   </fieldset>
   <fieldset class="card" id="preset-settings" disabled>
     <legend>Preset Settings</legend>

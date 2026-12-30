@@ -142,10 +142,10 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {TUNER_SERVICE,0,"Tuner"},
     {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"},
-    {CPU_SERVICE,0,"CPU usage"},
     {GLOBAL_PICK,GLOBAL_FLEX,"USB Flex"},{GLOBAL_PICK,GLOBAL_CH1,"USB Capture 1"},
     {GLOBAL_PICK,GLOBAL_CH2,"USB Capture 2"},{GLOBAL_PICK,GLOBAL_RETURN,"USB Flex Return"},
-    {GLOBAL_PICK,GLOBAL_POST,"USB Fallback"}
+    {GLOBAL_PICK,GLOBAL_POST,"USB Fallback"},
+    {CPU_SERVICE,0,"CPU usage"}
 };
 static uint8_t setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","MASTER EQ",

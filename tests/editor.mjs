@@ -548,3 +548,23 @@ import {formatUsbReport} from "../web/usb-report.js";
   bytes[0]=2;
   assert.throws(()=>formatUsbReport(bytes));
 }
+
+import {liveState} from "../web/llfx.js";
+for (const flex of [undefined,0,128,255]) {
+  const link={exchange(header,data) {
+    assert.equal(header[0],35);
+    if (header[5]===15) {
+      assert.deepEqual([...data],[123,0,0,0]);
+      return Uint8Array.of(0,flex);
+    }
+    assert.equal(header[5],14);
+    const b=new Uint8Array(132);
+    b[0]=123;
+    b[23]=8<<3; b[24]=16<<3;
+    b[18]=194 | (flex===undefined ? 0 : 32);
+    b.set([50,100,50],13);
+    b[52]=100;
+    return Uint8Array.of(0,...b);
+  }};
+  assert.equal((await liveState(link,null,true,"0.9.7")).usbFlex,flex);
+}

@@ -1367,7 +1367,7 @@ static void check_settings_order(void)
         "PRESET BANK",
 #endif
         "MASTER RANGE","LATENCY OVERRIDE","LIVE VIEW","LIVE FSW","RECALL SCENE","PRESET CHANGE","KEEP LAST STATE",
-        "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","CPU usage","USB Flex","USB Capture 1","USB Capture 2","USB Flex Return","USB Fallback","Back"};
+        "MIDI","MIDI CLOCK SOURCE","MIDI THRU","Tuner","Default Page","Startup Logo","USB Flex","USB Capture 1","USB Capture 2","USB Flex Return","USB Fallback","CPU usage","Back"};
     int saved=preset_fixed_mode;
     assert(!strcmp(group_names[0],"PRESET SETTINGS") && !strcmp(group_names[1],"GLOBAL SETTINGS") &&
            !strcmp(group_names[2],"MASTER EQ") && !strcmp(group_names[HUB_COUNT-1],"ABOUT"));
