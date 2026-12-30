@@ -297,6 +297,36 @@ static unsigned wet_dma_max(const FxSetup *graph,const FxInstance *async)
     return async ? async->image[60] : wet_retained(graph) ? wet.frames : 0;
 }
 #endif
+#if COMPUTE_M7
+// Cold admission only: isolate worker checks from the large DMA estimator,
+// avoiding long-lived registers in its per-mode loop.
+static __attribute__((noinline,minsize)) const char *nam_admission_reason(
+    const FxSetup *graph, FxInstance *nam, unsigned services, int locked)
+{
+    unsigned count=0;
+    int long_cab=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *other=graph->slot[i];
+        if (!(graph->enabled & (1u<<i))) continue;
+        count+=nam_effect(other);
+        if (split_effect(other) && !fx_exchange(other->image) && fx_get(other,split_desc(other)[13])) long_cab=1;
+    }
+    const char *reason=0;
+    if (!worker_online()) reason=worker_unavailable_reason();
+    else if (nam_lane.owner==nam && nam_lane.failed) reason=nam_lane.failed;
+    else if (count>1) reason="Second NAM active";
+    else if (long_cab || (spl.long_on && (!spl.owner || !fx_exchange(spl.owner->image))) ||
+             (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
+    else if (wet_requested(graph)) reason="CPU1: wet effect";
+    else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
+    // CPU1 remains reserved for NAM; USB uses the existing CPU0 ASRC
+    // fallback. Only DMA8/16/32 have passed the coexistence matrix.
+    else if ((services & (LOAD_IN|LOAD_OUT)) &&
+             (locked<DMA48_32 || locked>DMA48_8)) reason="NAM USB: DMA8-32";
+    return reason;
+}
+#endif
+
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int transition)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
@@ -323,26 +353,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
     }
     FxInstance *nam=nam_requested(graph);
     if (nam) {
-        unsigned count=0;
-        int long_cab=0;
-        for (unsigned i=0;i<FX_SLOTS;++i) {
-            FxInstance *other=graph->slot[i];
-            if (!(graph->enabled & (1u<<i))) continue;
-            count+=nam_effect(other);
-            if (split_effect(other) && !fx_exchange(other->image) && fx_get(other,split_desc(other)[13])) long_cab=1;
-        }
-        const char *reason=0;
-        if (!worker_online()) reason=worker_unavailable_reason();
-        else if (nam_lane.owner==nam && nam_lane.failed) reason=nam_lane.failed;
-        else if (count>1) reason="Second NAM active";
-        else if (long_cab || (spl.long_on && (!spl.owner || !fx_exchange(spl.owner->image))) ||
-                 (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
-        else if (wet_requested(graph)) reason="CPU1: wet effect";
-        else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
-        // CPU1 remains reserved for NAM; USB uses the existing CPU0 ASRC
-        // fallback. Only DMA8/16/32 have passed the coexistence matrix.
-        else if ((services & (LOAD_IN|LOAD_OUT)) &&
-                 (locked<DMA48_32 || locked>DMA48_8)) reason="NAM USB: DMA8-32";
+        const char *reason=nam_admission_reason(graph,nam,services,locked);
         if (reason) {
             d.mode=-1;
             d.hard_refusal=1;
