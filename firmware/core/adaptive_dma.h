@@ -218,7 +218,7 @@ static unsigned usb_copy_cost(unsigned io, unsigned frames)
     unsigned us = ((io & LOAD_IN) ? 6 : 0) + ((io & LOAD_OUT) ? 4 : 0);
     if (io & (LOAD_INPUT_MIX|LOAD_OUTPUT_MIX)) us+=10;
     if (io & LOAD_SEND_OUTPUT) us+=4;
-    if (io & LOAD_FLEX_RETURN) us+=12; // provisional AUX mapping and fallback budget
+    if (io & LOAD_FLEX_RETURN) us+=20; // provisional mapping and fallback ramp budget
     if (io & LOAD_FLEX_CAPTURE) us+=16; // provisional conservative snapshot + late packing budget
     return us * FM1_TICKS_PER_US * frames / EFFECT_FRAMES;
 }

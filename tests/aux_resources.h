@@ -131,6 +131,11 @@ static void flex_fallback_test(void)
         for (unsigned i=0;i<16;++i)
             usb_audio.playback.ready[i]=(1000+i)|((0u-2000-i)<<16);
         usb_audio.playback.produced=condition==1 ? 0 : 16;
+        // This matrix checks settled behavior. The separate ramp test checks transitions.
+        usb_flex_fade_state[0]=(UsbFlexFade){0};
+        usb_flex_fade_state[1]=(UsbFlexFade){0};
+        if (condition==0 && mode!=USB_FLEX_RETURN_OFF)
+            usb_flex_fade_state[post].blend=USB_FLEX_RAMP;
         // Settle any scene ramp before checking output; no synthetic return
         // is supplied to the ramp, and each scenario starts a fresh stream.
         scene_arm=scene_left=0;
@@ -147,6 +152,8 @@ static void flex_fallback_test(void)
         }
     }
     usb_flex_global=0;
+    usb_flex_fade_state[0]=(UsbFlexFade){0};
+    usb_flex_fade_state[1]=(UsbFlexFade){0};
     adaptive_services=0;
     usb_stream_set(&usb_audio.capture,48000,0);
     usb_stream_set(&usb_audio.playback,48000,0);

@@ -98,6 +98,25 @@ int main(void)
         }
     usb_flex_global_pack(packet,1,usb_flex_global_encode(3,3,0,0),di,send,wet,0,1);
     assert(!packet[0]);
+    UsbFlexFade fade={0};
+    int32_t dry[2]={-8388608,8388607}, dst[2];
+    uint32_t wet_packet=0x80007fffu;
+    for (unsigned i=1;i<=USB_FLEX_RAMP;++i) {
+        usb_flex_fade(&fade,dry,dst,&wet_packet,1,USB_FLEX_RETURN_STEREO,0);
+        assert(fade.blend==i);
+        assert(dst[0]==usb_flex_blend(dry[0],32767*256,i));
+        assert(dst[1]==usb_flex_blend(dry[1],-32768*256,i));
+    }
+    assert(dst[0]==32767*256 && dst[1]==-32768*256);
+    for (unsigned i=USB_FLEX_RAMP;i--;) {
+        usb_flex_fade(&fade,dry,dst,0,1,USB_FLEX_RETURN_STEREO,0);
+        assert(fade.blend==i);
+    }
+    assert(dst[0]==dry[0] && dst[1]==dry[1]);
+    dry[0]=0xffffff; dry[1]=0x800000;
+    usb_flex_fade(&fade,dry,dst,0,1,USB_FLEX_RETURN_OFF,1);
+    assert(dst[0]==-1 && dst[1]==-8388608);
+    puts("PASS fallback ramp endpoints, signed PCM and disconnect");
     puts("PASS 128 global settings, 16 independent capture combinations and gate tap");
     puts("PASS 49 capture assignments, menu modes, return modes, clipping, silence, missing taps, fallback and insert precedence");
     return 0;

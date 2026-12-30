@@ -98,3 +98,15 @@ processed returned signal independently. Reamp has its dedicated path.
 Host tests cover no-owner Pre/Post, all return modes, missing return,
 non-playing capture and no Send selection. This initial fallback switches
 at slice boundaries; click-free transition and native budget remain open.
+
+## Fallback transition increment
+
+The automatic loop ramps between dry and valid return over 128 frames
+(2.67 ms at 48 kHz), retaining the last return only during fade-out.
+128 rather than 96 avoids per-sample division and enables exact fixed-point
+endpoints. Existing USBMASCHINE fade is unchanged. An explicit insert,
+legacy mode, tuner or reamp cancels fallback state; switching Pre/Post
+clears the old boundary rather than mixing two loops. Those topology
+transitions still need separate click testing. Host arithmetic checks
+ramp endpoints and native signed PCM; callback matrix checks settled routing.
+20 us/16 frames return budget is provisional and requires native profiling.
