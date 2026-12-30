@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/irq-diff
-          for pair in "original $(git merge-base origin/main HEAD)" "irq-good a19fc850e9e07e5cebe00f12e559d2af045e6d58" "flash-good 09d3b149b5f1470d776f47c2b1279778fe3b031e"; do
+          for pair in "original $(git merge-base origin/main HEAD)" "irq-good a19fc850e9e07e5cebe00f12e559d2af045e6d58" "flash-good 09d3b149b5f1470d776f47c2b1279778fe3b031e" "aligned 868b796a410393636ca37c96ca07a38c39786490"; do
             read -r label sha <<< "$pair"
             src="$RUNNER_TEMP/$label"
             git worktree add --detach "$src" "$sha"
@@ -46,7 +46,7 @@ jobs:
               assert a[k]==b[k], (k,a[k],b[k])
           PY
           done
-          python3 tools/irq_diff.py build/irq-diff/{original,irq-good,flash-good}
+          python3 tools/irq_diff.py build/irq-diff/{original,irq-good,flash-good,aligned}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -21,9 +21,10 @@ def summarize(folder):
     for r in rows:
         r["cpu0_flash_ticks"]=sum(t for _,t,c1 in r["flash"] if not c1)
         r["cpu1_flash_ticks"]=sum(t for _,t,c1 in r["flash"] if c1)
-        r["cpu0_flash_count"]=sum(not c1 for _,_,c1 in r["flash"])
+        r["cpu0_flash_count"]=sum(not c1 for _,_,c1 in r["misses"])
         r["residual_ticks"]=r["ticks"]-r["cpu0_flash_ticks"]
-    grouped=Counter((r["cpu0_flash_count"],r["instructions"],r["residual_ticks"]) for r in rows)
+    # An IRQ already active at capture start may have pre-capture counters.
+    grouped=Counter((r["cpu0_flash_count"],r["instructions"],r["residual_ticks"]) for r in rows if r["instructions"] < 100000)
     top=[]
     for r in sorted(rows,key=lambda r:-r["ticks"])[:12]:
         top.append({"irq":r["irq"],"block":r["block"],"us":r["ticks"]*1e6/hz,
@@ -31,7 +32,7 @@ def summarize(folder):
                     "core1_scheduled_ticks":r["core1_scheduled_ticks"],
                     "cpu0_flash_count":r["cpu0_flash_count"],"cpu0_flash_us":r["cpu0_flash_ticks"]*1e6/hz,
                     "cpu1_flash_ticks":r["cpu1_flash_ticks"],"residual_us":r["residual_ticks"]*1e6/hz,
-                    "flash_events":r["flash"],"nested":r["nested"],"nested_functions":r["nested_functions"],
+                    "flash_events":r["flash"],"misses":[{"tick":t,"address":hex(a),"line":hex(a & ~63),"set":(a>>6)&127,"cpu1":c,"function":fn} for (t,a,c),fn in zip(r["misses"],r["miss_functions"])],"nested":r["nested"],"nested_functions":r["nested_functions"],
                     "boundary_samples":dict(Counter(r["functions"])),
                     "trace":list(zip(r["samples"],r["functions"]))})
     return {"peak_us":peak,"count":len(rows),"p50_us":durations[len(rows)//2]*1e6/hz,

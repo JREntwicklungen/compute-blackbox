@@ -242,6 +242,7 @@ def capture(args):
         rows = [json.loads(line) for line in (out / "irq-profile.jsonl").read_text().splitlines()]
         for row in rows:
             row["functions"] = [resolve(pc) for _, pc, _ in row["samples"]]
+            row["miss_functions"] = [resolve(addr) for _, addr, _ in row["misses"]]
             row["nested_functions"] = [resolve(pc) for _, _, pc in row["nested"]]
         write_json(out / "irq-profile-symbols.json", rows)
     by_core = [{}, {}]
