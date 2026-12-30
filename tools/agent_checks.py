@@ -821,6 +821,13 @@ def verify(plan, args, base):
         gate(agent_limits.require_checks, out / "memory-limits.json",
              agent_limits.memory_checks(before, after, args.limits))
 
+    # Explicit developer-only resource pass: same baseline, native builds,
+    # strict timing and memory gates; never a release qualification.
+    if getattr(args, "resources_only", False):
+        finish_failures(out, failures)
+        print("RESOURCE CHECK ONLY: full functional qualification not run", flush=True)
+        return
+
     # On the custom diagnostic run, exercise actual DI+WET before fail-fast.
     # This never overrides the existing resource or timing gates.
     if system and getattr(args, "native_diagnostics", False):
@@ -1001,6 +1008,8 @@ def main():
     )
     p.add_argument("--native-diagnostics", action="store_true",
                    help="retain baseline and candidate native maps, symbols and disassembly")
+    p.add_argument("--resources-only", action="store_true",
+                   help="only native system build, timing and memory comparison")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--fail-fast", action="store_true",
                    help="stop after the resource/timing comparison phase if any check failed")
@@ -1018,6 +1027,11 @@ def main():
     args.limits = agent_limits.limits_for(args.limits)
     base = output("git", "merge-base", args.base, "HEAD").strip()
     plan = select(args.paths or changed(base), args.mode)
+    if args.resources_only:
+        if args.mode != "auto" or args.dsp or args.profile not in NATIVE_PROFILES:
+            p.error("--resources-only requires auto mode and a native system profile")
+        # No module, browser or general suite work in this diagnostic pass.
+        plan = dict(plan, groups=["system"], modules=[])
     print(json.dumps(plan, indent=2), flush=True)
     if args.dsp and (len(plan["modules"]) != 1 or "system" in plan["groups"]):
         p.error("--dsp needs one module on fixed firmware; use --paths to isolate it")

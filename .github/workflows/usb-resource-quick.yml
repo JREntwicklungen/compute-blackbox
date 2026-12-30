@@ -1,0 +1,54 @@
+name: USB resource comparison (fast)
+on:
+  push:
+    branches: ['feature/usb-resource-quick']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: usb-resources-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Install pinned toolchain
+        shell: bash
+        run: |
+          if [[ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" || ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/ld" || ! -x "$RUNNER_TEMP/jieli/toolchain/common/bin/objcopy" ]]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Compare original baseline against candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/agent-checks
+          python3 tools/agent_checks.py auto --base origin/main --profile m12-unified --base-profile m12-unified --resources-only --native-diagnostics --exact-pcm 2>&1 | tee build/agent-checks/verify.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resource-only-evidence
+          path: |
+            build/agent-checks/verify.log
+            build/agent-checks/**/*-limits.json
+            build/agent-checks/**/resources.json
+            build/agent-checks/**/failures.json
+            build/agent-checks/**/report.json
+            build/agent-checks/**/native-diagnostics/*
+          retention-days: 7
+          if-no-files-found: warn

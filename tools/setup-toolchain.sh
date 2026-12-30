@@ -15,7 +15,7 @@ fi
 DEST="${JIELI_DEST:-$HOME/.jieli}"; mkdir -p "$DEST"
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 echo "== Downloading the JieLi toolchain (jl-update.oss-cn-shenzhen.aliyuncs.com, JieLi's download server) =="
-curl -fL --retry 3 -o "$TMP" "$TC_URL"
+curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 600 -o "$TMP" "$TC_URL"
 GOT="$(sha256sum "$TMP" 2>/dev/null | cut -d' ' -f1)"
 [ -n "$GOT" ] || GOT="$(shasum -a 256 "$TMP" | cut -d' ' -f1)"
 if [ "$GOT" != "$TC_SHA256" ]; then
