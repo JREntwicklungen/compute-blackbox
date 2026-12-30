@@ -1,7 +1,7 @@
 name: USB resource comparison (fast)
 on:
   push:
-    branches: ['feature/usb-resource-quick']
+    branches: ['feature/usb-resource-quick', 'feature/usb-hardware-debug']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,7 +1,7 @@
 name: USB flexible audio host integration
 on:
   push:
-    branches: ['feature/usb-flex-routing']
+    branches: ['feature/usb-flex-routing', 'feature/usb-hardware-debug']
   workflow_dispatch:
 permissions:
   contents: read
