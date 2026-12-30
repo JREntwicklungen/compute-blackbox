@@ -1,0 +1,39 @@
+name: ASRC native comparison
+on:
+  push:
+    branches: ['feature/usb-asrc-optimization']
+    paths:
+      - 'firmware/usb/asrc.c'
+      - 'tests/asrc_benchmark.py'
+      - '.github/workflows/asrc-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build candidate and matched reference
+        run: |
+          sh tools/build.sh m12-pair
+          git worktree add --detach "$RUNNER_TEMP/asrc-reference" 47a9a42e6ee5b5460e50eadf6d09f1b5cbe36295
+          (cd "$RUNNER_TEMP/asrc-reference" && sh tools/build.sh m12-pair)
+      - name: Compare USB active native runs
+        run: python3 tests/asrc_benchmark.py "$RUNNER_TEMP/asrc-reference" build/asrc-benchmark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asrc-benchmark
+          path: build/asrc-benchmark/
+          retention-days: 7
