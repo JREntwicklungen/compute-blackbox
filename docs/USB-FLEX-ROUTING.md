@@ -40,3 +40,12 @@ The config enabled field is reserved for selecting the new vs legacy path.
 Next integrate AUX capture + late packing, then return mapping and default
 loop semantics, admission costs, preset/protocol/editor, native simulation
 and hardware. Check resources for both profiles at every integrated step.
+
+## Return and capture menu contract
+
+Capture values 0..3 remain RAW, GATE, OUTPUT, DI+OUTPUT. Add SEND stereo,
+DI+SEND and SEND+OUTPUT. Return channel selection is independent: stereo,
+mono L duplicated, mono R duplicated, off. Digital silence remains valid;
+missing data or off signals bypass instead of a zero-filled return.
+The host tests now check all of these rules. Production integration remains
+separate; the gate path is not routed through the late packer.

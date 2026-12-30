@@ -40,6 +40,39 @@ int main(void)
     c.capture[0]=255; c.capture[1]=USB_FLEX_DI_R;
     usb_flex_pack(packet,1,&c,0,send,wet);
     assert(!packet[0]);
-    puts("PASS 49 stereo capture assignments, slice lengths 1-16, clipping, missing taps, fallback and insert precedence");
+    static const unsigned expected_modes[][2]={
+        {USB_FLEX_DI_L,USB_FLEX_DI_R}, {0,0},
+        {USB_FLEX_WET_L,USB_FLEX_WET_R}, {USB_FLEX_DI_L,USB_FLEX_WET_L},
+        {USB_FLEX_SEND_L,USB_FLEX_SEND_R}, {USB_FLEX_DI_L,USB_FLEX_SEND_L},
+        {USB_FLEX_SEND_L,USB_FLEX_WET_L}
+    };
+    for (unsigned mode=0;mode<USB_FLEX_CAPTURE_COUNT;++mode) {
+        if (mode==USB_FLEX_CAPTURE_GATE) { assert(!usb_flex_capture_mode(&c,mode)); continue; }
+        assert(usb_flex_capture_mode(&c,mode));
+        assert(c.capture[0]==expected_modes[mode][0] && c.capture[1]==expected_modes[mode][1]);
+    }
+    assert(!usb_flex_capture_mode(&c,255));
+    int32_t ret[32];
+    for (unsigned i=0;i<16;++i)
+        packet[i]=(uint16_t)(-32768+(int)i) | ((uint32_t)(32767-i)<<16);
+    for (unsigned mode=0;mode<4;++mode)
+        for (unsigned n=1;n<=16;++n) {
+            for (unsigned i=0;i<32;++i) ret[i]=123456;
+            assert(usb_flex_unpack_return(ret,packet,n,mode)==(mode!=USB_FLEX_RETURN_OFF));
+            for (unsigned i=0;i<n;++i) {
+                int32_t l=(-32768+(int)i)*256,r=(32767-(int)i)*256;
+                if(mode==USB_FLEX_RETURN_L) r=l;
+                if(mode==USB_FLEX_RETURN_R) l=r;
+                if(mode==USB_FLEX_RETURN_OFF) l=r=123456;
+                assert(ret[2*i]==l && ret[2*i+1]==r);
+            }
+            for(unsigned i=2*n;i<32;++i) assert(ret[i]==123456);
+        }
+    assert(!usb_flex_unpack_return(ret,0,16,USB_FLEX_RETURN_STEREO));
+    assert(!usb_flex_unpack_return(ret,packet,16,255));
+    packet[0]=0;
+    assert(usb_flex_unpack_return(ret,packet,1,USB_FLEX_RETURN_L));
+    assert(!ret[0] && !ret[1]);
+    puts("PASS 49 capture assignments, menu modes, return modes, clipping, silence, missing taps, fallback and insert precedence");
     return 0;
 }

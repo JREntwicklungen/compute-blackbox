@@ -11,9 +11,50 @@ enum UsbFlexSource {
     USB_FLEX_SOURCE_COUNT
 };
 enum UsbFlexPosition { USB_FLEX_PRE, USB_FLEX_POST, USB_FLEX_INSERT };
+enum UsbFlexReturn { USB_FLEX_RETURN_STEREO, USB_FLEX_RETURN_L,
+                     USB_FLEX_RETURN_R, USB_FLEX_RETURN_OFF };
+enum UsbFlexCapture { USB_FLEX_CAPTURE_DI, USB_FLEX_CAPTURE_GATE,
+    USB_FLEX_CAPTURE_OUTPUT, USB_FLEX_CAPTURE_DI_OUTPUT, USB_FLEX_CAPTURE_SEND,
+    USB_FLEX_CAPTURE_DI_SEND, USB_FLEX_CAPTURE_SEND_OUTPUT, USB_FLEX_CAPTURE_COUNT };
 typedef struct {
     uint8_t capture[2], fallback, enabled;
 } UsbFlexConfig;
+
+// Legacy values 0..3 retain their existing meaning. Gate remains an early
+// stereo path outside the three-tap packer; never silently map it to DI.
+static inline int usb_flex_capture_mode(UsbFlexConfig *c,unsigned mode)
+{
+    static const uint8_t sources[][2]={
+        {USB_FLEX_DI_L,USB_FLEX_DI_R},
+        {USB_FLEX_OFF,USB_FLEX_OFF},
+        {USB_FLEX_WET_L,USB_FLEX_WET_R},
+        {USB_FLEX_DI_L,USB_FLEX_WET_L},
+        {USB_FLEX_SEND_L,USB_FLEX_SEND_R},
+        {USB_FLEX_DI_L,USB_FLEX_SEND_L},
+        {USB_FLEX_SEND_L,USB_FLEX_WET_L}
+    };
+    if (mode>=USB_FLEX_CAPTURE_COUNT || mode==USB_FLEX_CAPTURE_GATE) return 0;
+    c->capture[0]=sources[mode][0];
+    c->capture[1]=sources[mode][1];
+    return 1;
+}
+
+// A missing return is not digital silence: signal the caller to bypass.
+// PCM16 transport remains stereo even when selecting a single channel.
+static inline int usb_flex_unpack_return(int32_t *dst,const uint32_t *packet,
+                                        unsigned frames,unsigned mode)
+{
+    if (!packet || mode>=USB_FLEX_RETURN_OFF) return 0;
+    for (unsigned i=0;i<frames;++i) {
+        int32_t l=(int16_t)packet[i]*256;
+        int32_t r=(int16_t)(packet[i]>>16)*256;
+        if (mode==USB_FLEX_RETURN_L) r=l;
+        if (mode==USB_FLEX_RETURN_R) l=r;
+        dst[2*i]=l;
+        dst[2*i+1]=r;
+    }
+    return 1;
+}
 
 static inline enum UsbFlexPosition usb_flex_position(const UsbFlexConfig *c,
                                                      unsigned active_insert)
