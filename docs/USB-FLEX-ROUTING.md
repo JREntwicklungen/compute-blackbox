@@ -49,3 +49,15 @@ mono L duplicated, mono R duplicated, off. Digital silence remains valid;
 missing data or off signals bypass instead of a zero-filled return.
 The host tests now check all of these rules. Production integration remains
 separate; the gate path is not routed through the late packer.
+
+## Approved global settings contract
+
+Replace the seven-mode menu proposal with two independent two-bit channel
+selectors (DI, Send, Output, Post Gate). Equal sources transmit L/R,
+different sources transmit L/L. Return mapping has two bits and fallback
+Pre/Post has one. Bit 7 is an explicit enable marker, allowing an absent
+configuration to use the unchanged legacy preset path. All 128 enabled
+settings and 16 capture combinations are covered by the host contract.
+No LLP/scene fields change. USBMASCHINE placement and scene activation
+remain per preset/scene. This byte is a logical encoding only: persistent
+storage, editor and production audio integration are not yet wired.

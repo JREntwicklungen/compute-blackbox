@@ -96,3 +96,44 @@ static inline void usb_flex_pack(uint32_t *packet,unsigned frames,
     for (unsigned i=0;i<frames;++i)
         packet[i]=usb_flex_sample(l,i) | ((uint32_t)usb_flex_sample(r,i)<<16);
 }
+
+// Global USB settings byte: bit 7 marks the explicit routing format.
+// Zero/uninitialized settings remain on the existing preset routing path.
+enum UsbFlexChannel { USB_FLEX_CH_DI, USB_FLEX_CH_SEND,
+                      USB_FLEX_CH_OUTPUT, USB_FLEX_CH_GATE };
+enum { USB_FLEX_GLOBAL_ENABLE=128 };
+static inline uint8_t usb_flex_global_encode(unsigned l,unsigned r,
+                                             unsigned ret,unsigned post)
+{
+    return USB_FLEX_GLOBAL_ENABLE | (l&3) | ((r&3)<<2) |
+           ((ret&3)<<4) | ((post&1)<<6);
+}
+static inline unsigned usb_flex_global_channel(uint8_t v,unsigned ch)
+{
+    return (v>>(ch ? 2 : 0))&3;
+}
+static inline unsigned usb_flex_global_return(uint8_t v) { return (v>>4)&3; }
+static inline unsigned usb_flex_global_post(uint8_t v) { return (v>>6)&1; }
+static inline unsigned usb_flex_global_enabled(uint8_t v) { return v>>7; }
+
+// Graph taps are signed PCM with headroom; native ADC taps are not clipped.
+// A single selected source is always left, even in USB channel 2.
+static inline UsbFlexTap usb_flex_global_tap(unsigned source,unsigned right,
+    const int32_t *di,const int32_t *send,const int32_t *wet,const int32_t *gate,
+    unsigned native_mask)
+{
+    const int32_t *p=source==USB_FLEX_CH_DI ? di :
+        source==USB_FLEX_CH_SEND ? send :
+        source==USB_FLEX_CH_OUTPUT ? wet : gate;
+    return (UsbFlexTap){p ? p+right : 0, !(native_mask&(1u<<source))};
+}
+static inline void usb_flex_global_pack(uint32_t *packet,unsigned frames,
+    uint8_t config,const int32_t *di,const int32_t *send,const int32_t *wet,
+    const int32_t *gate,unsigned native_mask)
+{
+    unsigned l=usb_flex_global_channel(config,0),r=usb_flex_global_channel(config,1);
+    UsbFlexTap a=usb_flex_global_tap(l,0,di,send,wet,gate,native_mask);
+    UsbFlexTap b=usb_flex_global_tap(r,l==r,di,send,wet,gate,native_mask);
+    for (unsigned i=0;i<frames;++i)
+        packet[i]=usb_flex_sample(a,i)|((uint32_t)usb_flex_sample(b,i)<<16);
+}

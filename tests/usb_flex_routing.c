@@ -73,6 +73,32 @@ int main(void)
     packet[0]=0;
     assert(usb_flex_unpack_return(ret,packet,1,USB_FLEX_RETURN_L));
     assert(!ret[0] && !ret[1]);
+    // Exhaustive global byte encoding and asymmetric PCM for all 16 routes.
+    int32_t gate[32];
+    for (unsigned i=0;i<16;++i) {
+        send[2*i]=(300+i)*256; wet[2*i+1]=-(int32_t)(600+i)*256;
+        gate[2*i]=(700+i)*256; gate[2*i+1]=-(int32_t)(800+i)*256;
+    }
+    assert(!usb_flex_global_enabled(0));
+    for (unsigned l=0;l<4;++l) for (unsigned r=0;r<4;++r)
+        for (unsigned mode=0;mode<4;++mode) for (unsigned post=0;post<2;++post) {
+            uint8_t v=usb_flex_global_encode(l,r,mode,post);
+            assert(usb_flex_global_enabled(v));
+            assert(usb_flex_global_channel(v,0)==l && usb_flex_global_channel(v,1)==r);
+            assert(usb_flex_global_return(v)==mode && usb_flex_global_post(v)==post);
+            for (unsigned n=1;n<=16;++n) {
+                usb_flex_global_pack(packet,n,v,di,send,wet,gate,1);
+                for (unsigned i=0;i<n;++i) {
+                    int left[]={100+(int)i,300+(int)i,500+(int)i,700+(int)i};
+                    int right[]={-200-(int)i,-400-(int)i,-600-(int)i,-800-(int)i};
+                    assert((int16_t)packet[i]==left[l]);
+                    assert((int16_t)(packet[i]>>16)==(l==r ? right[r] : left[r]));
+                }
+            }
+        }
+    usb_flex_global_pack(packet,1,usb_flex_global_encode(3,3,0,0),di,send,wet,0,1);
+    assert(!packet[0]);
+    puts("PASS 128 global settings, 16 independent capture combinations and gate tap");
     puts("PASS 49 capture assignments, menu modes, return modes, clipping, silence, missing taps, fallback and insert precedence");
     return 0;
 }
