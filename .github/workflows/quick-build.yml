@@ -32,6 +32,13 @@ jobs:
         run: |
           JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Verify ASRC bit-exactness
+        if: github.ref_name == 'feature/usb-asrc-optimization'
+        run: |
+          mkdir -p build/asrc-test
+          python3 tools/usb_filter.py > build/asrc-test/usb_coeff.inc
+          cc -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_WET=1 -Ibuild/asrc-test tests/asrc_bitexact.c -o build/asrc-test/bitexact
+          build/asrc-test/bitexact
       - name: Build both Black Box hardware profiles
         run: sh tools/build.sh m12-pair
       - name: Verify package integrity and layout

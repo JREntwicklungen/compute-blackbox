@@ -67,10 +67,22 @@ static unsigned filter_stereo(const uint32_t *samples, unsigned mask, unsigned r
         const short *coeff = usb_coeff[(pos >> 11) & 31];
         uint32_t base = r + (pos >> 16);
         int32_t l = 0, right = 0;
-        for (unsigned j = 0; j < 12; ++j) {
-            uint32_t v = samples[(base+j) & mask];
-            l += (int16_t)v * coeff[j];
-            right += (int16_t)(v >> 16) * coeff[j];
+        // Most windows are contiguous; only the last eleven ring positions
+        // need per-tap wrapping. The CPU1 copied window uses mask == ~0u.
+        unsigned start = base & mask;
+        if (start <= mask - 11u) {
+            const uint32_t *window = samples + start;
+            for (unsigned j = 0; j < 12; ++j) {
+                uint32_t v = window[j];
+                l += (int16_t)v * coeff[j];
+                right += (int16_t)(v >> 16) * coeff[j];
+            }
+        } else {
+            for (unsigned j = 0; j < 12; ++j) {
+                uint32_t v = samples[(base+j) & mask];
+                l += (int16_t)v * coeff[j];
+                right += (int16_t)(v >> 16) * coeff[j];
+            }
         }
         out[i] = (uint16_t)filter_pcm(l) | (uint32_t)(uint16_t)filter_pcm(right) << 16;
         pos += step;
