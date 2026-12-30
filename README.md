@@ -120,7 +120,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [MULTIGATE](modules/pedal-effects/MULTIGATE.md) | Three-band mono noise gate keyed from RAW INPUT. Start with it before drive and amp. |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
 | [OCTAVER](modules/pedal-effects/OCTAVER.md) | New monophonic period tracker and synthesized octave voices (−2, −1, +1), with a BASS range down to A0 (27.5 Hz). |
-| [POLY24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |
+| [SYNFORMER24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |
 | [SPEKTRALMASCHINE](modules/pedal-effects/SPEKTRALMASCHINE.md) | Experimental additive spectrum resynthesis with up to 32 partials, spectral glide, moving stereo positions and hold. |
 | [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | Up to 48 overlapping grains, stereo processing, freeze and regenerative feedback. |
 | [STRECKWERK](modules/pedal-effects/streckwerk/) | Attack-triggered loops and granular time stretching. |
