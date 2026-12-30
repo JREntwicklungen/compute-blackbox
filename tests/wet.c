@@ -137,17 +137,54 @@ static void test_nam_lane(const char *file)
     DmaDecision denied=plan_graph(&g,0,-1,90);
     assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1 offline"));
     online=1;
-    denied=plan_graph(&g,LOAD_IN,-1,90);
-    assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1: USB audio"));
-    assert(plan_graph(&g,LOAD_OUT,DMA48_16,90).mode<0);
+    // NAM reserves CPU1; the USB CPU0 fallback is qualified only at DMA8/16/32.
+    // Test the admission rule for all three stream directions, both fixed
+    // and automatically pinned modes. Other independent budget checks remain.
+    int saved_stream_mode=last_stream_mode;
+    static const int allowed[]={DMA48_8,DMA48_16,DMA48_32};
+    static const int forbidden[]={DMA48_64,DMA48_128};
+    static const unsigned io_modes[]={LOAD_IN,LOAD_OUT,LOAD_IN|LOAD_OUT};
+    for (unsigned i=0;i<sizeof io_modes/sizeof *io_modes;++i) {
+        unsigned io=io_modes[i];
+        active_mode=last_stream_mode=-1;
+        denied=plan_graph(&g,io,-1,90);
+        assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"NAM USB: DMA8-32"));
+        for (unsigned j=0;j<sizeof allowed/sizeof *allowed;++j) {
+            int mode=allowed[j];
+            assert(!nam_admission_reason(&g,inst,io,mode));
+            DmaDecision d=plan_graph(&g,io,mode,90);
+            assert(d.mode==mode && !d.hard_refusal);
+            active_mode=mode;
+            d=plan_graph(&g,io,-1,90);
+            assert(!d.hard_refusal);
+            active_mode=-1;
+            last_stream_mode=mode;
+            d=plan_graph(&g,io,-1,90);
+            assert(!d.hard_refusal);
+        }
+        for (unsigned j=0;j<sizeof forbidden/sizeof *forbidden;++j) {
+            int mode=forbidden[j];
+            denied=plan_graph(&g,io,mode,90);
+            assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"NAM USB: DMA8-32"));
+            active_mode=mode;
+            denied=plan_graph(&g,io,-1,90);
+            assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"NAM USB: DMA8-32"));
+            active_mode=-1;
+            last_stream_mode=mode;
+            denied=plan_graph(&g,io,-1,90);
+            assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"NAM USB: DMA8-32"));
+        }
+    }
     // Even an acknowledged stream cannot override a hard resource conflict.
-    active_mode=DMA48_16;
+    active_mode=DMA48_64;
     adaptive_usb_request=LOAD_IN;
     usb_audio.capture.enabled=1;
     assert(commit_latency(&g,&guitar_route,-1,90,DMA_SERVICES)==FX_MODE);
-    assert(!fx_live.enabled && !strcmp(adaptive_reason,"CPU1: USB audio"));
+    assert(!fx_live.enabled && !strcmp(adaptive_reason,"NAM USB: DMA8-32"));
     usb_audio.capture.enabled=adaptive_usb_request=0;
     active_mode=-1;
+    last_stream_mode=saved_stream_mode;
+    puts("PASS NAM USB admission: DMA8/16/32 allowed; unknown, DMA64/128 refused");
     wet.owner=inst;
     assert(!strcmp(plan_graph(&g,0,-1,90).reason,"CPU1: wet tail"));
     wet.owner=0;
