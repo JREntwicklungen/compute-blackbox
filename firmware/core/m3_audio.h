@@ -18,6 +18,8 @@ enum { LOAD_EFFECTS = 0 };
 #include "usb_flex_routing.h"
 // Zero preserves legacy routing. Only foreground publishes while streams are idle.
 static uint8_t usb_flex_global;
+// ALNK requests isolation. TIMER5 owns stream reset and rearming.
+static volatile uint8_t usb_fault_hold;
 static UsbFlexFade usb_flex_fade_state[2];
 static LlfxAuxAudio aux_slice;
 static int32_t aux_pcm[2][2*EFFECT_FRAMES];

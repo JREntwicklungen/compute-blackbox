@@ -789,6 +789,16 @@ void adaptive_strike(int fault,int attributable,unsigned timed,unsigned window)
     clean_blocks = 0;
     if (++strikes >= 3) {
 #if COMPUTE_M7
+        // A pinned stream cannot promote DMA. On a real deadline loss
+        // shed USB first, then let the existing analog fail-safe handle
+        // any further burst. A budget estimate alone never trips this.
+        if (!usb_fault_hold && (fault || (window && timed>window)) &&
+            (processed_load&(LOAD_IN|LOAD_OUT)) && !(processed_load&LOAD_REAMP)) {
+            usb_fault_hold=1;
+            strikes=0;
+            adaptive_pending|=DMA_FAULT_PENDING;
+            return;
+        }
         // Unpinned MINIMAL first moves the complete graph. A suffix
         // timeout or a worker fault still fails immediately in nam_process.
         if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {

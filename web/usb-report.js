@@ -6,7 +6,8 @@ export function formatUsbReport(bytes) {
   const us=i=>(word(i)/word(2)).toFixed(2);
   const queue=(i,max)=>word(i)<=max ? word(i) : "changing";
   const lines=[
-    "USB audio v1 · DMA "+word(1)+" frames · amp "+word(14)+" · services 0x"+word(15).toString(16),
+    "USB audio v1 · DMA "+word(1)+" frames · amp "+word(14)+" · services 0x"+(word(15)&0x7fffffff).toString(16),
+    ...(word(15)>>>31 ? ["USB isolated after DMA faults. Close both audio streams to retry."] : []),
     "IRQ peak "+us(3)+" µs · minimum gap "+us(4)+" µs · faults "+word(5),
     "NAM jobs "+word(6)+" · misses "+word(7),
     "ASRC batches CPU0 "+word(8)+" · CPU1 submitted "+word(9),

@@ -53,7 +53,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         USB_WORD(usb_capture_stalls);
         USB_WORD(usb_missed_in);
         USB_WORD(amp_state);
-        USB_WORD(adaptive_services);
+        USB_WORD(adaptive_services | ((uint32_t)usb_fault_hold<<31));
         USB_WORD(usb_bad_packets);
         for (unsigned j=0;j<2;++j) {
             UsbStream *stream=j ? &usb_audio.playback : &usb_audio.capture;

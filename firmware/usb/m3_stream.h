@@ -119,6 +119,17 @@ static void uac_service(void)
         usb_audio.clock.anchored = 0;
         waiting = 0;
     }
+#if COMPUTE_M7
+    // Keep host cadence and alternate settings intact. Drop both epochs
+    // exactly once so no late CPU1 publication can re-enter the graph.
+    if (usb_fault_hold) {
+        if (!uac.alt && !uo.alt) usb_fault_hold=0;
+        if (usb_audio.capture.enabled)
+            usb_stream_set(&usb_audio.capture,usb_audio.capture.rate,0);
+        if (usb_audio.playback.enabled)
+            usb_stream_set(&usb_audio.playback,usb_audio.playback.rate,0);
+    }
+#endif
     if (!live || !(uac.alt || uo.alt)) return;
     sie_wr(S_INDEX, 4);
     if (uo.alt) {
@@ -154,9 +165,16 @@ static void uac_service(void)
 #if COMPUTE_ADAPTIVE && COMPUTE_M7
     if (parked && !usb_audio.capture.enabled) return;
 #endif
-    if (!usb_audio.capture.enabled && !m3_admit(m3_load() | LOAD_IN)) return;
-    if (!usb_audio.capture.enabled)
-        usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 1);
+#if COMPUTE_M7
+    // Disabled capture emits zeros through usb_capture_packet. Do not
+    // restart ASRC until the host has closed all audio directions.
+    if (!usb_fault_hold)
+#endif
+    {
+        if (!usb_audio.capture.enabled && !m3_admit(m3_load() | LOAD_IN)) return;
+        if (!usb_audio.capture.enabled)
+            usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 1);
+    }
     waiting = 0;
     if (csr & 4) ++usb_missed_in;
     unsigned n = usb_capture_packet(&usb_audio, ep4tx);
