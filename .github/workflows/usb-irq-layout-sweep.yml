@@ -31,23 +31,33 @@ jobs:
           src="$RUNNER_TEMP/layout-source"
           git worktree add --detach "$src" "$(git merge-base origin/main HEAD)"
           function measure() {
-            local label="$1"
-            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            local label="$1" src="$2"
+            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified) || return 1
             local fw=("$src"/build/m12-unified/*.fwsc)
-            test "${#fw[@]}" = 1
-            mkdir -p "$out/$label"
-            python3 tools/irq_layout_sizes.py "$src/build/m12-unified" > "$out/$label/sizes.json"
-            sh tools/compumulator.sh run --mode strict --dma 16 --firmware "${fw[0]}" --out "$out/$label"
+            test "${#fw[@]}" = 1 || return 1
+            sh tools/compumulator.sh run --mode strict --dma 16 --firmware "${fw[0]}" --out "$out/$label" || return 1
+            python3 tools/irq_layout_sizes.py "$src/build/m12-unified" > "$out/$label/sizes.json" || return 1
             cp "$src/firmware/app.ld" "$out/$label/app.ld"
             cp "$src/build/m12-unified/compute.map" "$out/$label/compute.map"
           }
-          measure original
-          git -C "$src" checkout --detach 868b796a410393636ca37c96ca07a38c39786490
+          measure original "$src"
+          function variant_run() {
+            local variant="$1" work="$RUNNER_TEMP/layout-$1"
+            git worktree add --detach "$work" 868b796a410393636ca37c96ca07a38c39786490 || return 1
+            python3 tools/irq_layout_sweep.py generate "$work/firmware/app.ld" "$variant" || return 1
+            measure "$variant" "$work" || return 1
+          }
+          # Independent worktrees; bounded concurrency avoids oversubscribing the runner.
+          pids=()
           for variant in $(python3 tools/irq_layout_sweep.py names); do
-            git -C "$src" restore firmware/app.ld
-            python3 tools/irq_layout_sweep.py generate "$src/firmware/app.ld" "$variant"
-            if ! measure "$variant"; then echo "Variant failed: $variant"; fi
+            (variant_run "$variant" || echo "Variant failed: $variant") > "$out/$variant.log" 2>&1 &
+            pids+=("$!")
+            if (( ${#pids[@]} >= 2 )); then
+              for pid in "${pids[@]}"; do wait "$pid"; done
+              pids=()
+            fi
           done
+          for pid in "${pids[@]}"; do wait "$pid"; done
           python3 tools/irq_layout_sweep.py rank "$out"
       - uses: actions/upload-artifact@v4
         if: always()
