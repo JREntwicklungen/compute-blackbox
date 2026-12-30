@@ -368,6 +368,7 @@ fn main_run() -> Result<()> {
     b.irq_profile_rows.clear();
     b.irq_profile_samples.clear();
     b.irq_profile_nested.clear();
+    b.irq_profile_flash.clear();
     b.min_slack = None;
     let input = fs::read(j["pcm"].as_str().ok_or("input PCM")?)?;
     b.input = input
@@ -597,9 +598,10 @@ fn main_run() -> Result<()> {
         "events":history,"usb":usb_report,"flash_ops":m.soc.flash.ops,"power_cut":m.soc.flash.cut()});
     if b.irq_profile_on {
         let mut file = fs::File::create("irq-profile.jsonl")?;
-        for (number,start,ticks,block,samples,nested) in &b.irq_profile_rows {
+        for (number,start,ticks,block,samples,nested,flash,insns,core0,core1) in &b.irq_profile_rows {
             writeln!(file,"{}",json!({"irq":number,"start":start,"ticks":ticks,
-                "block":block,"samples":samples,"nested":nested}))?;
+                "block":block,"samples":samples,"nested":nested,"flash":flash,
+                "instructions":insns,"core0_elapsed":core0,"core1_scheduled_ticks":core1}))?;
         }
     }
     fs::write("machine.json", serde_json::to_vec(&report)?)?;
