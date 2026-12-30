@@ -1,0 +1,20 @@
+{
+  "id": "0x56445331",
+  "version": 2,
+  "name": "VINTAGE DISTORTION",
+  "lcd_name": "VINTAGE DIST",
+  "category": "DRV",
+  "placement": "DRIVE",
+  "abi_minor": 6,
+  "audio_headroom": true,
+  "sample_rate": 48000,
+  "state_bytes": 384,
+  "latency_frames": 7,
+  "parameters": [
+    {"name":"DIST",    "bits":8, "min":0, "max":100, "default":50, "step":1},
+    {"name":"TONE",    "bits":8, "min":0, "max":100, "default":50, "step":1},
+    {"name":"LEVEL",   "bits":8, "min":0, "max":100, "default":50, "step":1},
+    {"name":"DRY MIX", "bits":8, "min":0, "max":200, "default":0,  "step":1},
+    {"name":"MODE",    "bits":8, "min":0, "max":1,   "default":0,  "step":1, "choices":["STOCK","MODDED"]}
+  ]
+}

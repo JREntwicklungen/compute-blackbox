@@ -1,0 +1,6 @@
+{
+  "version": 4,
+  "primary": ["DIST", "TONE", "LEVEL", "DRY MIX", "MODE"],
+  "editor": {"columns":1, "blocks":[{"title":"VINTAGE DISTORTION", "rows":[["DIST","TONE","LEVEL"],["DRY MIX","MODE"]]}]},
+  "controls": {"MODE": {"widget":"segmented"}}
+}
