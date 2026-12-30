@@ -3,13 +3,6 @@
 // Leo Kuroshita (@kurogedelic), Hügelton Instruments, and Kerem Kilic.
 // EP4 DMA buffers and CSR handshakes follow the pinned Black Box BSP.
 #if COMPUTE_WET
-// TIMER5 owns ASRC input and publishes results. CPU1 never touches a stream, an
-// endpoint register, or ALNK memory. Each bank carries its own stream epoch.
-static struct {
-    UsbAsrcBlock capture, playback;
-    volatile unsigned done;
-} usb_batch __attribute__((aligned(32)));
-
 static void usb_render_batch(uint32_t unused)
 {
     (void)unused;
@@ -35,7 +28,6 @@ static int usb_worker_available(void)
     return !wet.owner && !wet.inflight && worker_online() && !worker_busy();
 }
 
-static unsigned usb_cpu0_batches, usb_cpu1_batches;
 static void usb_pump_asrc(void)
 {
     // Discard queued samples and any old worker result after a real XRUN.
@@ -43,14 +35,14 @@ static void usb_pump_asrc(void)
         usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, usb_audio.capture.enabled);
     if (usb_audio.playback.recover)
         usb_stream_set(&usb_audio.playback, usb_audio.playback.rate, usb_audio.playback.enabled);
-    if (usb_asrc_inflight) {
+    if (usb_batch.inflight) {
         worker_sync();
         if (!usb_batch.done && worker_busy()) return;
         worker_sync();
         // If the worker was retired mid-job, its immutable window can be retried.
         if (!usb_batch.done) usb_render_batch(0);
         usb_finish_batch();
-        usb_asrc_inflight = 0;
+        usb_batch.inflight = 0;
     }
 
     if (adaptive_busy || !m3_available()) return;
@@ -65,7 +57,7 @@ static void usb_pump_asrc(void)
                     offload, dma.mode->frames);
     if (!(usb_batch.capture.count || usb_batch.playback.count)) return;
     if (!offload) {
-        ++usb_cpu0_batches;
+        ++usb_batch.cpu0_batches;
         usb_finish_batch();
         return;
     }
@@ -74,11 +66,11 @@ static void usb_pump_asrc(void)
     // ALNK may have reserved the worker while TIMER5 prepared the batch.
     fm1_irq_off();
     if (usb_worker_available())
-        usb_asrc_inflight = worker_submit(usb_render_batch, 0);
+        usb_batch.inflight = worker_submit(usb_render_batch, 0);
     fm1_irq_on();
-    if (usb_asrc_inflight) ++usb_cpu1_batches;
+    if (usb_batch.inflight) ++usb_batch.cpu1_batches;
     else {
-        ++usb_cpu0_batches;
+        ++usb_batch.cpu0_batches;
         usb_render_batch(0);
         usb_finish_batch();
     }
@@ -123,11 +115,6 @@ static void uac_service(void)
     // Keep host cadence and alternate settings intact. Drop both epochs
     // exactly once so no late CPU1 publication can re-enter the graph.
     if (usb_fault_hold) {
-        // Host alt settings survive, but the foreground must stop
-        // scheduling both directions and release the DMA pin.
-#if COMPUTE_ADAPTIVE
-        adaptive_usb_request=0;
-#endif
         if (!uac.alt && !uo.alt) usb_fault_hold=0;
         if (usb_audio.capture.enabled)
             usb_stream_set(&usb_audio.capture,usb_audio.capture.rate,0);

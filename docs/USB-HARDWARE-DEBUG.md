@@ -4,7 +4,7 @@ Branch: feature/usb-hardware-debug. Base: 7ae591aca75d8fa91a36ca42d31b5bfba760a3
 
 ## Hardware blocker
 
-On the installed DI/WET experimental firmware (source pinned at 3d58f0382d03517116b71a3c92a47a4760b15532, last firmware input 15379c727e0aac5333cd1ea542e03b8d80ce298f), connecting USB destabilizes audio: periodic beeps with NAM, very high perceived latency without NAM, intermittent loss of analog stereo output, degraded NAM tone, effect toggles sometimes restore sound. Power cycle with USB disconnected restores analog audio; reconnecting USB reproduces failure. Exact stream activation, DMA setting, sample rate, hardware revision, DAW contribution and NAM tone equivalence after reboot are not yet established. Do not equate these observations with a proven CPU1 or ASRC root cause.
+On the installed DI/WET experimental firmware (source pinned at 3d58f0382d03517116b71a3c92a47a4760b15532, last firmware input 15379c727e0aac5333cd1ea542e03b8d80ce298f), with an audio application open the user reports extreme NAM stuttering and delayed device response, very high perceived latency without NAM, intermittent loss of analog stereo output, degraded NAM tone, effect toggles sometimes restore sound. Power cycle with USB disconnected restores analog audio; reconnecting USB reproduces failure. Exact stream activation, DMA setting, sample rate, hardware revision, DAW contribution and NAM tone equivalence after reboot are not yet established. Do not equate these observations with a proven CPU1 or ASRC root cause.
 
 Engineering run 52773022341 passed, NAM admission 52773022496 passed, resource run 52795345262 passed; IRQ phase qualification 52764451205 failed. Pages installer 52795345272 succeeded but the device failed hardware acceptance. Flex branch builds 52794754735, host integration 52794754586 and contract 52794754566 passed; flex path is not yet user-selectable/persistent or physically tested.
 
@@ -145,4 +145,4 @@ profile matched, but two of four USB WAV pairs per profile differed.
 The previous log printed rows before comparison, so neither the affected
 rates nor the magnitude or cause can be inferred. Subsequent runs report
 frame counts and per-channel first difference and peak delta without
-waiving byte equality. Do not equate this mismatch with the audible beep.
+waiving byte equality. Do not equate this mismatch with the observed NAM stuttering.

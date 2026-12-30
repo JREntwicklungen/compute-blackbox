@@ -144,10 +144,10 @@ static void flex_fallback_test(void)
             usb_audio.playback.ready[i]=(1000+i)|((0u-2000-i)<<16);
         usb_audio.playback.produced=condition==1 ? 0 : 16;
         // This matrix checks settled behavior. The separate ramp test checks transitions.
-        usb_flex_fade_state[0]=(UsbFlexFade){0};
-        usb_flex_fade_state[1]=(UsbFlexFade){0};
+        usb_flex_fade_state=(UsbFlexFade){0};
+        usb_fade_post=post;
         if (condition==0 && mode!=USB_FLEX_RETURN_OFF)
-            usb_flex_fade_state[post].blend=USB_FLEX_RAMP;
+            usb_flex_fade_state.blend=USB_FLEX_RAMP;
         // Settle any scene ramp before checking output; no synthetic return
         // is supplied to the ramp, and each scenario starts a fresh stream.
         scene_arm=scene_left=0;
@@ -180,7 +180,7 @@ static void flex_fallback_test(void)
             usb_audio.playback.produced=USB_FLEX_RAMP;
             for (unsigned i=0;i<USB_FLEX_RAMP;i+=16) {
                 m3_transfer(&master,rx,tx,32);
-                assert(usb_flex_fade_state[post].blend==i+16);
+                assert(usb_flex_fade_state.blend==i+16);
             }
             assert(!pcm24(tx[30]) && !pcm24(tx[31]));
             assert(usb_audio.capture.write==USB_FLEX_RAMP);
@@ -189,7 +189,7 @@ static void flex_fallback_test(void)
             adaptive_services=0;
             for (unsigned i=0;i<USB_FLEX_RAMP;i+=16) {
                 m3_transfer(&master,rx,tx,32);
-                assert(usb_flex_fade_state[post].blend==USB_FLEX_RAMP-i-16);
+                assert(usb_flex_fade_state.blend==USB_FLEX_RAMP-i-16);
             }
             assert(pcm24(tx[30])==rx[30] && pcm24(tx[31])==rx[31]);
             m3_transfer(&master,rx,tx,32);
@@ -212,8 +212,25 @@ static void flex_fallback_test(void)
     }
     tuner_level=RAMP_FRAMES;
     usb_flex_global=0;
-    usb_flex_fade_state[0]=(UsbFlexFade){0};
-    usb_flex_fade_state[1]=(UsbFlexFade){0};
+    unsigned saved_send=send_gated;
+    send_gated=SEND_DI_WET;
+    for (unsigned ret=RETURN_INPUT;ret<=RETURN_OUTPUT;++ret) {
+        adaptive_services=usb_services_for(LOAD_IN|LOAD_OUT|LOAD_REAMP,send_gated,ret);
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        usb_audio.playback.playing=usb_audio.capture.playing=1;
+        usb_audio.playback.produced=32;
+        for (unsigned i=0;i<32;++i) usb_audio.playback.ready[i]=0xf0001000u;
+        m3_transfer(&master,rx,tx,32);
+        assert(usb_audio.capture.write==16 && usb_audio.playback.consumed==16);
+        for (unsigned i=0;i<16;++i) {
+            assert(usb_audio.capture.samples[i]==(40+i)*65537u);
+            assert(pcm24(tx[2*i])==4096*256 && pcm24(tx[2*i+1])==-4096*256);
+        }
+    }
+    send_gated=saved_send;
+    usb_flex_fade_state=(UsbFlexFade){0};
+    usb_fade_post=0;
     adaptive_services=0;
     usb_stream_set(&usb_audio.capture,48000,0);
     usb_stream_set(&usb_audio.playback,48000,0);
@@ -295,7 +312,8 @@ static int test_aux_resources(const char *file)
     memset(ep4tx,255,sizeof ep4tx);
     uac_service();
     assert(!usb_audio.capture.enabled && !usb_audio.playback.enabled);
-    assert(!adaptive_usb_request);
+    assert(adaptive_usb_request==(LOAD_IN|LOAD_OUT));
+    assert(!(requested_services()&(LOAD_IN|LOAD_OUT)));
     assert(set_interface(UAC_AS_IF,1)==0x48);
     assert(set_interface(UAC_ASO_IF,1)==0x48);
     assert(!usb_audio.capture.enabled && !usb_audio.playback.enabled);

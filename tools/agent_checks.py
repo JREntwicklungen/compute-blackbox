@@ -698,7 +698,7 @@ def native_diagnostics(base_fw, head_fw, out):
     changes.sort(key=lambda row: abs(row["delta"]), reverse=True)
     focus = {name: {"base": a.get((section, name)), "head": b.get((section, name))}
              for section, name in sorted(a.keys() | b.keys())
-             if any(part in name for part in ("m3_slice", "usb_output", "usb_send", "scene_transition",
+             if any(part in name for part in ("m3_slice", "usb_output", "usb_before_graph", "usb_after_graph", "usb_send", "scene_transition",
                                               "cpu1", "wet_render", "nam_worker", "split_render", "dma_slice"))}
     report = {"symbolCounts": {"base": len(a), "head": len(b)},
               "sizeChanges": changes, "focus": focus}

@@ -105,12 +105,18 @@ static __attribute__((noinline,minsize)) void adaptive_notice(const char *reason
 
 static __attribute__((noinline,minsize)) unsigned requested_services(void)
 {
-    unsigned load=m3_load();
+    // The scheduler only needs gate/reamp and host intent. Avoid
+    // sampling the graph and both live queues just to mask them away.
+    unsigned load=(gate.enabled ? LOAD_GATE : 0) | (reamp ? LOAD_REAMP : 0);
+    unsigned io=adaptive_usb_request;
 #if COMPUTE_M7
-    // The tuner is an input/output overlay at the current DMA size.
-    load &= ~LOAD_TUNER;
+    // Tuner is an overlay. Keep host intent visible to Flash interlocks
+    // while shedding both directions from the isolated audio graph.
+    if (!io || usb_fault_hold) return load;
+#else
+    if (tuning) load|=LOAD_TUNER;
 #endif
-    return usb_services((load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request);
+    return usb_services(load | io);
 }
 
 #if COMPUTE_M7

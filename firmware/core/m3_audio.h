@@ -20,7 +20,9 @@ enum { LOAD_EFFECTS = 0 };
 static uint8_t usb_flex_global;
 // ALNK requests isolation. TIMER5 owns stream reset and rearming.
 static volatile uint8_t usb_fault_hold;
-static UsbFlexFade usb_flex_fade_state[2];
+// Pre and post cannot own the fallback simultaneously.
+static UsbFlexFade usb_flex_fade_state;
+static uint8_t usb_fade_post;
 static LlfxAuxAudio aux_slice;
 static int32_t aux_pcm[2][2*EFFECT_FRAMES];
 static unsigned fx_aux_routes(void);
@@ -77,7 +79,13 @@ static UsbAudio usb_audio;
 #if COMPUTE_WET
 // TIMER5 publishes this with IRQs masked. ALNK can observe an ASRC job
 // submitted just before a foreground transition to a NAM graph.
-static volatile unsigned usb_asrc_inflight;
+// TIMER5 owns ASRC input and publishes results. CPU1 never touches a stream, an
+// endpoint register, or ALNK memory. Each bank carries its own stream epoch.
+static struct {
+    UsbAsrcBlock capture, playback;
+    volatile unsigned done, inflight;
+    unsigned cpu0_batches, cpu1_batches;
+} usb_batch __attribute__((aligned(32)));
 #endif
 // Audio callback owns the fade. Its 0..128 level fits signed 24-bit PCM
 // multiplication in int32_t and reaches both endpoints exactly.
@@ -267,7 +275,7 @@ static inline __attribute__((always_inline)) void usb_send_pcm(
 // OUTPUT keeps stereo; DI + WET selects the physical left/mono chain
 // signal for USB channel 2, before USB output monitoring and Master gain.
 // Select sources once per slice. Native ADC words need only PCM16 packing.
-static inline __attribute__((always_inline)) void usb_send_output(
+static __attribute__((noinline,minsize)) void usb_send_output(
     const int32_t *raw,const int32_t *wet,uint32_t *packet,unsigned frames,int headroom,unsigned di)
 {
     // di is a boolean, not a nullable source pointer. Avoid the redundant
@@ -308,15 +316,6 @@ static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm
     return tx;
 }
 
-static __attribute__((noinline,minsize,section(".xip_cold"))) const int32_t *usb_output(
-    const int32_t *raw,const int32_t *rx,int32_t *tx,uint32_t *packet,unsigned frames,unsigned routes)
-{
-    if ((processed_load&(LOAD_IN|LOAD_SEND_OUTPUT|LOAD_FLEX_CAPTURE))==(LOAD_IN|LOAD_SEND_OUTPUT) && !(routes&1))
-        usb_send_output(raw,rx,packet,frames,rx==tx,send_gated==SEND_DI_WET);
-    if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
-        return usb_mix_pcm(rx,tx,packet,frames,0);
-    return rx;
-}
 #endif
 
 #if COMPUTE_M7
@@ -369,6 +368,17 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
     unsigned selected_send=0;
     const int32_t *gate_tap=raw;
     unsigned flex_native=1u<<USB_FLEX_CH_DI;
+    // Equivalent routes share one pre-Master packer. Keep Flex semantics
+    // when an insert owns Send, or tuner/reamp needs an early snapshot.
+    unsigned late=0;
+    if ((processed_load&LOAD_IN) && !(routes&1)) {
+        if (flex && !(processed_load&(LOAD_REAMP|LOAD_TUNER)) &&
+            (usb_flex_global&15)==(USB_FLEX_CH_DI|(USB_FLEX_CH_OUTPUT<<2))) {
+            late=SEND_DI_WET;
+            flex=0;
+        } else if (!flex && (processed_load&LOAD_SEND_OUTPUT))
+            late=send_gated==SEND_DI_WET ? SEND_DI_WET : SEND_OUTPUT;
+    }
     unsigned early=flex && (processed_load&(LOAD_REAMP|LOAD_TUNER));
     if (early) {
         // Reamp bypasses the graph. Never echo its playback as Output
@@ -400,12 +410,16 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
         ret_mode!=USB_FLEX_RETURN_OFF && !(processed_load&LOAD_TUNER);
     // Never leave an old boundary fading into an active explicit insert,
     // a different boundary, legacy mode, reamp or tuner.
-    if (!usb_flex_global_enabled(usb_flex_global) || routes ||
-        (processed_load&(LOAD_REAMP|LOAD_TUNER))) {
-        usb_flex_fade_state[0].blend=usb_flex_fade_state[1].blend=0;
-    } else usb_flex_fade_state[!post].blend=0;
+    if (post!=usb_fade_post || !usb_flex_global_enabled(usb_flex_global) ||
+        routes || (processed_load&(LOAD_REAMP|LOAD_TUNER)))
+        usb_flex_fade_state.blend=0;
+    usb_fade_post=post;
     unsigned fallback_ready=0;
-    if (!flex && !(routes&1) && !(processed_load&LOAD_SEND_OUTPUT) && (processed_load&LOAD_IN))
+    if (late && (processed_load&LOAD_REAMP)) {
+        // Snapshot the guitar before playback replaces it.
+        usb_send_output(raw,rx,packet,frames,rx==tx,late==SEND_DI_WET);
+        late=0;
+    } else if (!flex && !(routes&1) && !late && (processed_load&LOAD_IN))
         usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
     if (processed_load & LOAD_OUT) {
         if (flex_ret && !(routes&2)) {
@@ -418,7 +432,7 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
                                             flex_ret ? ret_mode : USB_FLEX_RETURN_STEREO))
                     aux_slice.input=aux_pcm[1];
             }
-        } else if (processed_load&LOAD_INPUT_MIX)
+        } else if ((processed_load&(LOAD_INPUT_MIX|LOAD_REAMP))==LOAD_INPUT_MIX)
             rx=usb_mix_pcm(rx,tx,packet,frames,1);
         else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
             usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
@@ -427,14 +441,14 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
     // in aux_pcm[1], so packet can hold mono Post Gate across the graph.
     if (!gate_tap)
         for (unsigned i=0;i<frames;++i) packet[i]=(uint16_t)(rx[2*i]>>8);
-    if (!post && (fallback_ready || usb_flex_fade_state[0].blend)) {
-        usb_flex_fade(&usb_flex_fade_state[0],rx,tx,fallback_ready ? packet : NULL,
+    if (!post && (fallback_ready || usb_flex_fade_state.blend)) {
+        usb_flex_fade(&usb_flex_fade_state,rx,tx,fallback_ready ? packet : NULL,
                       frames,ret_mode,rx==raw);
         rx=tx;
     }
     u->gate=gate_tap;
     u->native=flex_native;
-    u->capture=flex && !early;
+    u->capture=late ? late : (flex && !early);
     u->fallback=fallback;
     return rx;
 }
@@ -449,7 +463,9 @@ static __attribute__((noinline,minsize)) const int32_t *usb_after_graph(
     unsigned post=usb_flex_global_post(usb_flex_global);
     // Tap before monitoring and analog volume. Reuse packet only after
     // capture has copied it, so duplex never loops the monitor into SEND.
-    if (u->capture) {
+    if (u->capture>=SEND_OUTPUT) {
+        usb_send_output(raw,rx,packet,frames,rx==tx,u->capture==SEND_DI_WET);
+    } else if (u->capture) {
         const int32_t *send=NULL;
         if (routes&1) send=aux_slice.send;
         else if (usb_flex_global_post(usb_flex_global)) {
@@ -473,15 +489,14 @@ static __attribute__((noinline,minsize)) const int32_t *usb_after_graph(
     // the returned sample straight back into the same USB Send.
     if (post) {
         unsigned ready=fallback && usb_take_ready(&usb_audio.playback,packet,frames);
-        if (ready || usb_flex_fade_state[1].blend) {
-            usb_flex_fade(&usb_flex_fade_state[1],rx,tx,ready ? packet : NULL,
+        if (ready || usb_flex_fade_state.blend) {
+            usb_flex_fade(&usb_flex_fade_state,rx,tx,ready ? packet : NULL,
                           frames,ret_mode,rx!=tx);
             rx=tx;
         }
     }
-    if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
-        rx=usb_output(raw,rx,tx,packet,frames,routes);
-    }
+    if ((processed_load&(LOAD_OUT|LOAD_OUTPUT_MIX|LOAD_REAMP))==(LOAD_OUT|LOAD_OUTPUT_MIX) && !(routes&2))
+        return usb_mix_pcm(rx,tx,packet,frames,0);
     return rx;
 }
 
@@ -527,7 +542,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         routes=update_aux(previous);
     UsbSlice slice;
     unsigned usb_active=(processed_load&(LOAD_IN|LOAD_OUT)) ||
-        usb_flex_fade_state[0].blend || usb_flex_fade_state[1].blend;
+        usb_flex_fade_state.blend;
     if (usb_active) rx=usb_before_graph(&slice,raw,rx,tx,frames,routes);
     uint32_t *packet=slice.packet;
 #else

@@ -46,8 +46,8 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         USB_WORD(active_mode>=0 ? dma.stats->faults : 0);
         USB_WORD(nam_lane.jobs);
         USB_WORD(nam_lane.misses);
-        USB_WORD(usb_cpu0_batches);
-        USB_WORD(usb_cpu1_batches);
+        USB_WORD(usb_batch.cpu0_batches);
+        USB_WORD(usb_batch.cpu1_batches);
         USB_WORD(usb_audio.clock.observed_frames);
         USB_WORD(usb_audio.clock.observed_ms);
         USB_WORD(usb_capture_stalls);

@@ -16,7 +16,7 @@ Editor. Der alte DI/WET-Stand liefert diesen Bericht noch nicht.
    ausschalten. Preset und Scene notieren, nichts überschreiben.
 2. Ohne USB einschalten und 15 Sekunden spielen. Dann USB anschließen,
    zunächst alle Audio-Apps geschlossen lassen. Weitere 15 Sekunden spielen.
-   Notieren, ob links und rechts erhalten bleiben und wann das erste Piepen
+   Notieren, ob links und rechts erhalten bleiben und wann das erste Stottern
    auftritt. Auch das Betriebssystem kann selbst Streams öffnen.
 3. Bei 48 kHz nur aufnehmen, dann alle Streams stoppen. Nur abspielen,
    stoppen, zuletzt gleichzeitig aufnehmen und abspielen. Für Playback

@@ -68,7 +68,7 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         // A USB job accepted before the graph commit still owns CPU1.
         // Leave this input untouched and retry on the next slice. Do not
         // advance a prefix that cannot submit its matching suffix.
-        if (usb_asrc_inflight && worker_busy()) return;
+        if (usb_batch.inflight && worker_busy()) return;
         // A retired optional analysis job may still own the mailbox.
         if (FX_SPL2 && spl.running) {
             split_reap();
