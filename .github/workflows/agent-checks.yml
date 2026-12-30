@@ -1,7 +1,7 @@
 name: Engineering checks
 on:
   push:
-    branches: ['feature/usb-dry-wet']
+    branches: ['feature/usb-dry-wet', 'feature/usb-resource-quick']
     paths:
       - 'firmware/**'
       - 'sdk/**'
@@ -9,6 +9,7 @@ on:
       - 'web/**'
       - 'tests/**'
       - 'tools/**'
+      - '.github/workflows/agent-checks.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:
