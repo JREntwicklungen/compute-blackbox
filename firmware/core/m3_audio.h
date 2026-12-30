@@ -18,7 +18,6 @@ enum { LOAD_EFFECTS = 0 };
 #include "usb_flex_routing.h"
 // Zero preserves legacy behavior; foreground publication is a later increment.
 static uint8_t usb_flex_global;
-static int32_t usb_flex_gate[2*EFFECT_FRAMES];
 static UsbFlexFade usb_flex_fade_state[2];
 static LlfxAuxAudio aux_slice;
 static int32_t aux_pcm[2][2*EFFECT_FRAMES];
@@ -391,18 +390,29 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     unsigned selected_send=0;
     const int32_t *gate_tap=raw;
     unsigned flex_native=1u<<USB_FLEX_CH_DI;
-    if (flex) {
+    unsigned early=flex && (processed_load&(LOAD_REAMP|LOAD_TUNER));
+    if (early) {
+        // Reamp bypasses the graph. Never echo its playback as Output
+        // or Post Send. Tuner silences both USB capture slots.
+        if (processed_load&LOAD_TUNER)
+            for (unsigned i=0;i<frames;++i) packet[i]=0;
+        else usb_flex_global_pack(packet,frames,usb_flex_global,raw,rx,rx,rx,15);
+        usb_push(&usb_audio.capture,packet,frames);
+    } else if (flex) {
         unsigned l=usb_flex_global_channel(usb_flex_global,0);
         unsigned r=usb_flex_global_channel(usb_flex_global,1);
         unsigned send=l==USB_FLEX_CH_SEND || r==USB_FLEX_CH_SEND;
         selected_send=send;
         unsigned gate_needed=l==USB_FLEX_CH_GATE || r==USB_FLEX_CH_GATE ||
             (send && !(routes&1) && !usb_flex_global_post(usb_flex_global));
-        if (gate_needed && rx!=raw) {
-            for (unsigned i=0;i<words;++i) usb_flex_gate[i]=rx[i];
-            gate_tap=usb_flex_gate;
-        } else flex_native|=1u<<USB_FLEX_CH_GATE;
         if (!send) { aux_slice.send=NULL; aux_slice.send_valid=0; }
+        if (gate_needed && rx!=raw) {
+            // With a live AUX Send the only possible pair is Gate + Send
+            // (both mono). Defer that snapshot until playback is unpacked.
+            gate_tap=aux_slice.send ? NULL : aux_pcm[0];
+            if (gate_tap)
+                for (unsigned i=0;i<words;++i) aux_pcm[0][i]=rx[i];
+        } else flex_native|=1u<<USB_FLEX_CH_GATE;
     }
     // The automatic loop is recording-safe: a selected, running Send
     // and an actual return packet are required to replace local audio.
@@ -456,6 +466,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
                     usb_audio.playback.rate / usb_audio.clock.core_hz);
 #endif
 #if COMPUTE_M7
+    // A live Send excludes fallback and reamp. The return is already
+    // in aux_pcm[1], so packet can hold mono Post Gate across the graph.
+    if (!gate_tap)
+        for (unsigned i=0;i<frames;++i) packet[i]=(uint16_t)(rx[2*i]>>8);
     if (!post && (fallback_ready || usb_flex_fade_state[0].blend)) {
         usb_flex_fade(&usb_flex_fade_state[0],rx,tx,fallback_ready ? packet : NULL,
                       frames,ret_mode,rx==raw);
@@ -505,7 +519,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx=master_eq_process(rx,tx,frames,rx==raw);
     // Tap before monitoring and analog volume. Reuse packet only after
     // capture has copied it, so duplex never loops the monitor into SEND.
-    if (flex) {
+    if (flex && !early) {
         const int32_t *send=NULL;
         if (routes&1) send=aux_slice.send;
         else if (usb_flex_global_post(usb_flex_global)) {
@@ -516,7 +530,13 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
             if (gate_tap==raw) flex_native|=1u<<USB_FLEX_CH_SEND;
         }
         if (rx!=tx) flex_native|=1u<<USB_FLEX_CH_OUTPUT;
-        usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
+        if (!gate_tap) {
+            unsigned gate_left=usb_flex_global_channel(usb_flex_global,0)==USB_FLEX_CH_GATE;
+            for (unsigned i=0;i<frames;++i) {
+                uint32_t mono=(uint16_t)(audio_clip24(send[2*i])>>8);
+                packet[i]=gate_left ? packet[i] | (mono<<16) : mono | (packet[i]<<16);
+            }
+        } else usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
         usb_push(&usb_audio.capture,packet,frames);
     }
     // Post loop must capture before consuming its return, never feed

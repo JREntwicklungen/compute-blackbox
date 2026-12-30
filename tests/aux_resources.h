@@ -59,17 +59,20 @@ static void aux_transfer_test(FxInstance *inst)
     }
     // Real callback with asymmetric AUX capture and explicit AUX return mapping.
     fx_put(inst->image,inst->value,0,0);
+    SmartGate saved_gate=gate;
+    for (unsigned closed=0;closed<2;++closed)
     for (unsigned l=0;l<4;++l) for (unsigned r=0;r<4;++r)
     for (unsigned mode=0;mode<4;++mode) {
         usb_flex_global=usb_flex_global_encode(l,r,mode,0);
         aux_return_mode=mode;
+        gate=(SmartGate){.enabled=closed,.threshold=GATE_THRESHOLDS-1,.prime=1};
         for (unsigned i=0;i<16;++i) {
             rx[2*i]=(40+(int)i)*256;
             rx[2*i+1]=-(50+(int)i)*256;
         }
         usb_stream_set(&usb_audio.capture,48000,1);
         usb_stream_set(&usb_audio.playback,48000,1);
-        adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN;
+        adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN|(closed ? LOAD_GATE : 0);
         aux_frames_seen=0;
         m3_transfer(&master,rx,tx,16);
         usb_stream_set(&usb_audio.capture,48000,1);
@@ -86,6 +89,7 @@ static void aux_transfer_test(FxInstance *inst)
         for (unsigned i=0;i<16;++i) {
             int left[]={40+(int)i,123+(int)i,1000+(int)i,40+(int)i};
             int right[]={-50-(int)i,-321-(int)i,-2000-(int)i,-50-(int)i};
+            if (closed) left[3]=right[3]=0;
             // Parallel mixing/scene correction can alter output; check
             // immutable DI, gate and actual AUX send on both topologies.
             if (l!=USB_FLEX_CH_OUTPUT)
@@ -94,6 +98,7 @@ static void aux_transfer_test(FxInstance *inst)
                 assert((int16_t)(usb_audio.capture.samples[i]>>16)==(l==r ? right[r] : left[r]));
         }
     }
+    gate=saved_gate;
     usb_flex_global=0;
     aux_return_mode=0;
     inst->process=saved;
@@ -155,6 +160,21 @@ static void flex_fallback_test(void)
             assert(pcm24(tx[2*i])==l*256 && pcm24(tx[2*i+1])==r*256);
         }
     }
+    for (unsigned mute=0;mute<2;++mute) {
+        usb_flex_global=usb_flex_global_encode(USB_FLEX_CH_SEND,USB_FLEX_CH_OUTPUT,0,1);
+        adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN|
+                          (mute ? LOAD_TUNER : LOAD_REAMP);
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        usb_audio.playback.playing=usb_audio.capture.playing=1;
+        usb_audio.playback.produced=16;
+        for (unsigned i=0;i<16;++i) usb_audio.playback.ready[i]=0xf0001000u;
+        m3_transfer(&master,rx,tx,32);
+        assert(usb_audio.capture.write==16 && usb_audio.playback.consumed==16);
+        for (unsigned i=0;i<16;++i)
+            assert(usb_audio.capture.samples[i]==(mute ? 0 : (40+i)*65537u));
+    }
+    tuner_level=RAMP_FRAMES;
     usb_flex_global=0;
     usb_flex_fade_state[0]=(UsbFlexFade){0};
     usb_flex_fade_state[1]=(UsbFlexFade){0};
