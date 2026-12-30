@@ -193,6 +193,18 @@ def checks(run):
     assert max(abs(run([100, 100, 100, 50]+[100]*4+[2, 2, 2, 1], x))) < 1
 
 
+def nominal_output(run):
+    sys.path.insert(0, str(ROOT/'tests'))
+    from gain_staging import stimulus
+    x = np.asarray(stimulus()[::2])/2**23
+    y = run(DEFAULT, x)
+    # Factory RMS before device Master, HEAVY METAL v5 and BLUES DRIVER v4.
+    target = (-21.67 - 22.47)/2
+    level, peak = db(rms(y)), db(max(abs(y)))
+    print('SDK chord RMS and peak dBFS', round(level, 3), round(peak, 3))
+    assert abs(level-target) < .05 and peak < 0
+
+
 def alias(run):
     for freq in [313, 997, 1999, 3001, 4967, 7001]:
         x = .125*np.sin(2*np.pi*freq*np.arange(2*FS)/FS)
@@ -217,6 +229,7 @@ if __name__ == '__main__':
             print('OS', factor)
             checks(run)
             alias(run)
+        nominal_output(rates[1])
         for drive in (0, 25, 50, 75, 100):
             describe(drive, measures(run([drive, 100, 100]+DEFAULT[3:], stimulus())))
         if args.captures:

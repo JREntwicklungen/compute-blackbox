@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// DARK GLASS v3. Excursions in volts about the DC operating point.
+// DARK GLASS v4. Excursions in volts about the DC operating point.
 // Component numbers refer to Black Mirror VII 1.6. See docs/evidence/dark-glass.
 #include "calibration.h"
 #include "volume.h"
@@ -335,8 +335,9 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         eq=mid_tick(&s->lo,&s->mid[0],eq);
         eq=mid_tick(&s->hi,&s->mid[1],eq);
         // Effective make-up (R29/R28 plus trim), TL074 swing and master.
-        // Match nominal chord RMS after the output limiter, independent of DRIVE.
         float out=swing(2.644f*eq);
-        pcm[0]=pcm[1]=llfx_volts_to_pcm(out*.452f*master);
+        // Post-limiter trim to the RMS midpoint in dB of HEAVY METAL v5
+        // and BLUES DRIVER v4 at factory defaults on the SDK chord.
+        pcm[0]=pcm[1]=llfx_volts_to_pcm(out*.322f*master);
     }
 }

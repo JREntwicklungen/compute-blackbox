@@ -3,10 +3,39 @@
 Mono Drive (FX), 48 kHz, ID `0x44474c31`. Synchronous CPU0, existing
 ABI 1.6, 16-byte snapshot. Bytes 0–11 follow the manifest in order.
 UI 4 supplies the four main dials, centered EQ dials and MORE switches.
-The [v3 package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
-`fea3010632a0f66ecd9602939ad9b93d82e19aca576814fc4dfb83aa39b54e38`.
+The [v4 package](../../../web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+`b1efa05d22d4a60ca5bf3dcf92ba09964f2e4167c247a447221f8f5e86968edd`.
+
+## v4 output level
+
+The final trim changes from 0.452 to 0.322 (−2.946 dB) after limiting.
+It scales the whole output, including BLEND 0. DRIVE, the CMOS feedback
+loop, wet LEVEL, EQ and VOLUME taper are unchanged. Existing snapshots
+keep their values. VOLUME 70 approximates the old output at 50.
+
+Factory settings on the full [SDK stimulus](../../../tests/gain_staging.py)
+(−18 dBFS RMS, 24576 frames, 48 kHz). Host values precede device Master.
+The [regression](verify.py) targets the midpoint in dB of the two pedals.
+
+| LLFX | RMS dBFS | Peak dBFS |
+|---|---:|---:|
+| HEAVY METAL v5, LEVEL 63 | −21.67 | −18.31 |
+| BLUES DRIVER v4, Level 50 | −22.47 | −16.35 |
+| DARK GLASS v3, VOLUME 50 | −19.12 | −9.93 |
+| DARK GLASS v4, VOLUME 50 | −22.07 | −12.87 |
+
+COMPUMULATOR strict on COMPUTE 0.9.6 at 360 MHz, FIXED DMA8, measured
+−3.67, −4.47, −1.12 and −4.07 dB respectively relative to the empty
+chain. Peaks vary with dynamics and BLEND. The analog output level
+cannot be inferred from the uncalibrated NAM files. At the NO CAB
+settings, 50 Hz–8 kHz magnitude MAE without normalization changed from
+2.30 to 2.08 dB. At the estimated Sol settings it increased from 5.22
+to 8.17 dB. Phase and compression thresholds are unchanged.
 
 ## v3 preamp gain
+
+The [v3 package](https://github.com/alexknip-volgastimme/compute-blackbox/blob/82aa784b1b8317674cd5171b2de8703427aeb9dd/web/modules/pedal-effects-v1/dark-glass.llfx) has SHA-256
+`fea3010632a0f66ecd9602939ad9b93d82e19aca576814fc4dfb83aa39b54e38`.
 
 The previous J201 reduction dropped a loaded-drain zero and cancelled the
 bootstrap zero against an assumed C2 pole. Both drawings specify 1 nF.
