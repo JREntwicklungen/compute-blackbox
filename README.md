@@ -182,6 +182,12 @@ TONE3000 downloads require its authorization flow. Imported resources and saved 
 
 COMPUTE is in active development. Hardware testing continues for sustained USB audio, Bluetooth reconnection and demanding combinations of NAM, convolution and spectral effects. Include the firmware version and diagnostic output in issue reports. [Roadmap](docs/ROADMAP.md) · [Bench records](docs/BENCH.md)
 
+## Contributing
+
+Tell us how COMPUTE sounds in your rig, report a bug or share an effect you’ve built. You can contribute without writing code or owning a pedal.
+
+[**Contributing guide**](docs/CONTRIBUTING.md) · [Issues](https://github.com/alexknip-volgastimme/compute-blackbox/issues) · [Pull Requests](https://github.com/alexknip-volgastimme/compute-blackbox/pulls) · [LLFX SDK](sdk/llfx/README.md)
+
 ## Develop for COMPUTE
 
 The repository includes firmware, browser tools, the native LLFX SDK, module sources, host tests and **COMPUMULATOR**, a two-core pi32v2 emulator for packaged firmware, LLFX, DI audio and deadline diagnostics. Distinguish software-model results from physical measurements.
