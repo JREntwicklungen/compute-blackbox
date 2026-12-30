@@ -102,6 +102,56 @@ static void aux_transfer_test(FxInstance *inst)
     usb_stream_set(&usb_audio.playback,48000,0);
     fm1_irq_on();
 }
+// No AUX owner: verify the actual callback, not just the packing helper.
+// No effects/gate, unity master. Capture Output and Send remain pre-return
+// at Post; Pre Output follows the returned signal.
+static void flex_fallback_test(void)
+{
+    fm1_irq_off();
+    int32_t rx[32],tx[32];
+    Master master={.position=50,.target=GAIN_ONE,.gain=GAIN_ONE};
+    for (unsigned i=0;i<16;++i) {
+        rx[2*i]=(40+(int)i)*256;
+        rx[2*i+1]=-(50+(int)i)*256;
+    }
+    for (unsigned post=0;post<2;++post)
+    for (unsigned mode=0;mode<4;++mode)
+    for (unsigned condition=0;condition<4;++condition) {
+        // ready; unavailable return; capture not playing; no Send selected.
+        usb_flex_global=usb_flex_global_encode(condition==3 ? USB_FLEX_CH_DI : USB_FLEX_CH_SEND,
+                                               USB_FLEX_CH_OUTPUT,mode,post);
+        adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN;
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        m3_transfer(&master,rx,tx,32); // retire previous AUX owner
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        usb_audio.capture.playing=condition!=2;
+        usb_audio.playback.playing=1;
+        for (unsigned i=0;i<16;++i)
+            usb_audio.playback.ready[i]=(1000+i)|((0u-2000-i)<<16);
+        usb_audio.playback.produced=condition==1 ? 0 : 16;
+        // Settle any scene ramp before checking output; no synthetic return
+        // is supplied to the ramp, and each scenario starts a fresh stream.
+        scene_arm=scene_left=0;
+        m3_transfer(&master,rx,tx,32);
+        assert(usb_audio.capture.write==16);
+        assert(usb_audio.playback.consumed==(condition==1 ? 0 : 16));
+        for (unsigned i=0;i<16;++i) {
+            unsigned active=condition==0 && mode!=USB_FLEX_RETURN_OFF;
+            int l=active ? (mode==USB_FLEX_RETURN_R ? -2000-(int)i : 1000+(int)i) : 40+(int)i;
+            int r=active ? (mode==USB_FLEX_RETURN_L ? 1000+(int)i : -2000-(int)i) : -50-(int)i;
+            assert((int16_t)usb_audio.capture.samples[i]==40+(int)i);
+            assert((int16_t)(usb_audio.capture.samples[i]>>16)==(post ? 40+(int)i : l));
+            assert(pcm24(tx[2*i])==l*256 && pcm24(tx[2*i+1])==r*256);
+        }
+    }
+    usb_flex_global=0;
+    adaptive_services=0;
+    usb_stream_set(&usb_audio.capture,48000,0);
+    usb_stream_set(&usb_audio.playback,48000,0);
+    fm1_irq_on();
+}
 static int test_aux_resources(const char *file)
 {
     UsbStream stream={0};
@@ -142,6 +192,7 @@ static int test_aux_resources(const char *file)
     assert(fx_toggle(0)==FX_AUX_BUSY);
     assert(!chain_remove(1) && !fx_aux_routes());
     assert(!chain_remove(0));
+    flex_fallback_test();
     assert(!fx_install(bytes,n,1,0));
     puts("PASS AUX graph ownership, mode selection, bypass, parallel, instance version and rollback");
     return 0;

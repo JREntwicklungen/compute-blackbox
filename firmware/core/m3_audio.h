@@ -94,7 +94,7 @@ static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
     }
     if (load&LOAD_OUT) {
         if (usb_flex_global_enabled(usb_flex_global)) load|=LOAD_FLEX_RETURN;
-        load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
+        else load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
     }
     return load;
 }
@@ -383,12 +383,18 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         routes=update_aux(previous);
     unsigned flex=(processed_load&(LOAD_IN|LOAD_FLEX_CAPTURE))==(LOAD_IN|LOAD_FLEX_CAPTURE) &&
                   usb_flex_global_enabled(usb_flex_global);
+    unsigned flex_ret=(processed_load&(LOAD_OUT|LOAD_FLEX_RETURN))==(LOAD_OUT|LOAD_FLEX_RETURN) &&
+        usb_flex_global_enabled(usb_flex_global) && !(processed_load&LOAD_REAMP);
+    unsigned ret_mode=usb_flex_global_return(usb_flex_global);
+    unsigned post=usb_flex_global_post(usb_flex_global);
+    unsigned selected_send=0;
     const int32_t *gate_tap=raw;
     unsigned flex_native=1u<<USB_FLEX_CH_DI;
     if (flex) {
         unsigned l=usb_flex_global_channel(usb_flex_global,0);
         unsigned r=usb_flex_global_channel(usb_flex_global,1);
         unsigned send=l==USB_FLEX_CH_SEND || r==USB_FLEX_CH_SEND;
+        selected_send=send;
         unsigned gate_needed=l==USB_FLEX_CH_GATE || r==USB_FLEX_CH_GATE ||
             (send && !(routes&1) && !usb_flex_global_post(usb_flex_global));
         if (gate_needed && rx!=raw) {
@@ -397,6 +403,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         } else flex_native|=1u<<USB_FLEX_CH_GATE;
         if (!send) { aux_slice.send=NULL; aux_slice.send_valid=0; }
     }
+    // The automatic loop is recording-safe: a selected, running Send
+    // and an actual return packet are required to replace local audio.
+    unsigned fallback=flex_ret && !routes && selected_send &&
+        usb_audio.capture.playing && !usb_audio.capture.recover &&
+        ret_mode!=USB_FLEX_RETURN_OFF && !(processed_load&LOAD_TUNER);
     if (!flex && !(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
 #endif
     if (processed_load & LOAD_IN)
@@ -405,7 +416,12 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_WET
         {
 #if COMPUTE_M7
-            if (routes&2) {
+            if (flex_ret && !(routes&2)) {
+                if (!fallback || !post) {
+                    if (usb_take_ready(&usb_audio.playback, fallback ? packet : NULL,frames) && fallback &&
+                        usb_flex_unpack_return(tx,packet,frames,ret_mode)) rx=tx;
+                }
+            } else if (routes&2) {
                 if (usb_take_ready(&usb_audio.playback,packet,frames)) {
                     if ((processed_load&LOAD_FLEX_RETURN) &&
                         usb_flex_global_enabled(usb_flex_global)) {
@@ -422,7 +438,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
                 }
             } else if (processed_load&LOAD_INPUT_MIX)
                 rx=usb_mix_pcm(rx,tx,packet,frames,1);
-            else if (!(processed_load&LOAD_OUTPUT_MIX))
+            else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
                 usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
 #else
             usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
@@ -491,6 +507,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
         usb_push(&usb_audio.capture,packet,frames);
     }
+    // Post loop must capture before consuming its return, never feed
+    // the returned sample straight back into the same USB Send.
+    if (fallback && post && usb_take_ready(&usb_audio.playback,packet,frames) &&
+        usb_flex_unpack_return(tx,packet,frames,ret_mode)) rx=tx;
     if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
         rx=usb_output(raw,rx,tx,packet,frames,routes);
     }

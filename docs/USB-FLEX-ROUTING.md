@@ -85,3 +85,16 @@ Tests extend the actual m3_transfer callback matrix to all 16 capture x 4
 return combinations on serial and parallel topology. The provisional
 8 us/16 frames return budget is not a measurement. Shared Pre/Post fallback
 return, transition smoothing, persistence and native qualification remain open.
+
+## Automatic fallback increment
+
+Without an active AUX owner, the explicit global return selects the same
+Pre/Post boundary as Send. The fallback replaces local audio only when
+Send is selected, capture is playing and not recovering, and a return
+packet is ready. Off, absent return, tuner and recording-only bypass.
+An active SEND-only block never gains a second return at another boundary.
+Post capture is before playback; Pre captures the original send and the
+processed returned signal independently. Reamp has its dedicated path.
+Host tests cover no-owner Pre/Post, all return modes, missing return,
+non-playing capture and no Send selection. This initial fallback switches
+at slice boundaries; click-free transition and native budget remain open.
