@@ -53,6 +53,42 @@ static void aux_transfer_test(FxInstance *inst)
             }
         }
     }
+    // Real callback with asymmetric AUX capture, gate disabled, mono source
+    // assignments. Keep legacy return behavior until the return increment.
+    fx_put(inst->image,inst->value,0,0);
+    for (unsigned l=0;l<4;++l) for (unsigned r=0;r<4;++r) {
+        usb_flex_global=usb_flex_global_encode(l,r,USB_FLEX_RETURN_STEREO,0);
+        for (unsigned i=0;i<16;++i) {
+            rx[2*i]=(40+(int)i)*256;
+            rx[2*i+1]=-(50+(int)i)*256;
+        }
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        adaptive_services=LOAD_IN|LOAD_OUT|LOAD_FLEX_CAPTURE;
+        aux_frames_seen=0;
+        m3_transfer(&master,rx,tx,16);
+        usb_stream_set(&usb_audio.capture,48000,1);
+        usb_stream_set(&usb_audio.playback,48000,1);
+        usb_audio.playback.playing=usb_audio.capture.playing=1;
+        for (unsigned i=0;i<16;++i)
+            usb_audio.playback.ready[i]=(1000+i)|((0u-2000-i)<<16);
+        usb_audio.playback.produced=16;
+        aux_frames_seen=0;
+        m3_transfer(&master,rx,tx,32);
+        assert(aux_frames_seen==16 && usb_audio.playback.consumed==16 &&
+               usb_audio.capture.write==16);
+        for (unsigned i=0;i<16;++i) {
+            int left[]={40+(int)i,123+(int)i,1000+(int)i,40+(int)i};
+            int right[]={-50-(int)i,-321-(int)i,-2000-(int)i,-50-(int)i};
+            // Parallel mixing/scene correction can alter output; check
+            // immutable DI, gate and actual AUX send on both topologies.
+            if (l!=USB_FLEX_CH_OUTPUT)
+                assert((int16_t)usb_audio.capture.samples[i]==left[l]);
+            if (r!=USB_FLEX_CH_OUTPUT)
+                assert((int16_t)(usb_audio.capture.samples[i]>>16)==(l==r ? right[r] : left[r]));
+        }
+    }
+    usb_flex_global=0;
     inst->process=saved;
     adaptive_services=0;
     usb_stream_set(&usb_audio.capture,48000,0);

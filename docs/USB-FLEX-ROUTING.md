@@ -61,3 +61,16 @@ settings and 16 capture combinations are covered by the host contract.
 No LLP/scene fields change. USBMASCHINE placement and scene activation
 remain per preset/scene. This byte is a logical encoding only: persistent
 storage, editor and production audio integration are not yet wired.
+
+## Production capture increment
+
+The callback now has an opt-in global capture path, guarded by a committed
+LOAD_FLEX_CAPTURE service. Gate snapshot is one stereo slice (128 bytes),
+only copied when selected or needed for a Pre fallback. Capture is pushed
+once, after output EQ, before output monitoring. Legacy configuration zero
+retains legacy routing. Active AUX send is only exposed when selected;
+return mapping, fallback replacement, persistence and user-facing setter
+remain unimplemented. A provisional 16 us per 16 frames budget is added
+for the flexible capture path pending native measurements. Host AUX tests
+exercise capture selections via m3_transfer; output exactness, enabled gate,
+no-owner fallback and reamp/tuner interactions require further tests.

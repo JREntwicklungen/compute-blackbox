@@ -1,0 +1,21 @@
+name: USB flexible audio host integration
+on:
+  push:
+    branches: ['feature/usb-flex-routing']
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned native toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Host AUX and firmware regression suite
+        run: make --old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx m8-test
