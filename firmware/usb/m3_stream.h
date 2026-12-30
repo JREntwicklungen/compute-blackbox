@@ -8,7 +8,6 @@
 static struct {
     UsbAsrcBlock capture, playback;
     volatile unsigned done;
-    unsigned inflight;
 } usb_batch __attribute__((aligned(32)));
 
 static void usb_render_batch(uint32_t unused)
@@ -31,7 +30,7 @@ static int usb_worker_available(void)
 {
 #if COMPUTE_M7
     // A long IR has a deadline on the next phase even between mailbox jobs.
-    if (nam_lane.owner || spl.long_on || spl.pending) return 0;
+    if (nam_lane.reserved || nam_lane.owner || spl.long_on || spl.pending) return 0;
 #endif
     return !wet.owner && !wet.inflight && worker_online() && !worker_busy();
 }
@@ -44,14 +43,14 @@ static void usb_pump_asrc(void)
         usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, usb_audio.capture.enabled);
     if (usb_audio.playback.recover)
         usb_stream_set(&usb_audio.playback, usb_audio.playback.rate, usb_audio.playback.enabled);
-    if (usb_batch.inflight) {
+    if (usb_asrc_inflight) {
         worker_sync();
         if (!usb_batch.done && worker_busy()) return;
         worker_sync();
         // If the worker was retired mid-job, its immutable window can be retried.
         if (!usb_batch.done) usb_render_batch(0);
         usb_finish_batch();
-        usb_batch.inflight = 0;
+        usb_asrc_inflight = 0;
     }
 
     if (adaptive_busy || !m3_available()) return;
@@ -75,9 +74,9 @@ static void usb_pump_asrc(void)
     // ALNK may have reserved the worker while TIMER5 prepared the batch.
     fm1_irq_off();
     if (usb_worker_available())
-        usb_batch.inflight = worker_submit(usb_render_batch, 0);
+        usb_asrc_inflight = worker_submit(usb_render_batch, 0);
     fm1_irq_on();
-    if (usb_batch.inflight) ++usb_cpu1_batches;
+    if (usb_asrc_inflight) ++usb_cpu1_batches;
     else {
         ++usb_cpu0_batches;
         usb_render_batch(0);

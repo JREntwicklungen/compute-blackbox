@@ -196,6 +196,19 @@ static void test_nam_lane(const char *file)
     assert(!strcmp(plan_graph(&g,0,-1,90).reason,"Second NAM active"));
     g.enabled=1;
     int32_t pcm[16]={0};
+    // TIMER5 won the mailbox just before the scene enabled NAM. The
+    // first ALNK slice must not turn that into a permanent NAM failure.
+    assert(usb_worker_available());
+    usb_batch.capture.count=usb_batch.playback.count=0;
+    usb_asrc_inflight=worker_submit(usb_render_batch,0);
+    assert(usb_asrc_inflight);
+    nam_lane.reserved=1;
+    nam_process(inst,pcm,8);
+    assert(!nam_lane.owner && !nam_lane.jobs && !nam_lane.failed && !nam_lane.misses);
+    run_job();
+    assert(!usb_worker_available());
+    usb_pump_asrc();
+    assert(!usb_asrc_inflight);
     nam_process(inst,pcm,8);
     assert(worker_busy() && nam_lane.jobs==1);
     // Keep CPU1 busy past its deadline. IRQ must return without recycling

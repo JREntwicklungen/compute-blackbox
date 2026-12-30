@@ -16,7 +16,7 @@ enum { LOAD_EFFECTS = 0 };
 #include "master_eq.h"
 #include "aux_audio.h"
 #include "usb_flex_routing.h"
-// Zero preserves legacy behavior; foreground publication is a later increment.
+// Zero preserves legacy routing. Only foreground publishes while streams are idle.
 static uint8_t usb_flex_global;
 static UsbFlexFade usb_flex_fade_state[2];
 static LlfxAuxAudio aux_slice;
@@ -72,6 +72,11 @@ static uint8_t usb_return;
 #endif
 static Tuner tuner;
 static UsbAudio usb_audio;
+#if COMPUTE_WET
+// TIMER5 publishes this with IRQs masked. ALNK can observe an ASRC job
+// submitted just before a foreground transition to a NAM graph.
+static volatile unsigned usb_asrc_inflight;
+#endif
 // Audio callback owns the fade. Its 0..128 level fits signed 24-bit PCM
 // multiplication in int32_t and reaches both endpoints exactly.
 static int tuner_level = RAMP_FRAMES;

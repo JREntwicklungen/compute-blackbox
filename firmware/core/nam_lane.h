@@ -3,7 +3,7 @@
 // writes the return bank. Never reuse it, the image or state before completion.
 static struct {
     FxInstance *owner, *job;
-    uint8_t params[10], split, bank, valid, reset;
+    uint8_t params[10], split, bank, valid, reset, reserved;
     const char *volatile failed;
     int32_t pcm[16];
     volatile unsigned tail_ticks, done;
@@ -51,6 +51,7 @@ static void nam_worker(unsigned ignored)
 
 static void nam_detach(void)
 {
+    nam_lane.reserved=0;
     nam_lane.owner=0;
     nam_lane.valid=0;
     // A worker still finishing the last suffix pins its instance via fx_reserved.
@@ -64,6 +65,10 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
     // CPU1 a shorter suffix there. DMA8 can use the full inter-IRQ window.
     unsigned floor=frames>8 ? NAM_LARGE_SPLIT : 1;
     if (nam_lane.owner!=inst) {
+        // A USB job accepted before the graph commit still owns CPU1.
+        // Leave this input untouched and retry on the next slice. Do not
+        // advance a prefix that cannot submit its matching suffix.
+        if (usb_asrc_inflight && worker_busy()) return;
         // A retired optional analysis job may still own the mailbox.
         if (FX_SPL2 && spl.running) {
             split_reap();
