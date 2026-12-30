@@ -53,3 +53,19 @@ jobs:
           path: quick-build/
           if-no-files-found: error
           retention-days: 14
+      - name: Compare legacy and Flex PCM before full qualification
+        if: github.ref == 'refs/heads/feature/usb-hardware-debug'
+        run: |
+          PYTHONPATH=tests python3 - <<'PY'
+          from usb_di_wet_compumulator import compare_capture, Path
+          failed = False
+          for profile in ('m12-unified', 'm12-modern'):
+              root = Path('build', profile).resolve()
+              rows = []
+              compare_capture(next(root.glob('*.fwsc')), root, rows)
+              if not all(row['passed'] for row in rows):
+                  print('PCM comparison failed for', profile)
+                  failed = True
+          if failed:
+              raise SystemExit(1)
+          PY

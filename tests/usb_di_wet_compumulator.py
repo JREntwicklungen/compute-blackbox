@@ -134,6 +134,40 @@ def run(fw, root, case, *, extended=False, flex=None):
     print("USB MATRIX:", json.dumps(row), flush=True)
     return row
 
+def compare_capture(firmware, root, rows):
+    # Same firmware and DI, independently booted legacy and persisted
+    # Flex routes. No host return enters either reference signal.
+    for rate in (44100,48000):
+        for graph in ("dry","nam-cab"):
+            case=(graph,16,rate,"capture",3)
+            reference=run(firmware,root,case)
+            flex=run(firmware,root,case,flex=0xb8)
+            rows.extend([reference,flex])
+            if reference["passed"] and flex["passed"]:
+                def pcm(row):
+                    return (root/row["case"]/"usb.wav").read_bytes()
+                legacy, routed = pcm(reference), pcm(flex)
+                if reference["output"]!=flex["output"] or legacy!=routed:
+                    flex.update(passed=False,error="DI + Output differs from legacy DI + WET")
+                    import wave, io, struct
+                    def channels(blob):
+                        with wave.open(io.BytesIO(blob), "rb") as wav:
+                            assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (2, 2, rate)
+                            return list(struct.iter_unpack("<hh", wav.readframes(wav.getnframes())))
+                    a, b = channels(legacy), channels(routed)
+                    diff = {"case": flex["case"], "frames": [len(a), len(b)],
+                            "analog_equal": reference["output"] == flex["output"],
+                            "wav_equal": legacy == routed}
+                    for ch, label in enumerate(("di", "wet")):
+                        changes = [(i, x[ch], y[ch]) for i, (x, y) in enumerate(zip(a, b))
+                                   if x[ch] != y[ch]]
+                        diff[label] = {"first_frame_legacy_flex": changes[0] if changes else None,
+                                       "different_common_frames": len(changes),
+                                       "peak_delta": max((abs(x-y) for _, x, y in changes), default=0)}
+                    flex["comparison"] = diff
+                    print("USB PCM DIFFERENCE:", json.dumps(diff), flush=True)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware",type=Path)
@@ -162,37 +196,7 @@ def main():
         rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root,c),cases[1:]))
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root/"extended",c,extended=True),extended_cases))
-    # Same firmware and DI, independently booted legacy and persisted
-    # Flex routes. No host return enters either reference signal.
-    for rate in (44100,48000):
-        for graph in ("dry","nam-cab"):
-            case=(graph,16,rate,"capture",3)
-            reference=run(args.firmware.resolve(),root,case)
-            flex=run(args.firmware.resolve(),root,case,flex=0xb8)
-            rows.extend([reference,flex])
-            if reference["passed"] and flex["passed"]:
-                def pcm(row):
-                    return (root/row["case"]/"usb.wav").read_bytes()
-                legacy, routed = pcm(reference), pcm(flex)
-                if reference["output"]!=flex["output"] or legacy!=routed:
-                    flex.update(passed=False,error="DI + Output differs from legacy DI + WET")
-                    import wave, io, struct
-                    def channels(blob):
-                        with wave.open(io.BytesIO(blob), "rb") as wav:
-                            assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (2, 2, rate)
-                            return list(struct.iter_unpack("<hh", wav.readframes(wav.getnframes())))
-                    a, b = channels(legacy), channels(routed)
-                    diff = {"case": flex["case"], "frames": [len(a), len(b)],
-                            "analog_equal": reference["output"] == flex["output"],
-                            "wav_equal": legacy == routed}
-                    for ch, label in enumerate(("di", "wet")):
-                        changes = [(i, x[ch], y[ch]) for i, (x, y) in enumerate(zip(a, b))
-                                   if x[ch] != y[ch]]
-                        diff[label] = {"first_frame_legacy_flex": changes[0] if changes else None,
-                                       "different_common_frames": len(changes),
-                                       "peak_delta": max((abs(x-y) for _, x, y in changes), default=0)}
-                    flex["comparison"] = diff
-                    print("USB PCM DIFFERENCE:", json.dumps(diff), flush=True)
+    compare_capture(args.firmware.resolve(), root, rows)
     (root/"matrix.json").write_text(json.dumps(rows,indent=2))
     print("USB MATRIX SUMMARY:",sum(r["passed"] for r in rows),"/",len(rows),flush=True)
     if not all(r["passed"] for r in rows): raise SystemExit(1)
