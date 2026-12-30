@@ -114,11 +114,14 @@ jobs:
             build/agent-checks/**/resources.json
             build/agent-checks/**/native-diagnostics/*
             build/agent-checks/**/report.json
+            build/agent-checks/**/matrix.json
+            build/agent-checks/**/di-wet-*/*.log
           if-no-files-found: warn
 
+      # Experimental NAM/USB admission bypass must never deploy.
       - name: Stage checked experimental site
         id: stage_pages
-        if: ${{ success() && github.ref == 'refs/heads/feature/usb-dry-wet' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (env.SUITE == 'auto' || env.SUITE == 'full') && env.PROFILE == 'm12-unified' && env.BASE_PROFILE == 'm12-unified' && steps.plan.outputs.system == 'true' }}
+        if: ${{ false && success() && github.ref == 'refs/heads/feature/usb-dry-wet' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (env.SUITE == 'auto' || env.SUITE == 'full') && env.PROFILE == 'm12-unified' && env.BASE_PROFILE == 'm12-unified' && steps.plan.outputs.system == 'true' }}
         shell: bash
         run: |
           sh tools/build.sh m12-pair

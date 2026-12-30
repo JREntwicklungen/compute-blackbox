@@ -159,6 +159,8 @@ def capture(args):
                 library_modules,
                 scenario.integer(script.get("dsp_limit",90),50,90),
                 llp6=modern_bank,
+                usb_send=scenario.integer(script.get("usb_send",0),0,3),
+                usb_return=scenario.integer(script.get("usb_return",0),0,2),
             )
             if product in (b"BlackBox_976",b"BlackBox_977"):
                 from fixture import lib6_fixture
