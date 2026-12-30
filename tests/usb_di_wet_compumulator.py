@@ -15,16 +15,18 @@ from fixture import prepare, lib6_fixture
 
 
 def run(fw, out, rate, dma, send):
-    out.mkdir(parents=True, exist_ok=True)
+    inputs = out / "inputs"
+    inputs.mkdir(parents=True, exist_ok=True)
+    out = out / "capture"
     names = ["NAM-DUAL.llfx", "CAB-IR.llfx"]
     modules = [MODULES / name for name in names]
-    nor = out / "preset.nor"
+    nor = inputs / "preset.nor"
     nor.write_bytes(lib6_fixture(prepare(
         modules, dma, parameters={"1": {"Long": 0}},
         ir=MODULES / "ir/Atlanta.llir", llp6=True,
         usb_send=send, usb_return=2,
     ), llp6=True))
-    spec = out / "scenario.json"
+    spec = inputs / "scenario.json"
     # --nor supplies the preset; no scenario layout overrides.
     spec.write_text(json.dumps({
         "usb_attach_ms": 2200,
