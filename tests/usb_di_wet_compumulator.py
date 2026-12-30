@@ -83,7 +83,19 @@ def run(fw, root, case, *, extended=False, flex=None):
                        "usb_audio.playback.enabled")},
                    cpu1=r["cpu1_scheduled_percent"],
                    cpu1_work=r.get("cpu1_outside_dispatcher_percent"))
+        # ALNK can preempt TIMER5. Existing firmware counters exclude
+        # nested audio time. T4 is 24 MHz (hardware/bsp/fm1_time.h).
+        duration = r["capture_ticks"] / r["ticks_per_second"]
+        if duration:
+            row["irq_load_pct"] = {k: round(((a[k]-b[k]) & 0xffffffff) / (240000*duration), 3)
+                                   for k in ("cpu_audio_ticks", "cpu_timer_ticks") if k in a and k in b}
+        row["schedule"] = {k: [b[k], a[k]] for k in (
+            "foreground_max_ticks", "nam_lane.split", "usb_fault_hold", "usb_capture_stalls",
+            "usb_batch.cpu0_batches", "usb_batch.cpu1_batches", "usb_audio.capture.epoch",
+            "usb_audio.capture.step", "usb_audio.capture.phase", "usb_audio.clock.observed_frames",
+            "usb_audio.clock.observed_ms") if k in a and k in b}
         check(r)
+        assert not a.get("usb_fault_hold", 0), "USB isolated during qualification"
         assert not proc.returncode, "simulator failed"
         assert r["last_dma_frames"] == r["peak_dma_frames"] == dma, "DMA changed"
         assert all(a.get(k)==v for k,v in expected.items()), "routing/graph mismatch"
@@ -164,6 +176,16 @@ def compare_capture(firmware, root, rows):
                         diff[label] = {"first_frame_legacy_flex": changes[0] if changes else None,
                                        "different_common_frames": len(changes),
                                        "peak_delta": max((abs(x-y) for _, x, y in changes), default=0)}
+                    # Same valid MID2 record, only routing disabled. Distinguish
+                    # boot timing from route cost without changing either gate.
+                    control=run(firmware,root,case,flex=0x38)
+                    if control["passed"]:
+                        data=pcm(control)
+                        diff["disabled_mid2"] = {
+                            "matches_legacy_usb": data==legacy,
+                            "matches_flex_usb": data==routed,
+                            "matches_legacy_analog": control["output"]==reference["output"],
+                            "matches_flex_analog": control["output"]==flex["output"]}
                     flex["comparison"] = diff
                     print("USB PCM DIFFERENCE:", json.dumps(diff), flush=True)
 

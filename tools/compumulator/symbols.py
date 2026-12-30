@@ -23,6 +23,10 @@ guitar_route.align8 guitar_route.align_suspended fx_live.enabled fx_live.paralle
 wet_fft_buffer wet_fft_failed wet_fft_job.start wet_fft_job.ticks
 spl.long_on spl.bound spl.ir_slot spl.ir_generation spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 send_gated usb_return usb_flex_global usb_cpu0_batches usb_cpu1_batches usb_batch.cpu0_batches usb_batch.cpu1_batches
+cpu_audio_ticks cpu_timer_ticks usb_fault_hold usb_capture_stalls
+usb_audio.clock.observed_frames usb_audio.clock.observed_ms
+usb_audio.capture.epoch usb_audio.capture.step usb_audio.capture.phase usb_audio.capture.write usb_audio.capture.read
+usb_audio.playback.epoch usb_audio.playback.step usb_audio.playback.phase
 usb_audio.capture.rate usb_audio.playback.rate usb_audio.capture.enabled usb_audio.playback.enabled
 usb_audio.capture.underruns usb_audio.capture.overruns usb_audio.playback.underruns usb_audio.playback.overruns
 """.split()
