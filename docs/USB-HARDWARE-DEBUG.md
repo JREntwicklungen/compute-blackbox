@@ -136,3 +136,13 @@ failed. All 120 reports were present. The worst control peak was
 maximum was 13.6490 µs with 32 bytes of panel padding. No candidate met
 the limits. There were no PCM hash differences in those phase windows.
 No linker padding was adopted.
+
+Final [engineering job for 6831a8ff](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202662/job/163455968084)
+completed with five failures (two timing comparisons, memory, both USB
+matrices). Legacy and Modern each passed 49/51. All individual scenarios
+passed before the cross-run equality check. All four analog hashes per
+profile matched, but two of four USB WAV pairs per profile differed.
+The previous log printed rows before comparison, so neither the affected
+rates nor the magnitude or cause can be inferred. Subsequent runs report
+frame counts and per-channel first difference and peak delta without
+waiving byte equality. Do not equate this mismatch with the audible beep.
