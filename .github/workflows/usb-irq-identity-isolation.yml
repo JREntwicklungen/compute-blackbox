@@ -1,0 +1,62 @@
+name: USB IRQ isolated identity qualification
+on:
+  push:
+    branches: ['feature/usb-irq-profiler']
+    paths: ['tools/irq-identity-candidate/**','.github/workflows/usb-irq-identity-isolation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Toolchain
+        run: |
+          if [ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" ]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Test isolated identity across four revision IDs
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          out="$root/build/identity-isolation"
+          mkdir -p "$out"
+          src="$RUNNER_TEMP/identity-source"
+          git worktree add --detach "$src" 9d4e781d54ff7942ca77b384cdffd8b901785e23
+          cp -R tools/irq-identity-candidate/firmware/. "$src/firmware/"
+          for id in 868b796a4103 9d4e781d54ff 0123456789ab fedcba987654; do
+            git -C "$src" restore tools/build.sh
+            python3 tools/irq_build_id.py override "$src/tools/build.sh" "$id"
+            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            fw=("$src"/build/m12-unified/*.fwsc)
+            test "${#fw[@]}" = 1
+            sh tools/compumulator.sh run --mode strict --dma 16 --irq-profile --firmware "${fw[0]}" --out "$out/$id"
+            python3 tools/irq_layout_sizes.py "$src/build/m12-unified" > "$out/$id/sizes.json"
+            cp "$src/build/m12-unified/compute.map" "$out/$id/"
+            python3 - "$out/$id" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          r=json.loads((p/"report.json").read_text())
+          rows=json.loads((p/"irq-profile-symbols.json").read_text())
+          worst=max(rows,key=lambda x:x["ticks"])
+          print("ISOLATION:",p.name,json.dumps({"irq":r["irq_peak_us"],"cpu0":r["cpu0_irq_percent"],"cpu1":r["cpu1_scheduled_percent"],"pcm":r["output_sha256"],"sizes":json.loads((p/"sizes.json").read_text()),"misses":worst["misses"]}))
+          PY
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-build-identities
+          path: build/identity-isolation/
+          retention-days: 7
