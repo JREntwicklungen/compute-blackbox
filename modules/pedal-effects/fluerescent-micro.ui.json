@@ -4,7 +4,7 @@
     "PATTERN", "START/STOP", "SWING", "LEVEL",
     {"title": "SOUND", "fields": ["BD PITCH", "BD DECAY", "SD PITCH", "SD DECAY"]}
   ],
-  "setup": {"fields": ["BUTTON", "FOOT SOURCE", "FOOT CC", "PREV BEAT", "NEXT BEAT"]},
+  "setup": {"fields": ["BUTTON", "FOOT SOURCE", "FOOT CC", "PREV BEAT", "NEXT BEAT", "AUTOSTART"]},
   "controls": {
     "SWING": {"widget": "slider"},
     "LEVEL": {"widget": "slider"},

@@ -1,6 +1,6 @@
 {
   "id": "0x464c4d43",
-  "version": 4,
+  "version": 5,
   "name": "FLÜRESCENT MICRO",
   "lcd_name": "FLURESCENT MICRO",
   "category": "FX",
@@ -10,16 +10,19 @@
   "state_bytes": 480,
   "latency_frames": 0,
   "host_controls": true,
+  "retain_bypass_state": true,
   "audio_headroom": true,
   "optimize": "speed",
   "shared_tables": true,
   "no_jump_tables": true,
   "parameters": [
-    {"name": "PATTERN", "min": 1, "max": 20, "default": 1, "step": 1, "bits": 8, "choices": [
-      "01 Straight", "02 Rock", "03 Shuffle", "04 Blues", "05 Disco",
-      "06 Funk", "07 Break", "08 Hip-Hop", "09 Electro", "10 Motorik",
-      "11 Minimal", "12 Reggae", "13 Dub", "14 Bossa", "15 Samba",
-      "16 Waltz", "17 Blues6/8", "18 Folk 6/8", "19 Odd 5/4", "20 Odd 7/8"
+    {"name": "PATTERN", "min": 1, "max": 30, "default": 1, "step": 1, "bits": 8, "choices": [
+      "01 Straight", "02 Rock", "03 HardRock", "04 Punk", "05 HalfTime",
+      "06 Stoner", "07 D-Beat", "08 Thrash", "09 DoubleBD", "10 Blast",
+      "11 Bleep", "12 Shuffle", "13 Blues", "14 Swing", "15 Funk",
+      "16 Break", "17 DnB", "18 Hip-Hop", "19 Disco", "20 Electro",
+      "21 Motorik", "22 Reggae", "23 Dub", "24 Bossa", "25 Samba",
+      "26 Waltz", "27 Blues6/8", "28 Folk 6/8", "29 Odd 5/4", "30 Odd 7/8"
     ]},
     {"name": "START/STOP", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "choices": ["RELEASE", "PRESS"]},
     {"name": "SWING", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8},
@@ -37,6 +40,7 @@
     {"name": "BUTTON", "lcd_name": "LATCH", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "unit": "pedal_hold"},
     {"name": "PREV BEAT", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "choices": ["RELEASE", "PRESS"]},
     {"name": "NEXT BEAT", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "choices": ["RELEASE", "PRESS"]},
+    {"name": "AUTOSTART", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 8, "choices": ["OFF", "ON"]},
     {"name": "FOOT SOURCE", "min": 0, "max": 3, "default": 0, "step": 1, "choices": ["LOCAL", "MIDI", "BOTH", "OFF"]},
     {"name": "FOOT CC", "min": 0, "max": 127, "default": 0, "step": 1}
   ],
@@ -44,7 +48,8 @@
     "stable": {
       "PATTERN": [0, 5], "START/STOP": [5, 2], "SWING": [7, 7], "LEVEL": [14, 7],
       "BD PITCH": [21, 5], "BD DECAY": [26, 8], "SD PITCH": [34, 5], "SD DECAY": [39, 8], "BUTTON": [47, 2],
-      "FOOT SOURCE": [49, 3], "FOOT CC": [52, 8], "PREV BEAT": [60, 2], "NEXT BEAT": [62, 2]
+      "FOOT SOURCE": [49, 3], "FOOT CC": [52, 8], "PREV BEAT": [60, 2], "NEXT BEAT": [62, 2],
+      "AUTOSTART": [64, 2]
     }
   }
 }

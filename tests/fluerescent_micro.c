@@ -45,9 +45,9 @@ int fluerescent_running(const void *state)
 #include <stdlib.h>
 #include <string.h>
 
-static void defaults(uint8_t p[LLFX_PROCESS_BYTES])
+static void defaults(uint8_t p[LLFX_RECALL_PORT_BYTES])
 {
-    memset(p, 0, LLFX_PROCESS_BYTES);
+    memset(p, 0, LLFX_RECALL_PORT_BYTES);
     p[PATTERN] = 1;
     p[LEVEL] = 100;
     p[BD_PITCH] = p[SD_PITCH] = 12;
@@ -58,7 +58,7 @@ static void defaults(uint8_t p[LLFX_PROCESS_BYTES])
 static void dry_and_controls(void)
 {
     Micro s = {0};
-    uint8_t p[LLFX_PROCESS_BYTES];
+    uint8_t p[LLFX_RECALL_PORT_BYTES];
     int32_t dry[] = {12345, -54321, -3544321, 2376};
     int32_t audio[4];
     defaults(p);
@@ -98,7 +98,7 @@ static void dry_and_controls(void)
 static void momentary_controls(void)
 {
     Micro s = {0};
-    uint8_t p[LLFX_PROCESS_BYTES];
+    uint8_t p[LLFX_RECALL_PORT_BYTES];
     defaults(p);
     p[BUTTON] = 1;
     p[LLFX_FOOT_PRESSES] = 255;
@@ -109,19 +109,19 @@ static void momentary_controls(void)
     transport_control(&s, p, 0);
     p[PREV_BEAT] = 1;
     for (unsigned i = 0; i < 32; ++i) transport_control(&s, p, 0);
-    assert(!s.running && s.transport.selected == 19);
+    assert(!s.running && s.transport.selected == 29);
     p[PREV_BEAT] = 0;
     ++p[LLFX_FOOT_PRESSES];
     transport_control(&s, p, 0);
-    assert(s.running && s.transport.active == 19);
+    assert(s.running && s.transport.active == 29);
     p[NEXT_BEAT] = 1;
     for (unsigned i = 0; i < 32; ++i) transport_control(&s, p, 0);
-    assert(s.running && s.transport.selected == 0 && s.transport.active == 19);
+    assert(s.running && s.transport.selected == 0 && s.transport.active == 29);
     p[NEXT_BEAT] = 0;
     transport_control(&s, p, 0);
     p[NEXT_BEAT] = 1;
     transport_control(&s, p, 0);
-    assert(s.transport.selected == 1 && s.transport.active == 19);
+    assert(s.transport.selected == 1 && s.transport.active == 29);
     p[NEXT_BEAT] = 0;
     p[PATTERN] = 7;
     transport_control(&s, p, 0);
@@ -145,7 +145,7 @@ static void momentary_controls(void)
 static void timing(void)
 {
     const MicroTables *tables = micro_tables();
-    enum { BPM = 137, BARS = 101 };
+    enum { BPM = 137, BARS = 10000 };
     for (unsigned index = 0; index < COUNT(tables->factory_patterns); ++index) {
         const Meter *m = &tables->factory_patterns[index].meter;
         Micro s = {.transport = {.active = index, .selected = index, .swing = 100}};
@@ -159,7 +159,7 @@ static void timing(void)
         assert(grouped == m->steps_per_bar && grouped * m->bars <= MAX_STEPS);
         for (unsigned k = 1; k <= grouped; ++k)
             assert(step_phase(m, k, 100) > step_phase(m, k - 1, 100));
-        unsigned frames = 0;
+        uint64_t frames = 0;
         for (unsigned bar = 0; bar <= BARS; ++bar) {
             unsigned steps = bar == BARS ? 1 : m->steps_per_bar;
             for (unsigned i = 0; i < steps; ++i) {
@@ -168,7 +168,7 @@ static void timing(void)
                 s.transport.phase += n * (2 * BPM);
                 schedule(tables, &s);
                 if (i == 0) {
-                    unsigned exact = (bar * bar_ticks + 2 * BPM - 1) / (2 * BPM);
+                    uint64_t exact = ((uint64_t)bar * bar_ticks + 2 * BPM - 1) / (2 * BPM);
                     assert(frames == exact);
                 }
             }
@@ -186,10 +186,146 @@ static void timing(void)
     }
 }
 
+static void autostart(void)
+{
+    for (unsigned block = 8; block <= 16; block *= 2) {
+        Micro s = {0};
+        uint8_t p[LLFX_RECALL_PORT_BYTES];
+        int32_t first[32] = {0}, out[32] = {0};
+        defaults(p);
+        p[AUTOSTART] = p[START_STOP] = 1;
+        p[PATTERN] = 20;
+        p[LLFX_BPM] = 137;
+        llfx_process(&s, p, first, block);
+        assert(s.running && s.transport.active == 19 && s.transport.phase == block * 137);
+        assert(s.transport.step == 1 && !s.transport.bar && s.voice[KICK].age == block/2);
+        // Technical discontinuity, scene/contact cancel, tempo and parameter edits.
+        p[AUTOSTART] = p[START_STOP] = 0;
+        p[LLFX_RESET] = 1;
+        ++p[LLFX_HOLD_CANCEL];
+        p[LLFX_BPM] = 174;
+        llfx_process(&s, p, out, block);
+        assert(s.running && s.transport.phase == block * (137 + 174));
+        p[LLFX_RESET] = 0;
+        p[LLFX_HOLD_CANCEL] = 0;
+        llfx_process(&s, p, out, block);
+        p[AUTOSTART] = p[NEXT_BEAT] = 1;
+        llfx_process(&s, p, out, block);
+        assert(s.transport.selected == 20 && s.transport.active == 19);
+        p[LLFX_BPM] = 137;
+        // A reused instance must start exactly like a cold one, even with
+        // a pending selection, a held button and unchanged PATTERN.
+        for (int repeat = 0; repeat < 2; ++repeat) {
+            memcpy(p + LLFX_RECALL_VALUES, p, 16);
+            ++p[LLFX_RECALL_SEQ];
+            memset(out, 0, sizeof out);
+            llfx_process(&s, p, out, block);
+            assert(s.running && !s.transport.bar && s.transport.selected == 19);
+            assert(s.transport.phase == block * 137 && !memcmp(out, first, sizeof out));
+        }
+        p[START_STOP] = 1;
+        llfx_process(&s, p, out, block);
+        assert(!s.running);
+        // Scrub while PRESS is still held. No false START or NEXT edge.
+        memset((uint8_t *)&s + 16, 0, sizeof s - 16);
+        llfx_process(&s, p, out, block);
+        assert(!s.running && s.transport.selected == 19);
+        p[START_STOP] = p[NEXT_BEAT] = 0;
+        for (unsigned i = 0; i < 32; ++i) {
+            p[AUTOSTART] = i & 1;
+            llfx_process(&s, p, out, block);
+            assert(!s.running);
+        }
+        // Bypass: the host publishes saved values while callbacks are suspended.
+        for (unsigned enabled = 0; enabled <= 1; ++enabled) {
+            memset((uint8_t *)&s + 16, 0, sizeof s - 16);
+            p[AUTOSTART] = enabled;
+            p[PATTERN] = 17;
+            memcpy(p + LLFX_RECALL_VALUES, p, 16);
+            ++p[LLFX_RECALL_SEQ];
+            p[AUTOSTART] = !enabled;
+            p[PATTERN] = 4;
+            llfx_process(&s, p, out, block);
+            assert(s.running == enabled);
+            if (enabled) assert(s.transport.active == 16 && s.transport.phase == block * 137);
+        }
+    }
+}
+
+static void library(void)
+{
+    const MicroTables *tables = micro_tables();
+    uint8_t p[LLFX_RECALL_PORT_BYTES];
+    defaults(p);
+    Micro m = {0};
+    transport_control(&m, p, 0);
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        for (unsigned i = 1; i <= PATTERNS; ++i) {
+            unsigned key = reverse ? PREV_BEAT : NEXT_BEAT;
+            p[key] = 1;
+            transport_control(&m, p, 0);
+            assert(m.transport.selected == (reverse ? PATTERNS-i : i%PATTERNS));
+            p[key] = 0;
+            transport_control(&m, p, 0);
+        }
+    }
+    unsigned offset = 0;
+    for (unsigned n = 0; n < PATTERNS; ++n) {
+        const FactoryPattern *f = &tables->factory_patterns[n];
+        assert(f->offset == offset);
+        offset += f->meter.steps_per_bar * f->meter.bars;
+        assert(offset <= COUNT(tables->factory_hits));
+        defaults(p);
+        p[PATTERN] = n+1;
+        p[AUTOSTART] = 1;
+        p[LLFX_BPM] = 250;
+        p[BD_DECAY] = p[SD_DECAY] = 200;
+        Micro a = {0}, b = {0};
+        unsigned peak = 0;
+        for (unsigned i = 0; i < 2u * f->meter.steps_per_bar * f->meter.bars * 2880u; i += 16) {
+            int32_t x[32] = {0}, y[32] = {0};
+            llfx_process(&a, p, x, 16);
+            llfx_process(&b, p, y, 8);
+            llfx_process(&b, p, y+16, 8);
+            assert(!memcmp(x, y, sizeof x));
+            for (unsigned k = 0; k < COUNT(x); ++k) {
+                unsigned v = abs(x[k]);
+                if (v > peak) peak = v;
+            }
+        }
+        assert(peak > 0 && peak < LLFX_FS);
+    }
+    assert(offset == COUNT(tables->factory_hits));
+    // Zero-based sixteenth positions in the two-bar score.
+    const FactoryPattern *e = &tables->factory_patterns[19];
+    assert(e->meter.bars == 2 && e->meter.steps_per_bar == 16);
+    for (unsigned i = 0; i < 32; ++i) {
+        unsigned kick = i == 0 || i == 6 || i == 16 || i == 22 || i == 26 || i == 29;
+        unsigned snare = i % 8 == 4;
+        unsigned hat = i != 1 && i != 13 && i != 17;
+        assert(tables->factory_hits[e->offset+i] == (kick*3 | snare*12 | (hat<<10)));
+    }
+}
+
 static void choke_and_retrigger(void)
 {
     const MicroTables *tables = micro_tables();
     Micro s = {.rng = 0x7d34a9u};
+    s.kick_speed = s.snare_speed = .5f;
+    s.kick_pitch = 1.f;
+    s.snare_pitch = 12;
+    for (unsigned voice = KICK; voice <= SNARE; ++voice) {
+        for (unsigned i = 0; i < 64; ++i) {
+            float before = s.voice[voice].last;
+            trigger(tables, &s, voice, 2 + i%2);
+            assert(s.voice[voice].carry == before);
+            assert(!s.voice[voice].age);
+            // 250 BPM, sixteenths, 200% decay. The prior tail is still live.
+            for (unsigned j = 0; j < 1440; ++j) mix_voice(tables, &s, voice);
+            assert(s.active & (1u << voice));
+        }
+        s.active = 0;
+    }
     trigger(tables, &s, OPEN_HAT, 3);
     for (unsigned i = 0; i < 1000; ++i) drum_sample(tables, &s);
     float previous = s.voice[OPEN_HAT].last;
@@ -252,7 +388,7 @@ static void hit(FILE *f, uint8_t *p, unsigned voice, unsigned velocity, unsigned
 static void demos(char **paths)
 {
     enum { HIT = LLFX_SAMPLE_RATE * 3 / 5 };
-    uint8_t p[LLFX_PROCESS_BYTES];
+    uint8_t p[LLFX_RECALL_PORT_BYTES];
     defaults(p);
     FILE *f = wave(paths[0], (VOICES + 3) * HIT * 2);
     for (unsigned i = 0; i < VOICES; ++i) {
@@ -274,7 +410,7 @@ static void demos(char **paths)
     }
     fclose(f);
 
-    const unsigned examples[] = {1, 3, 17, 19, 20};
+    const unsigned examples[] = {1, 12, 27, 29, 30};
     const MicroTables *tables = micro_tables();
     unsigned lengths[COUNT(examples)], total = 0;
     for (unsigned i = 0; i < COUNT(examples); ++i) {
@@ -305,6 +441,8 @@ int main(int argc, char **argv)
     dry_and_controls();
     momentary_controls();
     timing();
+    autostart();
+    library();
     choke_and_retrigger();
     if (argc == 4) demos(argv + 1);
     printf("FLUERESCENT MICRO host checks passed, state %zu bytes\n", sizeof(Micro));

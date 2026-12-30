@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "dsp.h"
 
+// The public SDK predates Recall notifications. These offsets are reserved
+// in its narrow synchronous port and read as zero on existing firmware.
+#ifndef LLFX_HAS_RECALL_PORT
+enum { LLFX_RECALL_SEQ = 46, LLFX_RECALL_VALUES = 48, LLFX_RECALL_PORT_BYTES = 64 };
+static inline uint16_t llfx_recall_seq(const uint8_t *p)
+{
+    return p[LLFX_RECALL_SEQ] | ((unsigned)p[LLFX_RECALL_SEQ+1]<<8);
+}
+#endif
+
 enum { KICK, SNARE, PERC, LOW_TOM, HIGH_TOM, CLOSED_HAT, OPEN_HAT, CRASH, VOICES };
 enum { DRUM_RATE = 24000, STEP_PHASE = LLFX_SAMPLE_RATE * 60 / 4, MAX_STEPS = 40 };
 enum { KICK_MODES = 6, SNARE_MODES = 4, SNARE_BANDS = 4, PULSES = 4, RETRIGGER = 24 };
 enum { SNARE_NOISE_END = DRUM_RATE * 75 / 1000 };
-enum { PATTERN, START_STOP, SWING, LEVEL, BD_PITCH, BD_DECAY, SD_PITCH, SD_DECAY, BUTTON, PREV_BEAT, NEXT_BEAT };
+enum { PATTERN, START_STOP, SWING, LEVEL, BD_PITCH, BD_DECAY, SD_PITCH, SD_DECAY, BUTTON, PREV_BEAT, NEXT_BEAT, AUTOSTART };
 
 typedef struct {
     uint8_t numerator, denominator, bars, triplet, steps_per_bar, groups[5];
@@ -57,7 +67,8 @@ static inline const MicroTables *micro_tables(void) { return &micro_data; }
 enum { PERC_START = 42 };
 
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
-_Static_assert(COUNT(((const MicroTables *)0)->factory_patterns) == 20, "factory selector size");
+enum { PATTERNS = COUNT(((const MicroTables *)0)->factory_patterns), JAZZ_SWING = 14 - 1 };
+_Static_assert(PATTERNS == 30, "factory selector size");
 
 typedef struct {
     float fraction, time;
@@ -106,17 +117,18 @@ typedef struct {
 
 typedef struct {
     uint32_t phase, next;
-    uint8_t active, selected, bar, step, swing;
+    uint16_t recall;
+    uint8_t active, selected, bar, step, swing, seen;
 } Transport;
 
 typedef struct {
+    Transport transport; // Only this control prefix survives a bypass scrub.
     Voice voice[VOICES];
     Kick kick;
     Snare snare;
     Perc perc;
     Tom tom[2];
     Cymbal cymbal[3];
-    Transport transport;
     uint32_t rng;
     unsigned active, half;
     uint8_t initialized, running, contacts, presses, cancel, button, pattern_value;
@@ -125,6 +137,7 @@ typedef struct {
 } Micro;
 
 // Keep the manifest in sync with the native and host allocations.
+_Static_assert(sizeof(Transport) == LLFX_RETAINED_STATE_BYTES, "bypass prefix");
 _Static_assert(sizeof(Micro) == 480, "FLUERESCENT MICRO instance allocation");
 
 INLINE float sine(const MicroTables *tables, uint32_t phase)
@@ -303,7 +316,9 @@ static float cymbal_sample(const MicroTables *tables, Micro *s, unsigned voice, 
     // At 24 kHz: hats are centered at 8 kHz, Q 4. Crash is a wider 5.7 kHz band.
     Cymbal *c = &s->cymbal[voice - CLOSED_HAT];
     float amp = c->energy;
-    c->energy *= tables->cymbal_decay[voice - CLOSED_HAT];
+    // Swing borrows the crash filter for a lighter, shorter ride. A negative
+    // choke tags the voice at attack, so a pattern change leaves its tail alone.
+    c->energy *= c->choke < 0.f ? .99960f : tables->cymbal_decay[voice - CLOSED_HAT];
     if (c->choke > 0.f) {
         amp *= c->choke;
         c->choke -= 1.f / 96;
@@ -351,6 +366,11 @@ static void trigger(const MicroTables *tables, Micro *s, unsigned voice, unsigne
         break;
     default: {
         s->cymbal[voice - CLOSED_HAT] = (Cymbal){.energy = tables->cymbal_gain[voice - CLOSED_HAT]};
+        if (voice == CRASH && s->transport.active == JAZZ_SWING) {
+            Cymbal *ride = &s->cymbal[CRASH - CLOSED_HAT];
+            ride->energy *= .66f;
+            ride->choke = -1.f;
+        }
         if (voice == CLOSED_HAT && (s->active & (1u << OPEN_HAT))) {
             Cymbal *open = &s->cymbal[OPEN_HAT - CLOSED_HAT];
             if (open->choke <= 0.f) open->choke = 1.f;
@@ -438,21 +458,33 @@ static void transport_control(Micro *s, const uint8_t *p, float level)
     unsigned contacts = p[START_STOP] | (p[PREV_BEAT] << 1) | (p[NEXT_BEAT] << 2);
     uint8_t presses = llfx_foot_presses(p, LLFX_FOOT_UP), cancel = p[LLFX_HOLD_CANCEL];
     unsigned next = s->running;
+    uint16_t recall = llfx_recall_seq(p);
+    int load = !t->seen || recall != t->recall;
+    const uint8_t *saved = recall ? p + LLFX_RECALL_VALUES : p;
+    int start = load && saved[AUTOSTART];
+    unsigned pattern = start ? saved[PATTERN] : p[PATTERN];
+    t->seen = 1;
+    t->recall = recall;
     // The host snapshot is read-only. Keep a pending selection across blocks
     // until the selector itself changes. Never fire a stored button level.
-    if (p[PATTERN] != s->pattern_value) {
-        s->pattern_value = p[PATTERN];
-        t->selected = p[PATTERN] - 1;
-        if (t->selected >= 20) t->selected = 0;
+    if (start || !s->initialized || pattern != s->pattern_value) {
+        s->pattern_value = pattern;
+        t->selected = pattern - 1;
+        if (t->selected >= PATTERNS) t->selected = 0;
     }
-    if (!s->initialized) {
-        s->rng = 0xa5295ba7u;
+    if (start || !s->initialized) {
+        // Discard any ringing voices and pending PREV/NEXT selection from
+        // the reused instance. Start at the same sample as a fresh load.
+        s->active = s->half = 0;
+        s->previous = 0.f;
         s->gain = level;
+        s->rng = 0xa5295ba7u;
         s->initialized = 1;
-    } else if (cancel == s->cancel) {
+        next = start;
+    } else if (!load && cancel == s->cancel) {
         unsigned down = contacts & ~s->contacts;
-        if ((down & 6) == 2) t->selected = t->selected ? t->selected - 1 : 19;
-        if ((down & 6) == 4) t->selected = t->selected == 19 ? 0 : t->selected + 1;
+        if ((down & 6) == 2) t->selected = t->selected ? t->selected - 1 : PATTERNS - 1;
+        if ((down & 6) == 4) t->selected = t->selected == PATTERNS - 1 ? 0 : t->selected + 1;
         // A mapped parameter and FOOT CC can refer to the same contact.
         if ((down & 1) || (p[BUTTON] && s->button && ((presses - s->presses) & 1)))
             next ^= 1;
@@ -462,7 +494,7 @@ static void transport_control(Micro *s, const uint8_t *p, float level)
     s->cancel = cancel;
     s->button = p[BUTTON];
     t->swing = p[SWING];
-    if (next && !s->running) {
+    if (start || (next && !s->running)) {
         t->active = t->selected;
         t->phase = t->next = t->step = t->bar = 0;
     }

@@ -23,8 +23,8 @@ typedef struct {
     Pulse snare_pulses[4];
     Band snare_filters[25][4];
     uint8_t snare_band_count[25];
-    uint16_t factory_hits[422];
-    FactoryPattern factory_patterns[20];
+    uint16_t factory_hits[758];
+    FactoryPattern factory_patterns[30];
     float tom_frequency[2];
     float tom_decay[2];
     Band hat_filter;

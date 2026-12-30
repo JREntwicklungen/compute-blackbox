@@ -19,7 +19,7 @@ static int test_live_foot(const char *file)
     store_supported=require_drained=1;
     assert(!llp_boot() && !store_mount());
     fluerescent_size=read_file(file,fluerescent_file,sizeof fluerescent_file);
-    assert(!fx_validate(fluerescent_file,fluerescent_size) && fx_u32(fluerescent_file+16)==4);
+    assert(!fx_validate(fluerescent_file,fluerescent_size) && fx_u32(fluerescent_file+16)==5);
     assert(!store_edit(fx_u32(fluerescent_file+12),fluerescent_file,fluerescent_size,0));
     assert(!chain_add(0,0));
     FxInstance *inst=fx_live.slot[0];
@@ -148,10 +148,66 @@ static int test_live_foot(const char *file)
     micro_foot(inst,presses,0,0);
 
     live_mode=0;
+#ifdef LLFX_HAS_RECALL_PORT
+    panel_home();
+    assert(!llp_save(llp_active,0)); // Persist the test's CC change before navigation.
+    int preset=llp_active;
+    for (unsigned duration=300;duration<=301;++duration) {
+        keys_at(FOOT_UP,now+=100);
+        keys_at(FOOT_UP,now+299);
+        micro_foot(inst,presses,0,duration==301);
+        // The first raw release at the threshold still counts as a hold.
+        panel_buttons(duration==300 ? 0 : FOOT_UP,(now+=duration)*1000u*FM1_TICKS_PER_US);
+        micro_foot(inst,++presses,1,duration==300);
+        keys_at(0,++now);
+        micro_foot(inst,presses,0,duration==300);
+        assert(llp_active==preset);
+    }
+    keys_at(FOOT_UP,now+=100);
+    micro_foot(inst,presses,0,0);
+    panel_buttons(0,(now+299)*1000u*FM1_TICKS_PER_US);
+    panel_buttons(FOOT_UP,(now+309)*1000u*FM1_TICKS_PER_US);
+    panel_buttons(0,(now+319)*1000u*FM1_TICKS_PER_US);
+    micro_foot(inst,presses,0,0);
+    keys_at(0,now+329);
+    assert(llp_active!=preset && !fx_live.slot[0]->contacts);
+    inst=fx_live.slot[0];
+    presses=llfx_foot_presses(inst->value,LLFX_FOOT_UP);
+    micro_foot(inst,presses,0,0);
+    // Stop, edit and save without changing transport, then exercise the
+    // actual preset path (including a repeated load on the same instance).
+    assert(!fx_edit_control(inst,11,1,0));
+    assert(!fx_edit_control(inst,0,30,0));
+    uint16_t seq=llfx_recall_seq(inst->value);
+    assert(!llp_save(2,1) && !llp_scene(1) && !llp_set_bpm(173));
+    assert(llfx_recall_seq(inst->value)==seq);
+    micro_foot(inst,presses,0,0);
+    for (unsigned repeat=0;repeat<2;++repeat) {
+        assert(!llp_apply(2) && inst==fx_live.slot[0]);
+        assert(llfx_recall_seq(inst->value)==++seq);
+        assert(fx_get(inst,0)==30 && fx_get(inst,11)==1);
+        micro_foot(inst,presses,0,1);
+        assert(!fx_edit_control(inst,1,1,0));
+        micro_foot(inst,presses,0,0);
+        assert(!fx_edit_control(inst,1,0,0));
+    }
+    assert(!fx_toggle(0) && !fx_live.enabled);
+    assert(!llp_save(3,1) && !llp_apply(3) && inst==fx_live.slot[0]);
+    assert(!fx_live.enabled && llfx_recall_seq(inst->value)==++seq);
+    assert(!fx_edit_control(inst,11,0,0) && !fx_edit_control(inst,0,3,0));
+    assert(inst->value[LLFX_RECALL_VALUES+11]==1 && inst->value[LLFX_RECALL_VALUES]==30);
+    assert(!fx_toggle(0));
+    micro_foot(inst,presses,0,1);
+    assert(!fx_edit_control(inst,1,1,0));
+    micro_foot(inst,presses,0,0);
+    assert(!fx_toggle(0) && !fx_toggle(0));
+    micro_foot(inst,presses,0,0);
+#else
     keys_at(FOOT_UP,now+=100);
     micro_foot(inst,++presses,1,1);
     keys_at(0,now+20);
     micro_foot(inst,presses,0,1);
-    puts("PASS FLÜRESCENT MICRO v3 LATCH, scene and preset gestures, threshold and tuner, MIDI/LOCAL overlap, cancellation and CHAIN");
+#endif
+    puts("PASS FLÜRESCENT MICRO v5 LATCH, scene and preset gestures, threshold and tuner, MIDI/LOCAL overlap, cancellation and CHAIN");
     return 0;
 }
