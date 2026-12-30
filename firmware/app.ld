@@ -33,6 +33,9 @@ SECTIONS {
             .text.dma_slice .text.dma_diag_active .text.m3_dma_transfer
             .text.m3_slice .text.raw_transfer .text.graph_transfer .text.scale)
         _audio_xip_end = .;
+        /* Keep the foreground/USB group from sharing the final audio XIP
+           cache line. LIB6 uses 64-byte lines; no SRAM or DSP changes. */
+        . = ALIGN(DEFINED(LIB6_IMAGE) ? 64 : 1);
         /* Keep panel indicators with the shift register, away from ALNK cache lines. */
         *m12-unified/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
             .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
