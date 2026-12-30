@@ -8,7 +8,7 @@ import subprocess
 from dma_admission_compumulator import MODULES, ROOT
 from dma_services_compumulator import check
 
-def run(fw, root, case, *, extended=False):
+def run(fw, root, case, *, extended=False, flex=None):
     graph, dma, rate, direction, send = case
     live = graph == "nam-cab-live"
     if live: graph = "nam-cab"
@@ -25,6 +25,10 @@ def run(fw, root, case, *, extended=False):
             "usb_attach_ms": 2200, "tail_frames": 36000,
             "require_execution": names, "require_cpu1_jobs": bool(names),
             "events": [{"frame": 128, "expect": expected}]}
+    if flex is not None:
+        name += f"-flex-{flex:02x}"
+        spec["usb_flex"] = flex
+        expected["usb_flex_global"] = flex
     if graph == "nam-cab":
         spec.update(ir=str(MODULES / "ir/Atlanta.llir"), parameters={"1": {"Long": 0}})
     if live:
@@ -70,7 +74,8 @@ def run(fw, root, case, *, extended=False):
                 "usb_audio.capture.overruns", "usb_audio.playback.underruns",
                 "usb_audio.playback.overruns", "runtime_deadline_misses")
         delta = {k:a[k]-b[k] for k in keys if k in a and k in b}
-        row.update(usb=r["usb"], slack=r["minimum_slack_us"], irq=r["irq_peak_us"],
+        row.update(cpu0=r["cpu0_irq_percent"],
+                   output=r["output_sha256"], usb=r["usb"], slack=r["minimum_slack_us"], irq=r["irq_peak_us"],
                    diagnostics=[d["reason"] for d in r["diagnostics"]],
                    failure=r["failure"], delta=delta,
                    state={k:a.get(k) for k in (*expected,"adaptive_services",
@@ -157,6 +162,19 @@ def main():
         rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root,c),cases[1:]))
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root/"extended",c,extended=True),extended_cases))
+    # Same firmware and DI, independently booted legacy and persisted
+    # Flex routes. No host return enters either reference signal.
+    for rate in (44100,48000):
+        for graph in ("dry","nam-cab"):
+            case=(graph,16,rate,"capture",3)
+            reference=run(args.firmware.resolve(),root,case)
+            flex=run(args.firmware.resolve(),root,case,flex=0xb8)
+            rows.extend([reference,flex])
+            if reference["passed"] and flex["passed"]:
+                def pcm(row):
+                    return (root/row["case"]/"usb.wav").read_bytes()
+                if reference["output"]!=flex["output"] or pcm(reference)!=pcm(flex):
+                    flex.update(passed=False,error="DI + Output differs from legacy DI + WET")
     (root/"matrix.json").write_text(json.dumps(rows,indent=2))
     print("USB MATRIX SUMMARY:",sum(r["passed"] for r in rows),"/",len(rows),flush=True)
     if not all(r["passed"] for r in rows): raise SystemExit(1)

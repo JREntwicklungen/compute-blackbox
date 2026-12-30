@@ -141,7 +141,7 @@ static inline void usb_flex_global_pack(uint32_t *packet,unsigned frames,
 // Q7 ramp (128 frames, 2.67 ms). Power-of-two denominator avoids division.
 // Hold the last valid return only during the short ramp back to dry.
 enum { USB_FLEX_RAMP=128 };
-typedef struct { unsigned blend; int32_t last[2]; } UsbFlexFade;
+typedef struct { uint16_t blend; int16_t last[2]; } UsbFlexFade;
 static inline int32_t usb_flex_blend(int32_t dry,int32_t wet,unsigned blend)
 {
     // Split each product rather than multiplying a graph headroom sample
@@ -156,7 +156,7 @@ static inline void usb_flex_fade(UsbFlexFade *s,const int32_t *dry,int32_t *dst,
     unsigned valid=packet && mode<USB_FLEX_RETURN_OFF;
     for (unsigned i=0;i<frames;++i) {
         if (valid) {
-            int32_t l=(int16_t)packet[i]*256,r=(int16_t)(packet[i]>>16)*256;
+            int16_t l=(int16_t)packet[i],r=(int16_t)(packet[i]>>16);
             if (mode==USB_FLEX_RETURN_L) r=l;
             if (mode==USB_FLEX_RETURN_R) l=r;
             s->last[0]=l; s->last[1]=r;
@@ -168,7 +168,7 @@ static inline void usb_flex_fade(UsbFlexFade *s,const int32_t *dry,int32_t *dst,
                 unsigned v=(uint32_t)x&0xffffffu;
                 x=(int32_t)(v^0x800000u)-0x800000;
             }
-            dst[2*i+ch]=usb_flex_blend(x,s->last[ch],s->blend);
+            dst[2*i+ch]=usb_flex_blend(x,s->last[ch]*256,s->blend);
         }
     }
 }

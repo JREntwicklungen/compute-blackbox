@@ -340,47 +340,19 @@ static __attribute__((noinline)) unsigned update_aux(void **previous)
     return routes;
 }
 
-// Both the tuner and the admission pass read at most one stereo slice.
-static const int32_t slice_silence[2*EFFECT_FRAMES];
-#endif
-#if COMPUTE_BLE
-__attribute__((noinline,aligned(32)))
-#endif
-static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
+// Only enter these routines for live streams or the tail of a fallback
+// fade. The inactive analog graph never needs a USB packet or tap plan.
+typedef struct {
+    uint32_t packet[EFFECT_FRAMES];
+    const int32_t *gate;
+    uint8_t native, capture, fallback;
+} UsbSlice;
+
+static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
+    UsbSlice *u,const int32_t *raw,const int32_t *rx,int32_t *tx,unsigned frames,unsigned routes)
 {
-    unsigned frames = words / 2;
-    const int32_t *raw = rx;
-#if COMPUTE_ADAPTIVE
-    // Reamp off can make a previously skipped effect route expensive. Keep
-    // the committed output route until that request has been budgeted.
-    processed_load = adaptive_services;
-#if COMPUTE_M7
-    if (tuning) processed_load |= LOAD_TUNER;
-#endif
-    if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
-    if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
-    if (guitar_route.count || guitar_route.scratch) processed_load |= LOAD_EFFECTS;
-#else
-    processed_load = m3_available() ? m3_load() : 0;
-#endif
-#if COMPUTE_M7
-    const int32_t *instrument=processed_load & LOAD_TUNER ? slice_silence : raw;
-    unsigned listeners=(processed_load & LOAD_REAMP) ? 0 : guitar_route.attack_listeners;
-    unsigned auto_mode=auto_tap.mode;
-    if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(instrument,frames,listeners);
-#endif
-    int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
-    if (processed_load & LOAD_TUNER) tuner_tap(&tuner, raw, frames);
-    if (processed_load & LOAD_GATE) {
-        gate_process(&gate, raw, raw, tx, frames);
-        rx = tx;
-    }
-    uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
-#if COMPUTE_M7
-    static void *previous[2];
-    unsigned routes=0;
-    if (guitar_route.aux[0] || guitar_route.aux[1] || previous[0] || previous[1])
-        routes=update_aux(previous);
+    uint32_t *packet=u->packet;
+    unsigned words=frames*2;
     unsigned flex=(processed_load&(LOAD_IN|LOAD_FLEX_CAPTURE))==(LOAD_IN|LOAD_FLEX_CAPTURE) &&
                   usb_flex_global_enabled(usb_flex_global);
     unsigned flex_ret=(processed_load&(LOAD_OUT|LOAD_FLEX_RETURN))==(LOAD_OUT|LOAD_FLEX_RETURN) &&
@@ -426,46 +398,24 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         usb_flex_fade_state[0].blend=usb_flex_fade_state[1].blend=0;
     } else usb_flex_fade_state[!post].blend=0;
     unsigned fallback_ready=0;
-    if (!flex && !(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
-#endif
-    if (processed_load & LOAD_IN)
+    if (!flex && !(routes&1) && !(processed_load&LOAD_SEND_OUTPUT) && (processed_load&LOAD_IN))
         usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
-    if (processed_load & LOAD_OUT)
-#if COMPUTE_WET
-        {
-#if COMPUTE_M7
-            if (flex_ret && !(routes&2)) {
-                if (!fallback || !post) {
-                    fallback_ready=usb_take_ready(&usb_audio.playback, fallback ? packet : NULL,frames) && fallback;
-                }
-            } else if (routes&2) {
-                if (usb_take_ready(&usb_audio.playback,packet,frames)) {
-                    if ((processed_load&LOAD_FLEX_RETURN) &&
-                        usb_flex_global_enabled(usb_flex_global)) {
-                        if (usb_flex_unpack_return(aux_pcm[1],packet,frames,
-                                                   usb_flex_global_return(usb_flex_global)))
-                            aux_slice.input=aux_pcm[1];
-                    } else {
-                        for (unsigned i=0;i<frames;++i) {
-                            aux_pcm[1][2*i]=(int16_t)packet[i]*256;
-                            aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
-                        }
-                        aux_slice.input=aux_pcm[1];
-                    }
-                }
-            } else if (processed_load&LOAD_INPUT_MIX)
-                rx=usb_mix_pcm(rx,tx,packet,frames,1);
-            else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
-                usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
-#else
-            usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
-#endif
-        }
-#else
-        usb_convert(&usb_audio.playback, packet, frames,
-                    usb_audio.playback.rate / usb_audio.clock.core_hz);
-#endif
-#if COMPUTE_M7
+    if (processed_load & LOAD_OUT) {
+        if (flex_ret && !(routes&2)) {
+            if (!fallback || !post) {
+                fallback_ready=usb_take_ready(&usb_audio.playback, fallback ? packet : NULL,frames) && fallback;
+            }
+        } else if (routes&2) {
+            if (usb_take_ready(&usb_audio.playback,packet,frames)) {
+                if (usb_flex_unpack_return(aux_pcm[1],packet,frames,
+                                            flex_ret ? ret_mode : USB_FLEX_RETURN_STEREO))
+                    aux_slice.input=aux_pcm[1];
+            }
+        } else if (processed_load&LOAD_INPUT_MIX)
+            rx=usb_mix_pcm(rx,tx,packet,frames,1);
+        else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
+            usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
+    }
     // A live Send excludes fallback and reamp. The return is already
     // in aux_pcm[1], so packet can hold mono Post Gate across the graph.
     if (!gate_tap)
@@ -475,6 +425,117 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
                       frames,ret_mode,rx==raw);
         rx=tx;
     }
+    u->gate=gate_tap;
+    u->native=flex_native;
+    u->capture=flex && !early;
+    u->fallback=fallback;
+    return rx;
+}
+
+static __attribute__((noinline,minsize)) const int32_t *usb_after_graph(
+    UsbSlice *u,const int32_t *raw,const int32_t *rx,int32_t *tx,unsigned frames,unsigned routes)
+{
+    uint32_t *packet=u->packet;
+    const int32_t *gate_tap=u->gate;
+    unsigned flex_native=u->native, fallback=u->fallback;
+    unsigned ret_mode=usb_flex_global_return(usb_flex_global);
+    unsigned post=usb_flex_global_post(usb_flex_global);
+    // Tap before monitoring and analog volume. Reuse packet only after
+    // capture has copied it, so duplex never loops the monitor into SEND.
+    if (u->capture) {
+        const int32_t *send=NULL;
+        if (routes&1) send=aux_slice.send;
+        else if (usb_flex_global_post(usb_flex_global)) {
+            send=rx;
+            if (rx!=tx) flex_native|=1u<<USB_FLEX_CH_SEND;
+        } else {
+            send=gate_tap;
+            if (gate_tap==raw) flex_native|=1u<<USB_FLEX_CH_SEND;
+        }
+        if (rx!=tx) flex_native|=1u<<USB_FLEX_CH_OUTPUT;
+        if (!gate_tap) {
+            unsigned gate_left=usb_flex_global_channel(usb_flex_global,0)==USB_FLEX_CH_GATE;
+            for (unsigned i=0;i<frames;++i) {
+                uint32_t mono=(uint16_t)(audio_clip24(send[2*i])>>8);
+                packet[i]=gate_left ? packet[i] | (mono<<16) : mono | (packet[i]<<16);
+            }
+        } else usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
+        usb_push(&usb_audio.capture,packet,frames);
+    }
+    // Post loop must capture before consuming its return, never feed
+    // the returned sample straight back into the same USB Send.
+    if (post) {
+        unsigned ready=fallback && usb_take_ready(&usb_audio.playback,packet,frames);
+        if (ready || usb_flex_fade_state[1].blend) {
+            usb_flex_fade(&usb_flex_fade_state[1],rx,tx,ready ? packet : NULL,
+                          frames,ret_mode,rx!=tx);
+            rx=tx;
+        }
+    }
+    if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
+        rx=usb_output(raw,rx,tx,packet,frames,routes);
+    }
+    return rx;
+}
+
+// Both the tuner and the admission pass read at most one stereo slice.
+static const int32_t slice_silence[2*EFFECT_FRAMES];
+#endif
+#if COMPUTE_BLE
+__attribute__((noinline,aligned(32)))
+#endif
+static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
+{
+    unsigned frames = words / 2;
+    const int32_t *raw = rx;
+#if COMPUTE_ADAPTIVE
+    // Reamp off can make a previously skipped effect route expensive. Keep
+    // the committed output route until that request has been budgeted.
+    processed_load = adaptive_services;
+#if COMPUTE_M7
+    if (tuning) processed_load |= LOAD_TUNER;
+#endif
+    if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
+    if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
+    if (guitar_route.count || guitar_route.scratch) processed_load |= LOAD_EFFECTS;
+#else
+    processed_load = m3_available() ? m3_load() : 0;
+#endif
+#if COMPUTE_M7
+    const int32_t *instrument=processed_load & LOAD_TUNER ? slice_silence : raw;
+    unsigned listeners=(processed_load & LOAD_REAMP) ? 0 : guitar_route.attack_listeners;
+    unsigned auto_mode=auto_tap.mode;
+    if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(instrument,frames,listeners);
+#endif
+    int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
+    if (processed_load & LOAD_TUNER) tuner_tap(&tuner, raw, frames);
+    if (processed_load & LOAD_GATE) {
+        gate_process(&gate, raw, raw, tx, frames);
+        rx = tx;
+    }
+#if COMPUTE_M7
+    static void *previous[2];
+    unsigned routes=0;
+    if (guitar_route.aux[0] || guitar_route.aux[1] || previous[0] || previous[1])
+        routes=update_aux(previous);
+    UsbSlice slice;
+    unsigned usb_active=(processed_load&(LOAD_IN|LOAD_OUT)) ||
+        usb_flex_fade_state[0].blend || usb_flex_fade_state[1].blend;
+    if (usb_active) rx=usb_before_graph(&slice,raw,rx,tx,frames,routes);
+    uint32_t *packet=slice.packet;
+#else
+    uint32_t packet[16];
+    if (processed_load & LOAD_IN)
+        usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
+    if (processed_load & LOAD_OUT)
+#if COMPUTE_WET
+        usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
+#else
+        usb_convert(&usb_audio.playback, packet, frames,
+                    usb_audio.playback.rate / usb_audio.clock.core_hz);
+#endif
+#endif
+#if COMPUTE_M7
     if ((auto_mode & AUTO_RAMP) && !(processed_load & LOAD_REAMP)) {
         auto_tap_fade(rx,tx,frames);
         rx=tx;
@@ -512,46 +573,12 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
-    if (!flex && aux_slice.send) usb_send_pcm(aux_pcm[0],packet,frames,0);
+    if (usb_active && aux_slice.send && !slice.capture) usb_send_pcm(aux_pcm[0],packet,frames,0);
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
     if ((master_eq_request != master_eq_applied || eq_active(&master_eq)) && !admission_frame)
         rx=master_eq_process(rx,tx,frames,rx==raw);
-    // Tap before monitoring and analog volume. Reuse packet only after
-    // capture has copied it, so duplex never loops the monitor into SEND.
-    if (flex && !early) {
-        const int32_t *send=NULL;
-        if (routes&1) send=aux_slice.send;
-        else if (usb_flex_global_post(usb_flex_global)) {
-            send=rx;
-            if (rx!=tx) flex_native|=1u<<USB_FLEX_CH_SEND;
-        } else {
-            send=gate_tap;
-            if (gate_tap==raw) flex_native|=1u<<USB_FLEX_CH_SEND;
-        }
-        if (rx!=tx) flex_native|=1u<<USB_FLEX_CH_OUTPUT;
-        if (!gate_tap) {
-            unsigned gate_left=usb_flex_global_channel(usb_flex_global,0)==USB_FLEX_CH_GATE;
-            for (unsigned i=0;i<frames;++i) {
-                uint32_t mono=(uint16_t)(audio_clip24(send[2*i])>>8);
-                packet[i]=gate_left ? packet[i] | (mono<<16) : mono | (packet[i]<<16);
-            }
-        } else usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
-        usb_push(&usb_audio.capture,packet,frames);
-    }
-    // Post loop must capture before consuming its return, never feed
-    // the returned sample straight back into the same USB Send.
-    if (post) {
-        unsigned ready=fallback && usb_take_ready(&usb_audio.playback,packet,frames);
-        if (ready || usb_flex_fade_state[1].blend) {
-            usb_flex_fade(&usb_flex_fade_state[1],rx,tx,ready ? packet : NULL,
-                          frames,ret_mode,rx!=tx);
-            rx=tx;
-        }
-    }
-    if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
-        rx=usb_output(raw,rx,tx,packet,frames,routes);
-    }
+    if (usb_active) rx=usb_after_graph(&slice,raw,rx,tx,frames,routes);
 #endif
     // Fade after route selection so the physical outputs also mute during monitoring.
     // Master still tracks knob movements and detects clipping on the audible signal.

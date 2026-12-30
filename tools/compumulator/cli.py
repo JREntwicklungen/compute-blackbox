@@ -118,6 +118,8 @@ def capture(args):
         if args.mhz and "overclock" in script:
             raise ValueError("choose either --mhz or scenario overclock")
         policy = script.get("overclock", "on" if args.mhz == 396 else "off")
+        if "usb_flex" in script and (args.flash_in or args.nor):
+            raise ValueError("usb_flex requires a generated fixture")
         if args.flash_in:
             layout_fields = {"bindings", "scenes", "mappings", "parallel", "parameters", "presets",
                              "overclock", "ir", "long_tap_mute", "midi_bpm", "dsp_limit"}
@@ -126,7 +128,7 @@ def capture(args):
             # Modules identify resident binaries for profiling. DMA selects the
             # expected capture size, as the guest has already stored its preset.
             job["dma"] = 0 if dma == "minimal" else dma
-        elif dma or modules or library_modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
+        elif "usb_flex" in script or dma or modules or library_modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
             bindings = script.get("bindings")
             if bindings is not None and (
                 len(bindings) != len(modules) or any(type(v) != int or not 0 <= v < 64 for v in bindings)
@@ -169,6 +171,11 @@ def capture(args):
                 fixture = unified_fixture(fixture, expanded=product != b"BlackBox_973",
                                           packed=(b"FELUCCA-LOADER-1UFS5" in firmware or
                                                   b"FELUCCA-LOADER-1UFS6" in firmware))
+            if "usb_flex" in script:
+                from fixture import with_usb_flex
+                if not modern_bank:
+                    raise ValueError("usb_flex requires LIB6")
+                fixture = with_usb_flex(fixture, scenario.integer(script["usb_flex"],0,255))
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
             job["dma"] = 0 if dma == "minimal" else dma or 16

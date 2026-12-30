@@ -449,3 +449,14 @@ def lib6_fixture(data, llp6=False):
     struct.pack_into("<I",directory,3380,crc_hqx(directory[4:3380],0))
     for base in (0xbf000,0xc0000): flash[base:base+3384]=directory
     return flash[0x54000:]
+
+
+def with_usb_flex(fixture, config):
+    """Populate MID2 in an empty LIB6 journal. Boot must validate its CRC."""
+    offset = 0x9af00 - 0x54000
+    image = bytearray(fixture)
+    if image[offset:offset+24] != b"\xff"*24:
+        raise ValueError("USB fixture would overwrite a Global record")
+    record = b"MID2" + bytes([0,16,20,21,22,23,17,24,128,128,0,0,0]) + b"UF" + bytes([config])
+    image[offset:offset+24] = record + struct.pack("<I", crc32(record))
+    return image
