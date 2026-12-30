@@ -1,0 +1,165 @@
+name: USB hardware qualification
+on:
+  push:
+    branches: ['feature/usb-hardware-debug']
+    paths: ['.github/workflows/usb-hardware-checks.yml', 'firmware/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [original, control, audio-0-panel-16, audio-0-panel-32, audio-0-panel-48, audio-16-panel-48]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Toolchain
+        run: |
+          if [ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" ]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Screen multiple boot identities and observation windows
+        shell: bash
+        env:
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          set -euo pipefail
+          for tool in irq_layout_sweep irq_phase irq_build_id irq_layout_sizes; do
+            git show "8e5854c20467a7a9bf2bd6d163e2d72952b8867b:tools/$tool.py" > "tools/$tool.py"
+          done
+          out="$PWD/build/irq-phase/$LAYOUT"
+          mkdir -p "$out"
+          src="$RUNNER_TEMP/phase-source"
+          if [[ "$LAYOUT" == original ]]; then
+            rev="$(git merge-base origin/main HEAD)"
+          else
+            rev="$GITHUB_SHA"
+          fi
+          git worktree add --detach "$src" "$rev"
+          if [[ "$LAYOUT" != original ]]; then
+            python3 tools/irq_layout_sweep.py generate "$src/firmware/app.ld" "$LAYOUT"
+          fi
+          for id in 868b796a4103 9d4e781d54ff 0123456789ab fedcba987654; do
+            git -C "$src" restore tools/build.sh
+            python3 tools/irq_build_id.py override "$src/tools/build.sh" "$id"
+            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            fw=("$src"/build/m12-unified/*.fwsc)
+            test "${#fw[@]}" = 1
+            mkdir -p "$out/$id"
+            python3 tools/irq_layout_sizes.py "$src/build/m12-unified" > "$out/$id/sizes.json"
+            cp "$src/build/m12-unified/compute.map" "$out/$id/"
+            for warm in 1500 1501 1517 1750 3200; do
+              sh tools/compumulator.sh run --mode strict --dma 16 --warmup-ms "$warm" --firmware "${fw[0]}" --out "$out/$id/$warm"
+              python3 tools/irq_phase.py sample "$out/$id/$warm"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-${{ matrix.layout }}
+          path: |
+            build/irq-phase/**/report.json
+            build/irq-phase/**/sizes.json
+            build/irq-phase/**/compute.map
+          retention-days: 7
+  rank:
+    needs: screen
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git show 8e5854c20467a7a9bf2bd6d163e2d72952b8867b:tools/irq_phase.py > tools/irq_phase.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: phase-*
+          path: build/phase-results
+      - name: Compare all windows against matching original and fixed original ceiling
+        run: python3 tools/irq_phase.py rank build/phase-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-ranking
+          path: build/phase-results/ranking.json
+  engineering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CC: clang
+      SUITE: full
+      PROFILE: m12-unified
+      BASE: origin/main
+      BASE_PROFILE: m12-unified
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select checks from the merge result
+        if: env.SUITE != 'audit'
+        id: plan
+        run: |
+          mkdir -p build/agent-checks
+          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" --plan | tee build/agent-checks/plan.json
+          jq -r '"native="+((.modules != [] or (.groups | any(. == "system" or . == "pedal-effects" or . == "editor" or . == "browser")))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"cab_ir="+((.modules | index("modules/pedal-effects/cab-ir/module.json") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"system="+((.groups | index("system") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Install CAB impulse-response tools
+        if: steps.plan.outputs.cab_ir == 'true'
+        run: |
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - uses: actions/setup-node@v4
+        if: env.SUITE != 'audit'
+        with:
+          node-version: 22
+      - name: Install pinned native toolchain
+        if: steps.plan.outputs.native == 'true'
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Prepare browser model
+        if: steps.plan.outputs.browser == 'true'
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 -m playwright install chromium --with-deps
+      - name: Run selected checks
+        if: env.SUITE != 'audit'
+        shell: bash
+        run: |
+          extra=(--exact-pcm --native-diagnostics)
+          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" "${extra[@]}" 2>&1 | tee build/agent-checks/verify.log
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SUITE != 'audit'
+        with:
+          retention-days: 1
+          name: engineering-evidence
+          path: |
+            build/agent-checks/plan.json
+            build/agent-checks/verify.log
+            build/agent-checks/**/*-limits.json
+            build/agent-checks/**/failures.json
+            build/agent-checks/**/comparison.json
+            build/agent-checks/**/regression-*/*.wav
+            build/agent-checks/**/resources.json
+            build/agent-checks/**/native-diagnostics/*
+            build/agent-checks/**/report.json
+            build/agent-checks/**/matrix.json
+            build/agent-checks/**/di-wet-*/*.log
+          if-no-files-found: warn
