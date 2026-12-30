@@ -11,7 +11,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,9 +20,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Cache pinned toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: jieli-linux-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
       - name: Install toolchain
         run: |
-          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          if [[ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" || ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/ld" || ! -x "$RUNNER_TEMP/jieli/toolchain/common/bin/objcopy" ]]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - name: Build candidate and matched reference
         run: |
