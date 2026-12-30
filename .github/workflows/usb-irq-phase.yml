@@ -1,0 +1,89 @@
+name: USB IRQ phase robustness
+on:
+  push:
+    branches: ['feature/usb-irq-profiler']
+    paths: ['.github/workflows/usb-irq-phase.yml','tools/irq_phase.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [original, control, audio-0-panel-16, audio-0-panel-32, audio-0-panel-48, audio-16-panel-48]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Toolchain
+        run: |
+          if [ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" ]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Screen multiple boot identities and observation windows
+        shell: bash
+        env:
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          set -euo pipefail
+          out="$PWD/build/irq-phase/$LAYOUT"
+          mkdir -p "$out"
+          src="$RUNNER_TEMP/phase-source"
+          if [[ "$LAYOUT" == original ]]; then
+            rev="$(git merge-base origin/main HEAD)"
+          else
+            rev=868b796a410393636ca37c96ca07a38c39786490
+          fi
+          git worktree add --detach "$src" "$rev"
+          if [[ "$LAYOUT" != original ]]; then
+            python3 tools/irq_layout_sweep.py generate "$src/firmware/app.ld" "$LAYOUT"
+          fi
+          for id in 868b796a4103 9d4e781d54ff 0123456789ab fedcba987654; do
+            git -C "$src" restore tools/build.sh
+            python3 tools/irq_build_id.py override "$src/tools/build.sh" "$id"
+            (cd "$src" && sh tools/build.sh m12-unified && python3 tests/package.py build/m12-unified)
+            fw=("$src"/build/m12-unified/*.fwsc)
+            test "${#fw[@]}" = 1
+            mkdir -p "$out/$id"
+            python3 tools/irq_layout_sizes.py "$src/build/m12-unified" > "$out/$id/sizes.json"
+            cp "$src/build/m12-unified/compute.map" "$out/$id/"
+            for warm in 1500 1501 1517 1750 3200; do
+              sh tools/compumulator.sh run --mode strict --dma 16 --warmup-ms "$warm" --firmware "${fw[0]}" --out "$out/$id/$warm"
+              python3 tools/irq_phase.py sample "$out/$id/$warm"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-${{ matrix.layout }}
+          path: |
+            build/irq-phase/**/report.json
+            build/irq-phase/**/sizes.json
+            build/irq-phase/**/compute.map
+          retention-days: 7
+  rank:
+    needs: screen
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: phase-*
+          path: build/phase-results
+      - name: Compare all windows against matching original and fixed original ceiling
+        run: python3 tools/irq_phase.py rank build/phase-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-ranking
+          path: build/phase-results/ranking.json
