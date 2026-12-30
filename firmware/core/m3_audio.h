@@ -260,18 +260,6 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 }
 #endif
 
-static inline __attribute__((always_inline)) void usb_send_pcm(
-    const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
-{
-    for (unsigned i=0;i<frames;++i) {
-        int32_t left=src[2*i], right=src[2*i+1];
-        if (headroom) { left=audio_clip24(left); right=audio_clip24(right); }
-        packet[i]=(uint16_t)(left>>8) | (uint32_t)(uint16_t)(right>>8)<<16;
-    }
-    usb_push(&usb_audio.capture,packet,frames);
-}
-
-#if COMPUTE_M7
 // OUTPUT keeps stereo; DI + WET selects the physical left/mono chain
 // signal for USB channel 2, before USB output monitoring and Master gain.
 // Select sources once per slice. Native ADC words need only PCM16 packing.
@@ -296,6 +284,12 @@ static __attribute__((noinline,minsize)) void usb_send_output(
     usb_push(&usb_audio.capture,packet,frames);
 }
 
+static inline void usb_send_pcm(const int32_t *src,uint32_t *packet,unsigned frames,int headroom)
+{
+    usb_send_output(src,src,packet,frames,headroom,0);
+}
+
+#if COMPUTE_M7
 static __attribute__((noinline,section(".xip_cold"))) const int32_t *usb_mix_pcm(
     const int32_t *src,int32_t *tx,uint32_t *packet,unsigned frames,int input)
 {
@@ -422,7 +416,9 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
     } else if (!flex && !(routes&1) && !late && (processed_load&LOAD_IN))
         usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
     if (processed_load & LOAD_OUT) {
-        if (flex_ret && !(routes&2)) {
+        if (processed_load&LOAD_REAMP) {
+            usb_take_ready(&usb_audio.playback,packet,frames);
+        } else if (flex_ret && !(routes&2)) {
             if (!fallback || !post) {
                 fallback_ready=usb_take_ready(&usb_audio.playback, fallback ? packet : NULL,frames) && fallback;
             }
@@ -432,10 +428,10 @@ static __attribute__((noinline,minsize)) const int32_t *usb_before_graph(
                                             flex_ret ? ret_mode : USB_FLEX_RETURN_STEREO))
                     aux_slice.input=aux_pcm[1];
             }
-        } else if ((processed_load&(LOAD_INPUT_MIX|LOAD_REAMP))==LOAD_INPUT_MIX)
+        } else if (processed_load&LOAD_INPUT_MIX)
             rx=usb_mix_pcm(rx,tx,packet,frames,1);
-        else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
-            usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
+        else if (!(processed_load&LOAD_OUTPUT_MIX))
+            usb_take_ready(&usb_audio.playback,NULL,frames);
     }
     // A live Send excludes fallback and reamp. The return is already
     // in aux_pcm[1], so packet can hold mono Post Gate across the graph.
@@ -517,8 +513,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M7
     if (tuning) processed_load |= LOAD_TUNER;
 #endif
-    if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
-    if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
+    if (processed_load & (LOAD_IN|LOAD_OUT)) {
+        if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
+        if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
+    }
     if (guitar_route.count || guitar_route.scratch) processed_load |= LOAD_EFFECTS;
 #else
     processed_load = m3_available() ? m3_load() : 0;

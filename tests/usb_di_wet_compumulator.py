@@ -159,6 +159,20 @@ def compare_capture(firmware, root, rows):
                 def pcm(row):
                     return (root/row["case"]/"usb.wav").read_bytes()
                 legacy, routed = pcm(reference), pcm(flex)
+                # Hold the journal and boot history constant as a second
+                # independent gate. The first-boot comparison remains strict.
+                control=run(firmware,root,case,flex=0x38)
+                rows.append(control)
+                if control["passed"]:
+                    data=pcm(control)
+                    control["comparison"]={
+                        "matches_legacy_usb": data==legacy,
+                        "matches_flex_usb": data==routed,
+                        "matches_legacy_analog": control["output"]==reference["output"],
+                        "matches_flex_analog": control["output"]==flex["output"]}
+                    print("USB MID2 CONTROL:", control["case"], json.dumps(control["comparison"]), flush=True)
+                    if data!=routed or control["output"]!=flex["output"]:
+                        control.update(passed=False,error="same-journal DI + WET mismatch")
                 if reference["output"]!=flex["output"] or legacy!=routed:
                     flex.update(passed=False,error="DI + Output differs from legacy DI + WET")
                     import wave, io, struct
@@ -176,16 +190,6 @@ def compare_capture(firmware, root, rows):
                         diff[label] = {"first_frame_legacy_flex": changes[0] if changes else None,
                                        "different_common_frames": len(changes),
                                        "peak_delta": max((abs(x-y) for _, x, y in changes), default=0)}
-                    # Same valid MID2 record, only routing disabled. Distinguish
-                    # boot timing from route cost without changing either gate.
-                    control=run(firmware,root,case,flex=0x38)
-                    if control["passed"]:
-                        data=pcm(control)
-                        diff["disabled_mid2"] = {
-                            "matches_legacy_usb": data==legacy,
-                            "matches_flex_usb": data==routed,
-                            "matches_legacy_analog": control["output"]==reference["output"],
-                            "matches_flex_analog": control["output"]==flex["output"]}
                     flex["comparison"] = diff
                     print("USB PCM DIFFERENCE:", json.dumps(diff), flush=True)
 
