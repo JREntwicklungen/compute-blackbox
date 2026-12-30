@@ -2,7 +2,7 @@ diff --git a/crates/fm1-soc/src/fwsc.rs b/crates/fm1-soc/src/fwsc.rs
 index 277d578..41c2a70 100644
 --- a/crates/fm1-soc/src/fwsc.rs
 +++ b/crates/fm1-soc/src/fwsc.rs
-@@ -300,13 +300,14 @@ pub fn unpack(file: &[u8]) -> Result<Unpacked, String> {
+@@ -300,14 +300,15 @@ pub fn unpack(file: &[u8]) -> Result<Unpacked, String> {
      let (blocks, identity) = container(file);
      // (a data byte past the header can read as 0x7D: then the counted header is too long and
      // nothing in the image checks out; 20 blocks is the fallback, as installers do)
@@ -32,7 +32,7 @@ index 277d578..41c2a70 100644
          .filter(|&e| e > area + size && e <= flash.len())
          .unwrap_or(area + size);
      if end > area + size {
-@@ -437,6 +440,6 @@ impl UsrLayout {
+@@ -437,7 +440,7 @@ impl UsrLayout {
 
      pub fn of(board: crate::Board) -> UsrLayout {
          match board {
@@ -45,7 +45,7 @@ diff --git a/crates/fm1-soc/src/lib.rs b/crates/fm1-soc/src/lib.rs
 index bbccae2..b98e1e6 100644
 --- a/crates/fm1-soc/src/lib.rs
 +++ b/crates/fm1-soc/src/lib.rs
-@@ -238,11 +238,13 @@ pub enum Board {
+@@ -238,12 +238,14 @@ pub enum Board {
      #[default]
      Fm1,
      Smk37,
@@ -149,7 +149,7 @@ index bbccae2..b98e1e6 100644
              Region::Dbg => if addr == 0x1eee244 { self.dbg_cause } else { self.sfr_get(addr) },
              Region::Guard => self.sfr_get(addr),
              Region::Crc => if addr == 0x13504 { self.crc as u32 } else { 0 },
-@@ -1489,5 +1533,14 @@ impl Soc {
+@@ -1489,6 +1533,15 @@ impl Soc {
 
      #[inline(never)]
      fn write32_slow(&mut self, addr: u32, value: u32) {
@@ -355,7 +355,7 @@ diff --git a/crates/fm1-soc/src/p33.rs b/crates/fm1-soc/src/p33.rs
 index 4480ddb..0ed8205 100644
 --- a/crates/fm1-soc/src/p33.rs
 +++ b/crates/fm1-soc/src/p33.rs
-@@ -57,5 +57,10 @@ impl Default for P33 {
+@@ -57,6 +57,11 @@ impl Default for P33 {
  }
 
  impl P33 {
@@ -371,7 +371,7 @@ diff --git a/crates/fm1-soc/src/periph.rs b/crates/fm1-soc/src/periph.rs
 index ce8bdfa..cacb3a6 100644
 --- a/crates/fm1-soc/src/periph.rs
 +++ b/crates/fm1-soc/src/periph.rs
-@@ -175,5 +175,97 @@ const ENC: [[u8; 4]; 7] = [
+@@ -175,6 +175,98 @@ const ENC: [[u8; 4]; 7] = [
  /// Quadrature states in turning order: (A, B).
  const GRAY: [(u8, u8); 4] = [(0, 0), (1, 0), (1, 1), (0, 1)];
 
@@ -494,7 +494,7 @@ index ce8bdfa..cacb3a6 100644
      /// A UART byte the RX DMA wrote: (address, byte).
      pub uart_rx: Option<(u32, u8)>,
      /// A USB frame is due (the SoC runs the host's millisecond: usb.rs).
-@@ -549,4 +644,7 @@ impl Periph {
+@@ -549,6 +644,9 @@ impl Periph {
      }
 
      fn half_period(&self) -> u64 {
@@ -538,7 +538,7 @@ index ce8bdfa..cacb3a6 100644
              let words = self.alnk_len.max(2);
              due.audio_half = Some((self.alnk_adr.wrapping_add(self.alnk_half * words * 4), words));
              self.alnk_half ^= 1;
-@@ -853,6 +976,6 @@ impl Periph {
+@@ -853,7 +976,7 @@ impl Periph {
      /// One cycle; true when something timed is due (call `advance(0)`).
      #[inline(always)]
      pub fn tick(&mut self) -> bool {
@@ -601,7 +601,7 @@ diff --git a/crates/fm1-soc/src/spiflash.rs b/crates/fm1-soc/src/spiflash.rs
 index 14f4817..db60cc7 100644
 --- a/crates/fm1-soc/src/spiflash.rs
 +++ b/crates/fm1-soc/src/spiflash.rs
-@@ -55,6 +55,16 @@ impl FlashPart {
+@@ -55,7 +55,17 @@ impl FlashPart {
      }
  }
 
@@ -627,7 +627,7 @@ index 14f4817..db60cc7 100644
              mem: vec![0xff; FLASH_SIZE],
              con: 0,
              buf: 0,
-@@ -116,5 +127,15 @@ impl SpiFlash {
+@@ -116,7 +127,17 @@ impl SpiFlash {
 
      pub fn busy(&self) -> bool { self.cs_low }
 
@@ -661,7 +661,7 @@ index 14f4817..db60cc7 100644
              for (i, b) in self.pending_prog.iter().take(n).enumerate() {
                  let a = (self.addr as usize + i) & (FLASH_SIZE - 1);
                  self.mem[a] &= *b;
-@@ -223,10 +251,12 @@ impl SpiFlash {
+@@ -223,11 +251,13 @@ impl SpiFlash {
      pub fn cut(&self) -> bool { self.cut_at.is_some_and(|c| self.ops >= c) }
 
      fn erase(&mut self, size: usize) {
@@ -734,7 +734,7 @@ index 37c1447..ef59562 100644
          let (s, out) = match step {
              // SET_INTERFACE (standard, to the interface): its alternate setting with the endpoint
              AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
-@@ -979,5 +998,52 @@ impl Usb {
+@@ -979,6 +998,53 @@ impl Usb {
          self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
      }
 
