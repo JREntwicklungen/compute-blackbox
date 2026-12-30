@@ -6,12 +6,35 @@ import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, p
 import {supported,splitAt,room,insert,before,insertion,transfer,mergePosition} from "../web/split-merge.js";
 import {matrixFields} from "../web/editor-layout.js";
 import {midiPage} from "../web/llfx.js";
-import {supportedFirmware} from "../web/editor-firmware.js";
+import {firmwareVersion} from "../web/firmware-version.js";
+import {identifyEditor,supportedFirmware} from "../web/editor-firmware.js";
 
 for (const version of [undefined,"unknown","0.7.15-ble","0.7.100","0.8","0.8.0-","0.8.0.1"])
   assert.equal(supportedFirmware(version),false,version);
 for (const version of ["0.8.0-alpha","0.8.0","0.8.1","0.10.0","1.0.0-rc.1+build.2"])
   assert.equal(supportedFirmware(version),true,version);
+
+async function identify(version, caps=[16,255,1,255,255,255,255], product="COMPUTE") {
+  const selected={id:{text:"BlackBox_976"}};
+  const info=new TextEncoder().encode([product,version,"Legacy","LIB6","1.6","0123456789ab"].join("|"));
+  await identifyEditor(selected,{exchange:async header=>{
+    assert.equal(header[0],9);
+    return Uint8Array.of(0,...(header[5]===0 ? caps : info));
+  }});
+  return selected;
+}
+
+for (const version of ["0.9.7","0.9.8","0.9.8b","0.9.8c","0.9.8d","0.9.8e","1.0.0","1.0.0-rc1","2.11.34Exp42.1+local"]) {
+  assert.equal((await identify(version)).firmwareInfo.version,version);
+  assert.deepEqual(firmwareVersion(version),version.match(/^\d+\.\d+\.\d+/)[0].split(".").map(Number));
+}
+const minimal=await identify("0.9.8d",[16,0,1,0,0,0,128]);
+assert.equal(minimal.copilot,false);
+assert.equal(minimal.snapshot32,false);
+await assert.rejects(identify("0.9.8d",undefined,"OTHER"),/Invalid firmware information/);
+await assert.rejects(identify("0.9.8 bad"),/Invalid firmware information/);
+for (const caps of [[15,255,1,255,255,255,255],[16,255,2,255,255,255,255],[16,255,1,255,255,255,127]])
+  await assert.rejects(identify("0.9.8d",caps),/Install COMPUTE/);
 
 // Only share headings for repeated selector pairs and a bipolar column.
 {
