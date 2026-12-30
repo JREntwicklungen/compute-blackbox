@@ -1,0 +1,37 @@
+name: NAM USB admission host test
+on:
+  push:
+    branches: ['feature/usb-resource-quick']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: usb-resources-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/jieli
+          key: usb-resources-jieli-${{ runner.os }}-${{ hashFiles('tools/setup-toolchain.sh') }}
+      - name: Install pinned toolchain
+        shell: bash
+        run: |
+          if [[ ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang" || ! -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/ld" || ! -x "$RUNNER_TEMP/jieli/toolchain/common/bin/objcopy" ]]; then
+            JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          fi
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Run NAM admission and worker tests
+        run: make --old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx m8-test
