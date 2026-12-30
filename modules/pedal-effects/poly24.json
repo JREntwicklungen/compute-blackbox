@@ -1,8 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 18,
-  "name": "POLY24",
+  "version": 19,
+  "name": "SYNFORMER24",
   "category": "SYN",
   "origin": "COMPUTE",
   "abi_minor": 5,
