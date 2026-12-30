@@ -198,8 +198,8 @@ def nominal_output(run):
     from gain_staging import stimulus
     x = np.asarray(stimulus()[::2])/2**23
     y = run(DEFAULT, x)
-    # Factory RMS before device Master, HEAVY METAL v5 and BLUES DRIVER v4.
-    target = (-21.67 - 22.47)/2
+    # DARK GLASS v3 factory RMS before device Master.
+    target = -19.12
     level, peak = db(rms(y)), db(max(abs(y)))
     print('SDK chord RMS and peak dBFS', round(level, 3), round(peak, 3))
     assert abs(level-target) < .05 and peak < 0
