@@ -268,6 +268,22 @@ static void usb_epoch_test(void)
     run_job();
     usb_pump_asrc();
     assert(!pending && !usb_audio.capture.produced && !usb_audio.capture.primed);
+    // A producer can overrun even without an AUX owner. Stall the
+    // worker while ALNK fills the ring, then deliver its stale result.
+    UsbStream *c=&usb_audio.capture;
+    uint32_t samples[USB_RING]={0};
+    usb_push(c,samples,USB_RING);
+    usb_pump_asrc();
+    assert(pending==usb_render_batch && usb_batch.capture.count);
+    unsigned epoch=c->epoch, over=c->overruns;
+    usb_push(c,samples,c->read);
+    usb_push(c,samples,1);
+    assert(c->recover && c->overruns==over+1);
+    usb_pump_asrc();
+    assert(c->enabled && c->epoch!=epoch && !c->recover && !c->write);
+    run_job();
+    usb_pump_asrc();
+    assert(!pending && !c->produced && !c->primed);
     assert(set_interface(UAC_AS_IF,0) == 0x48);
     adaptive_service();
     unsigned before = completed;

@@ -47,7 +47,15 @@ void usb_push(UsbStream *s, const uint32_t *input, unsigned n)
 {
     if (!s->enabled) return;
     uint32_t w = s->write;
-    if (n > USB_RING - (w - s->read)) { ++s->overruns; return; }
+    if (n > USB_RING - (w - s->read)) {
+        ++s->overruns;
+#if COMPUTE_WET
+        // Never replay the full backlog after a stall. Only TIMER5 can
+        // retire both queues and invalidate an outstanding worker epoch.
+        s->recover = 1;
+#endif
+        return;
+    }
     if (!s->enabled) return;
     for (unsigned i = 0; i < n; ++i) s->samples[(w+i) & (USB_RING-1)] = input[i];
     FENCE();
