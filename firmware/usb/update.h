@@ -170,6 +170,7 @@ static uint32_t master_eq_crc(const MasterEqRecord *record)
 
 static void master_eq_prefs_read(void)
 {
+    usb_flex_global=0;
     live_numbers=live_fsw=recall_last=0;
     midi_global=midi_defaults;
     midi_saved=0;
@@ -194,6 +195,7 @@ static void master_eq_prefs_read(void)
             record.midi.value[8]=record.midi.value[9]=MIDI_OFF;
             record.fsw=fsw;
             record.recall=recall;
+            memset(record.reserved,0,sizeof record.reserved);
             record.view=0; // MID1 stored recall at this offset
             record.tag=MIDI_TAG;
             record.crc=master_eq_crc(&record);
@@ -203,6 +205,10 @@ static void master_eq_prefs_read(void)
             live_fsw=record.fsw<=3 ? record.fsw : 0;
             recall_last=record.recall==1;
             live_numbers=record.view==1;
+            // MID2 padding was zero. Require a signature as well as the
+            // enclosing CRC, including for 0xff (a valid routing byte).
+            usb_flex_global=record.reserved[0]=='U' && record.reserved[1]=='F' ?
+                            record.reserved[2] : 0;
             midi_saved=1;
         }
         if (record.tag==MASTER_EQ_TAG && master_eq_valid(&record.prefs) &&
@@ -214,7 +220,12 @@ static int master_eq_program(const MasterEqPrefs *prefs)
 {
     MasterEqRecord record={.tag=prefs ? MASTER_EQ_TAG : MIDI_TAG}, check;
     if (prefs) record.prefs=*prefs;
-    else {record.midi=midi_global; record.fsw=live_fsw; record.recall=recall_last; record.view=live_numbers;}
+    else {
+        record.midi=midi_global; record.fsw=live_fsw; record.recall=recall_last; record.view=live_numbers;
+        if (usb_flex_global) {
+            record.reserved[0]='U'; record.reserved[1]='F'; record.reserved[2]=usb_flex_global;
+        }
+    }
     record.crc=master_eq_crc(&record);
     unsigned off=master_eq_flash_next;
     master_eq_flash_next+=sizeof record;
@@ -250,7 +261,7 @@ static __attribute__((section(".xip_cold"))) int prefs_rewrite(uint32_t marker,c
     if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
     // A reset may be followed by a preset import before the next boot.
     // Mark the factory map as saved so it cannot look like pre-MIDI storage.
-    if (!eq) {midi_global=midi_defaults; live_numbers=live_fsw=recall_last=0;}
+    if (!eq) {usb_flex_global=0; midi_global=midi_defaults; live_numbers=live_fsw=recall_last=0;}
     if ((!eq || midi_saved) && master_eq_program(NULL)) return -1;
     if (eq && memcmp(eq,&master_eq_defaults,sizeof *eq) && master_eq_program(eq)) return -1;
 #if COMPUTE_BLE

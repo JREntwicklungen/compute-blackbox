@@ -858,6 +858,11 @@ static int test_presets(unsigned k)
         assert(!chain_add(0,0) && fx_live.enabled==1 && active_mode==DMA48_8);
     }
     assert(!llp_new());
+    assert(!editor_action(ED_USB_FLEX,(uint8_t[]){255},1));
+    assert(usb_flex_global==255 && global_value(GLOBAL_CH1)==3 && global_value(GLOBAL_POST)==1);
+    assert(!set_panel_option(GLOBAL_RETURN,1) && usb_flex_global==223);
+    assert(!set_panel_option(GLOBAL_FLEX,0) && usb_flex_global==95);
+    assert(!set_usb_flex(0));
     for (unsigned send=0;send<4;++send) for (unsigned ret=0;ret<3;++ret) {
         assert(!editor_action(ED_USB_ROUTES,(uint8_t[]){send,ret},2));
         assert(send_gated==send && usb_return==ret);
@@ -866,6 +871,7 @@ static int test_presets(unsigned k)
         assert(set_interface(UAC_AS_IF,1)==0x48 && set_interface(UAC_ASO_IF,1)==0x48);
         adaptive_service();
         assert(adaptive_services==usb_services(LOAD_IN|LOAD_OUT));
+        assert(set_usb_flex(128)==FX_AUDIO_BUSY && !usb_flex_global);
         int32_t raw[16], out[16];
         Master unity={.gain=GAIN_ONE};
         UsbStream *play=&usb_audio.playback, *cap=&usb_audio.capture;

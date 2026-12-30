@@ -452,6 +452,10 @@ static unsigned global_value(unsigned item)
     case 1: return keep_last_state;
     case 2: return midi_clock_source;
     case 3: return midi_thru;
+    case GLOBAL_FLEX: return usb_flex_global_enabled(usb_flex_global);
+    case GLOBAL_CH1: case GLOBAL_CH2: return usb_flex_global_channel(usb_flex_global,item-GLOBAL_CH1);
+    case GLOBAL_RETURN: return usb_flex_global_return(usb_flex_global);
+    case GLOBAL_POST: return usb_flex_global_post(usb_flex_global);
     case GLOBAL_VIEW: return live_numbers;
     case GLOBAL_FSW: return live_fsw;
     case GLOBAL_RECALL: return recall_last;
@@ -470,6 +474,11 @@ static const char *global_label(unsigned item,unsigned value)
 #endif
     };
     static const char *const feet[]={"SCENES","PRESETS","PRESETS IF EXT","SCENES IF EXT"};
+    static const char *const tap[]={"DI","SEND","OUTPUT","POST GATE"};
+    static const char *const ret[]={"STEREO","MONO L","MONO R","OFF"};
+    if (item==GLOBAL_CH1 || item==GLOBAL_CH2) return tap[value];
+    if (item==GLOBAL_RETURN) return ret[value];
+    if (item==GLOBAL_POST) return value ? "POST FX" : "PRE FX";
     if (item==GLOBAL_VIEW) return value ? "NUMBERS" : "SCENES";
     if (item==GLOBAL_FSW) return feet[value];
     if (item==GLOBAL_RECALL) return value ? "LAST USED" : "ALWAYS A";
@@ -1149,7 +1158,9 @@ static void setup_pick_turn(int step,int shifted)
         return;
     }
 #endif
-    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : item->field==GLOBAL_FSW ? 4 : item->field%2 ? 2 : 3);
+    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field>=GLOBAL_FLEX ?
+        (item->field==GLOBAL_FLEX || item->field==GLOBAL_POST ? 2 : 4) :
+        item->field==GLOBAL_LATENCY ? LATENCY_OVERRIDE_COUNT : item->field==4 ? MASTER_RANGE_COUNT : item->field==GLOBAL_FSW ? 4 : item->field%2 ? 2 : 3);
     else llp_panel_turn(step,shifted);
     llp_message=0;
 }

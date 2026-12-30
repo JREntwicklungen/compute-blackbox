@@ -104,7 +104,7 @@ static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static void bt_rescan(void);
 #endif
-enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8, GLOBAL_VIEW=9 };
+enum { LLP_SETTING=-1, BACK_SETTING=-3, GLOBAL_PICK=-4, MIDI_SETTING=-6, GLOBAL_FSW=6, GLOBAL_RECALL=7, GLOBAL_BANK=8, GLOBAL_VIEW=9, GLOBAL_FLEX, GLOBAL_CH1, GLOBAL_CH2, GLOBAL_RETURN, GLOBAL_POST };
 #ifndef external_midi_ready
 #if COMPUTE_BLE
 static int external_midi_ready(void);
@@ -142,7 +142,10 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {TUNER_SERVICE,0,"Tuner"},
     {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"},
-    {CPU_SERVICE,0,"CPU usage"}
+    {CPU_SERVICE,0,"CPU usage"},
+    {GLOBAL_PICK,GLOBAL_FLEX,"USB Flex"},{GLOBAL_PICK,GLOBAL_CH1,"USB Capture 1"},
+    {GLOBAL_PICK,GLOBAL_CH2,"USB Capture 2"},{GLOBAL_PICK,GLOBAL_RETURN,"USB Flex Return"},
+    {GLOBAL_PICK,GLOBAL_POST,"USB Fallback"}
 };
 static uint8_t setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","MASTER EQ",

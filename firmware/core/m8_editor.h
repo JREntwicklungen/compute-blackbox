@@ -3,10 +3,33 @@
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE,
-       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES };
+       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES, ED_USB_FLEX };
+
+static unsigned set_usb_flex(uint8_t next)
+{
+    if (next==usb_flex_global) return FX_OK;
+    // Do not change routing underneath a committed stream or a trial.
+    fm1_irq_off();
+    unsigned busy=llp_work_parking || adaptive_busy || adaptive_usb_request || usb_audio.capture.enabled ||
+        usb_audio.playback.enabled || (adaptive_services&(LOAD_IN|LOAD_OUT));
+    uint8_t old=usb_flex_global;
+    if (!busy) {llp_work_parking=1; usb_flex_global=next;}
+    fm1_irq_on();
+    if (busy) return FX_AUDIO_BUSY;
+    int failed=midi_save();
+    if (failed) usb_flex_global=old;
+    llp_work_parking=0;
+    return failed ? FX_IO : FX_OK;
+}
 
 static unsigned set_panel_option(unsigned field,unsigned value)
 {
+    if (field>=GLOBAL_FLEX && field<=GLOBAL_POST) {
+        unsigned shift=field==GLOBAL_FLEX ? 7 : 2*(field-GLOBAL_CH1);
+        unsigned mask=shift>=6 ? 1 : 3;
+        if (value>mask) return FX_BOUNDS;
+        return set_usb_flex((usb_flex_global&~(mask<<shift)) | (value<<shift));
+    }
     unsigned *option=field==GLOBAL_VIEW ? &live_numbers : field==GLOBAL_FSW ? &live_fsw : &recall_last;
     if (value>(field==GLOBAL_FSW ? 3u : 1u)) return FX_BOUNDS;
     if (*option==value) return FX_OK;
@@ -26,7 +49,7 @@ static unsigned set_latency_override(unsigned value);
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
-    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override, default_live, live_fsw, recall_last};
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm, latency_override, default_live, live_fsw, recall_last | ((unsigned)usb_flex_global<<8)};
     uint32_t hash=preset_hash(2166136261u,stamp,sizeof stamp);
 #if COMPUTE_BLE
     unsigned midi=midi_clock_source | (midi_thru<<2);
@@ -58,6 +81,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_USB_FLEX && n==1) return set_usb_flex(a);
     if (op==ED_USB_ROUTES && n==2) return set_usb_routes(a,v[1]);
     if (op==ED_PANEL && n==2 && a<=2) {
         if (a) return set_panel_option(a==1 ? GLOBAL_FSW : GLOBAL_RECALL,v[1]);
@@ -260,6 +284,12 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
 #endif
     uint32_t rev=editor_revision();
+    if (p[0]==ED_STATE && index==15 && n==11) {
+        if (fx_u32(p+7)!=rev) return FX_ORDER;
+        out[0]=usb_flex_global;
+        *size=1;
+        return FX_OK;
+    }
     if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12 || index==14)) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
             return FX_OK;
@@ -302,7 +332,10 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
             if (index>=12) {
                 // Page 14 extends page 12 in the unused high bits of scene.
-                if (index==14) out[17]|=(send_gated<<2) | (usb_return<<4);
+                if (index==14) {
+                    out[17]|=(send_gated<<2) | (usb_return<<4);
+                    out[18]|=32; // revision-checked USB Flex page 15 available
+                }
                 unsigned b=out[52];
                 out[18]|=64 | ((fx_live.mode ? fx_live.mode : ROUTE_STEREO)<<1) |
                     ((fx_live.mode ? fx_live.manual : b!=50)<<3);
