@@ -24,7 +24,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     "./dev-preset.js?v=editor-081": "./dev-preset.js?v=offline-1",
     "./editor-firmware.js?v=1": "./editor-firmware.js?v=lib6-public-1",
     "./editor-firmware.js?v=lib6-1": "./editor-firmware.js?v=lib6-public-1",
-    "./editor-page.js?v=lib6-1": "./editor-page.js?v=graph-096",
+    "./editor-page.js?v=lib6-1": "./editor-page.js?v=usb-1",
     "./editor-layout.js": "./editor-layout.js?v=editor-perf-1",
     "./editor.js?v=lib6-1": "./editor.js?v=usb-097",
     "./firmware-info.js?v=editor-081": "./firmware-info.js?v=lib6-public-1",
@@ -98,6 +98,7 @@ if (new URLSearchParams(location.search).get("demo")==="1")
     <pre id="firmware-details"></pre>
     <p class="note">The installer checks whether the update can keep your user data.</p>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full diagnostics</option>
+      <option value="usb">USB Audio Diagnostics</option>
       <option value="dma">DMA Diagnostics</option>
       <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option>
       <option id="diag-hwdsp" value="hwdsp" disabled hidden>Hardware DSP</option></select></label>

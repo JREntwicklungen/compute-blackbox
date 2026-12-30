@@ -141,6 +141,10 @@ static void flex_fallback_test(void)
         scene_arm=scene_left=0;
         m3_transfer(&master,rx,tx,32);
         assert(usb_audio.capture.write==16);
+        uint8_t query[]={SPL_STATS,1,0,0,0,2,0}, reply[STORE_REPLY_BYTES];
+        assert(store_dispatch(query,7,reply)==140 && !reply[7]);
+        assert(fx_u32(reply+8)==1 && fx_u32(reply+8+4*21)==16);
+        assert(fx_u32(reply+8+4*27)==48000);
         assert(usb_audio.playback.consumed==(condition==1 ? 0 : 16));
         for (unsigned i=0;i<16;++i) {
             unsigned active=condition==0 && mode!=USB_FLEX_RETURN_OFF;

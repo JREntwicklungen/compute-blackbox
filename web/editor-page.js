@@ -2,7 +2,7 @@ import {Updater} from "./pxota.js?v=identity-1";
 import {identifyEditor} from "./editor-firmware.js?v=lib6-1";
 import {firmwareDetails} from "./firmware-info.js?v=editor-081";
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
-import {dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-085";
+import {storageRequest, dumpNor, bluetoothDiagnostic, hardwareDspDiagnostic} from "./llfx.js?v=dma-085";
 import {startCopilot} from "./copilot.js?v=editor-081";
 import { startEditor } from "./editor.js?v=lib6-1";
 
@@ -285,6 +285,7 @@ async function readReport(copy) {
       const link=await selectedLink(selected);
       try {
         if (!current()) return;
+        if (scope==="usb") return storageRequest(link,13,2,[],1);
         if (scope==="hwdsp") {
           const test=Number($("hwdsp-test").value), isolated=$("hwdsp-mode").value==="isolated";
           return await hardwareDspDiagnostic(link,test,isolated,count=>{
@@ -304,7 +305,8 @@ async function readReport(copy) {
     });
     if (!current()) return;
     const time=new Date().toISOString();
-    const format=scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
+    const format=scope==="usb" ? (await import("./usb-report.js")).formatUsbReport :
+      scope==="hwdsp" ? (await import("./hardware-dsp-report.js?v=editor-081")).formatHardwareDsp :
       (await import("./bluetooth-report.js?v=dma-095-fix")).formatBluetoothReport;
     if (!current()) return;
     const table=[];

@@ -36,6 +36,7 @@ static int usb_worker_available(void)
     return !wet.owner && !wet.inflight && worker_online() && !worker_busy();
 }
 
+static unsigned usb_cpu0_batches, usb_cpu1_batches;
 static void usb_pump_asrc(void)
 {
     // Discard queued samples and any old worker result after a real XRUN.
@@ -65,6 +66,7 @@ static void usb_pump_asrc(void)
                     offload, dma.mode->frames);
     if (!(usb_batch.capture.count || usb_batch.playback.count)) return;
     if (!offload) {
+        ++usb_cpu0_batches;
         usb_finish_batch();
         return;
     }
@@ -75,7 +77,9 @@ static void usb_pump_asrc(void)
     if (usb_worker_available())
         usb_batch.inflight = worker_submit(usb_render_batch, 0);
     fm1_irq_on();
-    if (!usb_batch.inflight) {
+    if (usb_batch.inflight) ++usb_cpu1_batches;
+    else {
+        ++usb_cpu0_batches;
         usb_render_batch(0);
         usb_finish_batch();
     }

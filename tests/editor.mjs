@@ -531,3 +531,20 @@ assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");
 
 await import("./dev-preset.mjs");
+
+import {formatUsbReport} from "../web/usb-report.js";
+{
+  const bytes=new Uint8Array(136).subarray(4);
+  const v=new DataView(bytes.buffer,4);
+  for (const [i,n] of [[0,1],[1,16],[2,24],[3,300],[10,24576],[11,512],[17,1],[19,44100],[27,48000],[32,19]])
+    v.setUint32(4*i,n,true);
+  const text=formatUsbReport(bytes);
+  assert.match(text,/IRQ peak 12.50 µs/);
+  assert.match(text,/Core clock 48000.0 Hz/);
+  assert.match(text,/Capture · alt 1 · 44100 Hz/);
+  assert.match(text,/Playback · alt 0 · 48000 Hz/);
+  assert.match(text,/overruns 19$/);
+  assert.throws(()=>formatUsbReport(bytes.subarray(1)));
+  bytes[0]=2;
+  assert.throws(()=>formatUsbReport(bytes));
+}

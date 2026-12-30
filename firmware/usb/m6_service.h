@@ -33,6 +33,44 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         return 8+size;
     }
 
+#if COMPUTE_WET
+    // Read-only, foreground snapshot. No IRQ mask across serialization.
+    if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
+        _Static_assert(STORE_REPLY_BYTES>=8+33*4,"USB audio diagnostics");
+#define USB_WORD(v) do { ota_wr32(reply+n,(v)); n+=4; } while (0)
+        USB_WORD(1);
+        USB_WORD(active_mode>=0 ? dma.mode->frames : 0);
+        USB_WORD(FM1_TICKS_PER_US);
+        USB_WORD(dma_meter.peak);
+        USB_WORD(dma_meter.have_gap ? dma_meter.gap : 0);
+        USB_WORD(active_mode>=0 ? dma.stats->faults : 0);
+        USB_WORD(nam_lane.jobs);
+        USB_WORD(nam_lane.misses);
+        USB_WORD(usb_cpu0_batches);
+        USB_WORD(usb_cpu1_batches);
+        USB_WORD(usb_audio.clock.observed_frames);
+        USB_WORD(usb_audio.clock.observed_ms);
+        USB_WORD(usb_capture_stalls);
+        USB_WORD(usb_missed_in);
+        USB_WORD(amp_state);
+        USB_WORD(adaptive_services);
+        USB_WORD(usb_bad_packets);
+        for (unsigned j=0;j<2;++j) {
+            UsbStream *stream=j ? &usb_audio.playback : &usb_audio.capture;
+            USB_WORD(j ? uo.alt : uac.alt);
+            USB_WORD(stream->enabled | (stream->playing<<1) | (stream->recover<<2));
+            USB_WORD(stream->rate);
+            USB_WORD(stream->epoch);
+            USB_WORD(stream->write-stream->read);
+            USB_WORD(stream->produced-stream->consumed);
+            USB_WORD(stream->underruns);
+            USB_WORD(stream->overruns);
+        }
+#undef USB_WORD
+        reply[7]=FX_OK;
+        return n;
+    }
+#endif
 #if FX_SPL2
     if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && fx_u16(p+5)==1) {
         DmaMinimum min=dma_minimum(&fx_live,adaptive_services);
