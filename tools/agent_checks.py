@@ -829,6 +829,11 @@ def verify(plan, args, base):
                 check(PY, "tests/usb_di_wet_compumulator.py", images[profile],
                       out / ("di-wet-" + profile))
 
+    # Run the existing sample-exact raw/WET/monitor and persistence host checks
+    # even when the strict idle resource gate has already rejected this build.
+    if system and getattr(args, "native_diagnostics", False):
+        check("make", "m7-test")
+
     # Keep both hardware profiles' resource/timing evidence, but do not
     # spend runner time on downstream suites when the comparison already failed.
     if getattr(args, "fail_fast", False):

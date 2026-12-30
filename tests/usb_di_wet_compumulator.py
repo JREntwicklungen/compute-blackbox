@@ -8,9 +8,11 @@ import subprocess
 from dma_admission_compumulator import MODULES, ROOT
 from dma_services_compumulator import check
 
-def run(fw, root, case):
+def run(fw, root, case, *, extended=False):
     graph, dma, rate, direction, send = case
-    name = f"{graph}-{dma}-{rate}-{direction}-{send}"
+    live = graph == "nam-cab-live"
+    if live: graph = "nam-cab"
+    name = f"{graph}-{dma}-{rate}-{direction}-{send}" + ("-live" if live else "")
     names = [] if graph == "dry" else ["NAM-DUAL.llfx"]
     if graph == "nam-cab":
         names.append("CAB-IR.llfx")
@@ -25,12 +27,35 @@ def run(fw, root, case):
             "events": [{"frame": 128, "expect": expected}]}
     if graph == "nam-cab":
         spec.update(ir=str(MODULES / "ir/Atlanta.llir"), parameters={"1": {"Long": 0}})
+    if live:
+        # USB is established with CAB only, then NAM is enabled by MIDI scene.
+        # Do not waive DMA faults, masked blocks or stream loss for this edit.
+        spec.update(scenes=[2, 3, 2, 3], events=[
+            {"frame": 128, "expect": {**expected, "fx_live.enabled": 2}},
+            {"frame": 48000, "scene": 1},
+            {"frame": 96000, "expect": expected},
+        ])
+    if extended and cap:
+        # Repeated asymmetric, non-silent input exercises audio throughout.
+        import math, struct, wave
+        source = root / (name + "-di.wav")
+        block = bytearray()
+        for i in range(48000):
+            x = int(4500*math.sin(2*math.pi*137*i/48000) +
+                    1200*math.sin(2*math.pi*431*i/48000))
+            y = int(1900*math.sin(2*math.pi*277*i/48000))
+            block += struct.pack("<hh", x, y)
+        with wave.open(str(source), "wb") as w:
+            w.setparams((2,2,48000,0,"NONE",""))
+            w.writeframes(block * 10)
+        spec["tail_frames"] = 0
     path = root / (name + ".json")
     path.write_text(json.dumps(spec))
     dest = root / name
     cmd = [ROOT / "tools/compumulator.sh", "run", "--mode", "strict",
            "--firmware", fw, "--scenario", path, "--out", dest,
            "--usb-rate", str(rate), "--warmup-ms", "3200"]
+    if extended and cap: cmd.extend(["--input", source])
     if cap: cmd.append("--usb-capture")
     if play: cmd.append("--usb-playback")
     proc = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE,
@@ -59,9 +84,22 @@ def run(fw, root, case):
         assert all(a.get(k)==v for k,v in expected.items()), "routing/graph mismatch"
         assert all(delta.get(k,0)==0 for k in keys if k!="nam_lane.jobs"), "XRUN/DSP fault"
         if names: assert delta.get("nam_lane.jobs",0)>0, "no NAM jobs"
+        if graph=="nam-cab": assert a["spl.bound"] and not a["spl.long_on"], "CAB Short not bound"
         u=r["usb"]
         if cap: assert u["rate"]==rate and u["packets"]>0 and not u["underruns"], "capture failed"
         if play: assert u["out_packets"]>0 and not u["out_lost"], "playback failed"
+        if extended and cap:
+            import wave, array, sys
+            with wave.open(str(dest/"usb.wav"),"rb") as w:
+                assert (w.getnchannels(),w.getsampwidth(),w.getframerate())==(2,2,rate)
+                samples=array.array("h",w.readframes(w.getnframes()))
+                if sys.byteorder!="little": samples.byteswap()
+            left,right=samples[0::2],samples[1::2]
+            assert len(left)>=rate*9, "incomplete capture"
+            assert max(map(abs,left))>32 and max(map(abs,right))>32, "silent channel"
+            assert left!=right, "unexpected identical stereo channels"
+            row["pcm_peaks"]=[max(map(abs,left)),max(map(abs,right))]
+            # Channel activity smoke, not an end-to-end equivalence test.
         row["passed"]=True
     except (AssertionError, KeyError, OSError, ValueError) as e:
         row["error"]=str(e) or "strict assertion failed"
@@ -78,7 +116,7 @@ def main():
     root.mkdir(parents=True,exist_ok=True)
     # First pass: both rates and every DMA, plus independent direction controls.
     cases=[]
-    for dma in (8,16,32,64):
+    for dma in (8,16,32):
         cases.append(("nam",dma,48000,"off",0))
         for rate in (44100,48000):
             cases.extend([("dry",dma,rate,"duplex",2),
@@ -87,10 +125,16 @@ def main():
                           ("nam",dma,rate,"duplex",2),
                           ("nam-cab",dma,rate,"duplex",2),
                           ("nam-cab",dma,rate,"duplex",3)])
+    # Extended cases use the already qualified DMA16 path at both host rates.
+    (root/"extended").mkdir(exist_ok=True)
+    extended_cases=[(g,16,r,"duplex",3) for r in (44100,48000)
+                    for g in ("nam-cab","nam-cab-live")]
     # Avoid competing for the shared simulator build on first invocation.
     rows=[run(args.firmware.resolve(),root,cases[0])]
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root,c),cases[1:]))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rows.extend(pool.map(lambda c:run(args.firmware.resolve(),root/"extended",c,extended=True),extended_cases))
     (root/"matrix.json").write_text(json.dumps(rows,indent=2))
     print("USB MATRIX SUMMARY:",sum(r["passed"] for r in rows),"/",len(rows),flush=True)
     if not all(r["passed"] for r in rows): raise SystemExit(1)

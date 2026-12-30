@@ -339,9 +339,10 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
                  (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
         else if (wet_requested(graph)) reason="CPU1: wet effect";
         else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
-        // EXPERIMENT ONLY: allow the existing CPU0 ASRC fallback to be measured.
-        // All remaining worker, DMA, budget and deadline gates stay active.
-        // Restore the hard refusal before publishing an unqualified image.
+        // CPU1 remains reserved for NAM; USB uses the existing CPU0 ASRC
+        // fallback. Only DMA8/16/32 have passed the coexistence matrix.
+        else if ((services & (LOAD_IN|LOAD_OUT)) &&
+                 (locked<0 || modes[locked].frames>32)) reason="NAM USB: DMA8-32";
         if (reason) {
             d.mode=-1;
             d.hard_refusal=1;
