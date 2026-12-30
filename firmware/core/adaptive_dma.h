@@ -162,10 +162,23 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
     return key;
 }
 
+// Reuse the valid byte for the active routing tag. Flex configurations
+// have bit 7 set. Dry observations remain usable across idle edits.
+static inline unsigned timing_tag(const GraphKey *key)
+{
+#if COMPUTE_M7
+    if (key->services & (LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN))
+        return usb_flex_global | 128u;
+#else
+    (void)key;
+#endif
+    return 1;
+}
+
 static __attribute__((noinline,minsize)) GraphTiming *find_timing(const GraphKey *key)
 {
     for (unsigned i = 0; i < sizeof timings / sizeof timings[0]; ++i)
-        if (timings[i].used && !memcmp(&timings[i].key, key, sizeof *key)) return timings+i;
+        if (timings[i].used==timing_tag(key) && !memcmp(&timings[i].key, key, sizeof *key)) return timings+i;
     return 0;
 }
 
@@ -187,7 +200,7 @@ static __attribute__((noinline,minsize)) GraphTiming *timing_for(const GraphKey 
         memset(record,0,sizeof *record);
         record->key=*key;
         __asm__ volatile("" ::: "memory");
-        record->used=1;
+        record->used=timing_tag(key);
     }
     return record;
 }
@@ -226,7 +239,7 @@ static unsigned usb_copy_cost(unsigned io, unsigned frames)
 static __attribute__((noinline,minsize)) int usb_observed_budget(const GraphTiming *sample, const GraphKey *target, int mode,
                                unsigned *peak, unsigned *window)
 {
-    if (!sample) return 0;
+    if (!sample || sample->used!=timing_tag(&sample->key)) return 0;
     unsigned changed = target->services ^ sample->key.services;
     if (changed & ~(LOAD_IN | LOAD_OUT | LOAD_USB_ROUTES)) return 0;
     if ((changed&LOAD_USB_ROUTES) && !(changed&(LOAD_IN|LOAD_OUT))) return 0;

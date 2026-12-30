@@ -57,6 +57,13 @@ static void aux_transfer_test(FxInstance *inst)
             }
         }
     }
+    GraphKey cached={.services=LOAD_IN|LOAD_FLEX_CAPTURE};
+    usb_flex_global=0xb8;
+    GraphTiming *seen=timing_for(&cached);
+    assert(find_timing(&cached)==seen);
+    usb_flex_global=0xba;
+    assert(!find_timing(&cached));
+    usb_flex_global=0;
     // Real callback with asymmetric AUX capture and explicit AUX return mapping.
     fx_put(inst->image,inst->value,0,0);
     SmartGate saved_gate=gate;
@@ -287,6 +294,10 @@ static int test_aux_resources(const char *file)
     endpoint_regs[4][1]=0;
     memset(ep4tx,255,sizeof ep4tx);
     uac_service();
+    assert(!usb_audio.capture.enabled && !usb_audio.playback.enabled);
+    assert(!adaptive_usb_request);
+    assert(set_interface(UAC_AS_IF,1)==0x48);
+    assert(set_interface(UAC_ASO_IF,1)==0x48);
     assert(!usb_audio.capture.enabled && !usb_audio.playback.enabled);
     assert(uac.alt && uo.alt && ep4tx[0]==0 && ep4tx[43]==0);
     m3_transfer(&unity,raw,out,16);

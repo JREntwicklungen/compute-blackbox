@@ -649,6 +649,9 @@ static void uo_ep4_reset(void)                          /* EP4 OUT: isochronous,
 static void uo_stream(uint32_t alt, unsigned enabled)   /* SET_INTERFACE, configuration, bus reset */
 {
     uo.alt = alt;
+#if COMPUTE_M7
+    if (usb_fault_hold) enabled=0;
+#endif
 #if COMPUTE_ADAPTIVE
     if (alt && !usb.suspended) adaptive_usb_request |= LOAD_OUT;
     else adaptive_usb_request &= ~LOAD_OUT;
@@ -660,6 +663,9 @@ static void uo_stream(uint32_t alt, unsigned enabled)   /* SET_INTERFACE, config
 static void uac_stream(uint32_t alt, unsigned enabled)
 {
     uac.alt = alt;
+#if COMPUTE_M7
+    if (usb_fault_hold) enabled=0;
+#endif
 #if COMPUTE_ADAPTIVE
     if (alt && !usb.suspended) adaptive_usb_request |= LOAD_IN;
     else adaptive_usb_request &= ~LOAD_IN;

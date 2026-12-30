@@ -123,6 +123,11 @@ static void uac_service(void)
     // Keep host cadence and alternate settings intact. Drop both epochs
     // exactly once so no late CPU1 publication can re-enter the graph.
     if (usb_fault_hold) {
+        // Host alt settings survive, but the foreground must stop
+        // scheduling both directions and release the DMA pin.
+#if COMPUTE_ADAPTIVE
+        adaptive_usb_request=0;
+#endif
         if (!uac.alt && !uo.alt) usb_fault_hold=0;
         if (usb_audio.capture.enabled)
             usb_stream_set(&usb_audio.capture,usb_audio.capture.rate,0);
