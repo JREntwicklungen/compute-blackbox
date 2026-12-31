@@ -1,5 +1,17 @@
 # COMPUTE changelog
 
+## 0.9.9-alpha
+
+- See up to eight effects at once in the two-row CHAIN view. Longer serial chains scroll a row at a time.
+- Choose MINIMAL for low latency or AUTO SAFE for extra headroom. Sound Editor displays BASE LATENCY. Some effects add their own delay.
+- MINIMAL learns from the running chain and waits for a pause before reducing the buffer. The engine can reuse earlier measurements when you return to a rig or turn an effect back on.
+- On Legacy hardware, supported buffer changes keep the audio clock running. This shortens interruptions during preset changes. Some demanding presets and scenes can still take longer to switch.
+- In [Installer](https://alexknip-volgastimme.github.io/compute-blackbox/), select **Current** for 0.9.9-alpha or **Previous** for 0.9.7.
+
+### Sound Editor and LLFX
+
+[Community Library α](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html?source=community#library) is available alongside Official. Browse by developer, check memory requirements and install individual effects. The catalogs update independently of firmware releases.
+
 ## 0.9.6 · GRAPH
 
 - Edit 2–32 LLFX parameters as a graph on the pedal, in Sound Editor and in Demo Editor. Up to ten bands fit on one pedal screen.

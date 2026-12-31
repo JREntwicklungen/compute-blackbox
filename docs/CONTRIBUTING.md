@@ -44,7 +44,7 @@ Aim for musically useful sounds, intuitive controls and predictable behavior on 
 
 Explore the [LLFX SDK](../sdk/llfx/README.md) and [module examples](../modules/). The [build instructions](../README.md#develop-for-compute) cover setup and test commands. Use [COMPUMULATOR](COMPUMULATOR.md) and the [DSP profiling guide](DSP-PROFILE.md) to test your effect and measure its cost.
 
-We encourage independent effects and welcome proposals for the official library. Each effect gets a separate review for sound and implementation quality, resource use, licensing and ease of use.
+For independent releases, follow the [Community Library submission guide](https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md) and open a source PR in [COMPUTE-community](https://github.com/alexknip-volgastimme/COMPUTE-community). The editor lists the developer and links to the project. We also welcome proposals for the official library here. Each effect gets a separate review for sound and implementation quality, resource use, licensing and ease of use.
 
 ## Review and attribution
 

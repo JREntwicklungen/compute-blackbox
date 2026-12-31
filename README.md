@@ -10,6 +10,14 @@ Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. S
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal in sequence mode" />
 </p>
 
+## What’s new in 0.9.9-alpha
+
+**CHAIN** now shows up to eight effects in two rows. Turn PARA to follow longer chains. The selected effect stays in view as the rows scroll.
+
+**MINIMAL** uses the measured load of your rig to keep latency low. When the chain can run with a smaller buffer, the pedal waits for a pause in your playing before stepping down. On Legacy hardware, the engine can also change buffer sizes without restarting the audio clock, shortening the gap during a switch.
+
+[Install the current release](#install-compute) · [Release notes](CHANGELOG.md) · [Explore Community Library α](#community-library-α)
+
 ## Experimental sound
 
 - **[PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/)** shifts a held chord through a 16-step sequence. Load **ARPEGGIATOR** under **Micro Preset**, set **RETRIG** to **ON** and pick a new chord to restart the pattern.
@@ -25,6 +33,8 @@ Free, open-source firmware for the **M-VAVE Black Box** guitar and bass pedal. S
 
 ## Circuit Profiling
 
+**Authentic, yet lightweight.** Put **CHORUS BBD** in front of **PLATFORM** and finish the chain with **CABINET**. The cabinet model uses compact filters, leaving the second core available for other effects.
+
 [**AMPERE DISTORTION**](modules/pedal-effects/README.md#ampere-distortion) started as a one-off, hand-built pedal. The model reproduces the original circuit’s asymmetric clipping and response to picking dynamics. GAIN and BASS feed the same clipping stage, so the bass control changes how hard the low strings distort.
 
 [**CHORUS BBD**](modules/pedal-effects/chorus-bbd.c) reproduces the uneven sweep of a hand-built bucket-brigade chorus. As the delay gets longer, the top end softens. The original pedal runs in mono. The model adds optional stereo expansion.
@@ -39,15 +49,27 @@ The **48 kHz LL Modular Engine** processes compatible effects in the same audio 
 
 In a preliminary hardware test with three effects active and an eight-frame buffer, all four impulses measured **38 samples (0.792 ms)** from analog input to analog output after subtracting the RME reference offset. Latency varies with the buffer and the chain. For example, a pitch shifter needs a window of recent audio to shift a note.
 
+Choose **MINIMAL** for the quickest response or **AUTO SAFE** for more processing headroom. **BASE LATENCY** describes the engine’s contribution. Additional effect latency may apply.
+
 [Measurement setup](https://alexknip-volgastimme.github.io/note-latency.html) · [Engine architecture](#ll-modular-engine)
 
 ## Build a signal chain
 
 Start with the optional [Basic Pack](https://alexknip-volgastimme.github.io/compute.html#basic-pack) or install individual effects from the [Library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library). Each LLFX effect installs and updates independently of the firmware.
 
-**[Community Library α](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html?source=community#library)** opens the independent developer catalog. Official stays selected on a normal launch. Try FRAMESYNTH v3 by Alex Knip under SFX. Open Details for the developer, file size, state memory and source link. Community effects may be experimental. Use compatible firmware and the same USB or supported Bluetooth transfers as Official. No account is needed to browse or install. [Submit an effect](https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md) or [suggest one](https://github.com/alexknip-volgastimme/COMPUTE-community/issues/new?template=suggest-an-effect.yml).
-
 For bass, put **MUFF PRO** on one branch and leave the other clean. Blend both at **MERGE** to keep the attack and low end alongside the fuzz. A chain holds up to 16 effects in series or 14 with **SPLIT** and **MERGE**, depending on processing power and memory. [Parallel routing](docs/LLP.md#splitmerge)
+
+## Community Library α
+
+[Open Community Library α](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html?source=community#library) to try effects shared by independent developers. Sound Editor opens **Official** by default. Switch to **Community α** under **Library** to search by name, category or developer.
+
+1. Open **Details** to see who made an effect, view its source and check its memory requirements.
+2. Connect your pedal over USB or use Bluetooth with library writes enabled.
+3. Choose **Install**, then **Add** to put the effect in your chain.
+
+You can browse and install without an account. Community effects may be experimental.
+
+To share your own effect, [build the SDK example](https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md#getting-started), test it in [COMPUMULATOR](docs/COMPUMULATOR.md) and [submit the source for review](https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md). You can also [suggest an effect](https://github.com/alexknip-volgastimme/COMPUTE-community/issues/new?template=suggest-an-effect.yml).
 
 ## Sound Editor
 
@@ -84,7 +106,9 @@ The [Chocolate Editor](https://alexknip-volgastimme.github.io/compute-blackbox/c
 
 ## Install COMPUTE
 
-One [installer](https://alexknip-volgastimme.github.io/compute-blackbox/) covers both revisions of the M-VAVE Black Box. Connect the pedal over USB and open the installer in desktop Chrome or Edge. Under **Firmware**, choose **0.9.6 Recommended** (default) or **0.9.7 Latest**. Choose **Connect**, allow MIDI and SysEx access, then select **Install COMPUTE**. The installer detects the hardware revision automatically.
+The [installer](https://alexknip-volgastimme.github.io/compute-blackbox/) detects both Legacy and Modern Black Box revisions. **Current** installs **0.9.9-alpha**. Choose **Previous** for [0.9.7](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.7).
+
+Connect the pedal over USB and open the installer in desktop Chrome or Edge. Choose **Connect**, allow MIDI and SysEx access, then select **Install COMPUTE**.
 
 Keep USB and power connected until verification finishes.
 
@@ -121,6 +145,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [HARD GATE](modules/pedal-effects/HARD-GATE.md) | Fast stereo gate for high-gain rigs. Place it after the amp and key it from the original guitar input. |
 | [MULTIGATE](modules/pedal-effects/MULTIGATE.md) | Three-band mono noise gate keyed from RAW INPUT. Start with it before drive and amp. |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, an editable pitch sequencer and foot-controlled gliss. |
+| [STEREO VCF](modules/pedal-effects/stereo-vcf.c) | Place it after a drive and turn up ENV. Your clean picking dynamics still open the filter. Sync the LFO to tempo and raise WIDTH to offset the sweeps in the two channels. |
 | [OCTAVER](modules/pedal-effects/OCTAVER.md) | New monophonic period tracker and synthesized octave voices (−2, −1, +1), with a BASS range down to A0 (27.5 Hz). |
 | [SYNFORMER24](modules/pedal-effects/POLY24.md) | Experimental 24-band waveshaping and approximate resynthesis with oscillatory release, drift and resonant filtering. |
 | [SPEKTRALMASCHINE](modules/pedal-effects/SPEKTRALMASCHINE.md) | Experimental additive spectrum resynthesis with up to 32 partials, spectral glide, moving stereo positions and hold. |
@@ -133,7 +158,7 @@ The LLFX SDK provides a measured Black Box voltage reference of **1.62 V peak at
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on CPU0. Use MINIMAL with NAM and CAB IR Short. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input formant processing and attack-triggered TALK articulation. |
 | [CHORUS ENSEMBLE](modules/pedal-effects/CHORUS-ENSEMBLE.md) / [ROTORMASCHINE](modules/pedal-effects/rotormaschine.c) | One- to six-voice chorus with DECOUPLE, and dual-rotor modulation with inertia and Doppler. |
-| [CABINET](modules/pedal-effects/cabinet/README.md) | Eight guitar and bass cabinets, 50 fitted close-mic voices and optional stereo early room reflections, with no long IR convolution. |
+| [CABINET](modules/pedal-effects/cabinet/README.md) | Eleven guitar and bass cabinets, 58 cabinet and mic combinations and optional stereo early room reflections, with no long IR convolution. |
 | [ROTOVIBE](modules/pedal-effects/optical-vibe.json) / [MISTRESS](modules/pedal-effects/ELADY.md) | Optical Uni-Vibe-inspired modulation and a measured analog flanger. |
 | [TRANSPOSE](modules/pedal-effects/transpose.json) | Polyphonic pitch transposition up or down an octave with attack control. |
 | [MIC PRE](modules/pedal-effects/mic-pre.json) | Clean digital gain to +48 dB, SM58-oriented vocal EQ and compression. |
@@ -153,7 +178,7 @@ FET COMP and OPTO COMP have independent dry levels for parallel compression. Sel
 | Audio core | Native 48 kHz processing, direct routing, Smart Gate, tuner, Master volume and clipping diagnostics. |
 | Synchronous DSP | CPU0 processes compatible LLFX on the current audio block, rather than queueing another block per effect. |
 | CPU1 | Shared worker resources for wet effects, convolution tails, split processing and optional module-specific analysis or synthesis (SPL2). |
-| DMA policy | MINIMAL adapts to the graph. FIXED offers 8, 16, 32, 64 or 128 frames. Modules may declare a static or mode-dependent minimum size. |
+| DMA policy | MINIMAL prioritizes latency. AUTO SAFE leaves more headroom. FIXED offers 8, 16, 32, 64 or 128 frames. Modules may declare a static or mode-dependent minimum size. |
 | LLFX runtime | Native executable modules, independent instances, metadata-driven controls, compatibility and resource/deadline admission. |
 | Storage | Banks, effects, impulses and models share space. Export a bank as .llb or one preset as .llp. |
 | Performance | LLP, scenes, tempo, MIDI, micro presets and module footswitch services. |
@@ -164,9 +189,9 @@ DMA period, algorithmic latency and measured ADC-to-DAC latency are distinct. CP
 
 ### Master EQ
 
-Hold HOME for **Preset Settings**, **Global Settings**, **Master EQ**, **Bluetooth** and **About**. On recommended 0.9.6, Preset Settings opens on Color and Global Settings on CPU Usage. On [0.9.7 Latest](https://alexknip-volgastimme.github.io/compute-blackbox/?version=0.9.7), Panel buttons and Color come first, PRESET BANK opens Global Settings and CPU Usage precedes Back. Tap HOME once per menu level. Turn PARA for USB Send and Return, then save the preset. The same routes are available in Sound Editor and Demo. In Chain and Live, an automatic button lights when any of its effects is enabled. While browsing it follows the displayed instance. Manual bindings take priority.
+Hold HOME and choose **Master EQ** to adjust the sound of every preset for a particular room or amplifier.
 
-Choose **Master EQ** directly in Settings. Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Changes are audible immediately. Choose **Save** or back out with HOME (double-press on 0.9.6, single on 0.9.7) to store the three slots and the selected position using the regular Global save.
+Turn PARA to select **OFF** or slot **1–3**. Press PARA to leave the slot selector, then turn and press it to edit a band. Changes are audible immediately. Choose **Save** or back out with HOME to store the three slots and the selected position using the regular Global save.
 
 Master EQ applies to the physical stereo output after the chain and before Master volume. Its shelves are 120 Hz and 4 kHz. The mid bell ranges from 80 Hz to 6 kHz, with Q from 0.4 to 10. All three bands offer ±12 dB in 1 dB steps. Leave enough output headroom when boosting. The **3 BAND EQ** LLFX uses the same filters inside a chain and adds ±12 dB output gain.
 
@@ -182,7 +207,7 @@ TONE3000 downloads require its authorization flow. Imported resources and saved 
 
 ## Hardware compatibility and limitations
 
-COMPUTE is in active development. Hardware testing continues for sustained USB audio, Bluetooth reconnection and demanding combinations of NAM, convolution and spectral effects. Include the firmware version and diagnostic output in issue reports. [Roadmap](docs/ROADMAP.md) · [Bench records](docs/BENCH.md)
+0.9.9-alpha is in active development. Complex rigs can still produce a brief gap when switching presets or scenes. Hardware testing continues for sustained USB audio, Bluetooth reconnection and demanding combinations of NAM, convolution and spectral effects. Include the firmware version and diagnostic output in issue reports. [Roadmap](docs/ROADMAP.md) · [Bench records](docs/BENCH.md)
 
 ## Contributing
 
