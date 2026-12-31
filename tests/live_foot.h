@@ -19,7 +19,7 @@ static int test_live_foot(const char *file)
     store_supported=require_drained=1;
     assert(!llp_boot() && !store_mount());
     fluerescent_size=read_file(file,fluerescent_file,sizeof fluerescent_file);
-    assert(!fx_validate(fluerescent_file,fluerescent_size) && fx_u32(fluerescent_file+16)==5);
+    assert(!fx_validate(fluerescent_file,fluerescent_size) && fx_u32(fluerescent_file+16)==6);
     assert(!store_edit(fx_u32(fluerescent_file+12),fluerescent_file,fluerescent_size,0));
     assert(!chain_add(0,0));
     FxInstance *inst=fx_live.slot[0];

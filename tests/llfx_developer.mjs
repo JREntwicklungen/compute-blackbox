@@ -53,7 +53,7 @@ try {
   assert.equal(publish(image).developer,developer);
   assert(!("developer" in publish(build({version:checkModule(image).version+1}))));
   assert.throws(()=>publish(data),/Reserved Community ID/);
-  const row={...checkModule(data),...moduleMemory(data),developer,origin:"Community",file:"fx.llfx",
+  const row={...checkModule(data),...moduleMemory(data),developer,abi:data[5]+"."+data[6],origin:"Community",file:"fx.llfx",
     name:"Volume",category:"FX",project:"https://example.org/",description:"Level",
     sha256:createHash("sha256").update(data).digest("hex")};
   assert(isCommunityId(row.id) && isCommunityId(0x6fffffff) && !isCommunityId(0x70000000));
@@ -61,6 +61,8 @@ try {
     globalThis.fetch=async()=>Response.json({format:1,modules:rows});
     return moduleCatalog("https://example.org/catalog.json",false,official);
   };
+  assert.deepEqual(await read([]),[]);
+  await assert.rejects(read([{...row,abi:"1.7"}]));
   await assert.rejects(read([row],null));
   await assert.rejects(read([row],[row]));
   await assert.rejects(read([row,row]));
@@ -69,6 +71,7 @@ try {
   const [entry]=await read([row]);
   globalThis.fetch=async()=>new Response(data);
   assert.deepEqual(Buffer.from(await downloadModule(entry)),data);
+  await assert.rejects(downloadModule({...entry,abi:entry.abi==="1.5" ? "1.6" : "1.5"}));
   await assert.rejects(downloadModule({...entry,developer:"Another"}));
   await assert.rejects(downloadModule({...entry,sha256:"0".repeat(64)},{reinstall:true}));
   console.log("PASS SDK binary compatibility, UTF-8 attribution, catalog isolation and package checks");

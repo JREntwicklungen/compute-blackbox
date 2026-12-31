@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {readFileSync as read} from "node:fs";
+import {readFileSync as read,mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {describeModule,DemoPedal} from "../web/demo-pedal.js";
 import {edit,liveState,editorEdit,le32,upload} from "../web/llfx.js";
@@ -17,7 +19,16 @@ const dsp=b=>{
 };
 let count=0,labels=0;
 // Compare the ABI-only builds even after a later sound release replaces the active binary.
+// MICRO v6 changed both its sound and controls. Exercise the original
+// ABI transition with the published v4 image and its exact catalog digest.
+const micro=execFileSync("git",["show","e8e465483ed380c0d4ee36ecf6849e6e967ea808:web/modules/pedal-effects-v1/fluerescent-micro.llfx"]);
+assert.equal(createHash("sha256").update(micro).digest("hex"),"ad848ed759d9dc29757ff991b253426bc653e7e3d06b0b261964160480d91605");
+const temp=mkdtempSync(join(tmpdir(),"abi15-"));
+process.on("exit",()=>rmSync(temp,{recursive:true,force:true}));
+const microFile=join(temp,"micro-v4.llfx");
+writeFileSync(microFile,micro);
 const abiOnly={
+  "FLÜRESCENT MICRO":microFile,
   SCHWARZLOCH:"archive/llfx/schwarzloch/SCHWARZLOCH-v11.llfx",
   "MIC PRE":"web/basic/mic-pre.llfx",
 };
