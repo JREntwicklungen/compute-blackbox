@@ -339,7 +339,6 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
                  (spl.running && !fx_exchange(spl.job_owner->image))) reason="CPU1: Long CAB";
         else if (wet_requested(graph)) reason="CPU1: wet effect";
         else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
-        else if (services & (LOAD_IN|LOAD_OUT)) reason="CPU1: USB audio";
         if (reason) {
             d.mode=-1;
             d.hard_refusal=1;

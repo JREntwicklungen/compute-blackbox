@@ -1,0 +1,54 @@
+name: Quick Build - experimental firmware
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feature/nam-usb-unlock-only'
+    paths:
+      - 'firmware/**'
+      - 'sdk/**'
+      - 'third_party/**'
+      - 'tools/**'
+      - '.github/workflows/quick-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned native toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build both Black Box hardware profiles
+        run: sh tools/build.sh m12-pair
+      - name: Verify package integrity and layout
+        run: |
+          python3 tests/package.py build/m12-unified
+          python3 tests/package.py build/m12-modern
+      - name: Collect experimental firmware
+        run: |
+          mkdir -p quick-build/Legacy quick-build/Modern
+          for pair in 'm12-unified Legacy' 'm12-modern Modern'; do
+            read -r profile board <<< "$pair"
+            cp build/"$profile"/*.fwsc build/"$profile"/manifest.json quick-build/"$board"/
+          done
+          printf 'Diagnostic NAM USB unlock only. Commit: %s\nOriginal upstream firmware with NAM USB hard refusal removed. No DI/WET or Flex changes. Experimental; risk of audio dropout. Lower monitoring volume and retain rollback firmware.\n' "$GITHUB_SHA" > quick-build/README.txt
+          (cd quick-build && sha256sum */*.fwsc */manifest.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-firmware-${{ github.sha }}
+          path: quick-build/
+          if-no-files-found: error
+          retention-days: 14

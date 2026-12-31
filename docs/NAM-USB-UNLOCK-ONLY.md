@@ -1,0 +1,4 @@
+# NAM USB unlock-only diagnostic
+
+Base: upstream COMPUTE 0.9.7 d170d14c94886fc212d0fe94c30ee9e5b22f2f6d (verified identical upstream commit).
+Exactly one production source line removed: the NAM-specific USB hard refusal in adaptive_dma.h. No DI/WET, Flex, DMA IRQ, ASRC, USBMASCHINE or other changes. All other admission and runtime safeguards remain unchanged. No guarantee that the existing planner accepts every combination. Existing host tests asserting the original refusal are intentionally untouched and may fail. Quick Build produces both hardware profiles and verifies packages. No deployment. This is a controlled A/B experiment, not a release. Use low monitor volume, back up presets, retain original firmware for rollback. Compare the same preset, NAM model, DMA, DAW, cable and sample rate on original and unlock-only builds; stop if audio fails.
