@@ -10,7 +10,7 @@ import wave
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
-from usb_replay import analyze
+from usb_replay import analyze, probe48
 
 # Source start, delay and exact copied length, measured in 48 kHz frames.
 CASES=[(1694,12171,12169),(261817,12171,12169),(393040,12171,12121),
@@ -31,6 +31,24 @@ def check(tmp, raw, rate):
     assert clean['probe']['first']==0
     if rate!=48000:
         return
+    # A stretched mono export can hide a copy from exact PCM comparison.
+    # Start near the 12-bit serial wrap. Shift back 250 then skip 250.
+    right = b''.join(raw[i:i+2] for i in range(3700*192+2,5000*192,4))
+    def stretch(track):
+        return b''.join(track[j:j+2] for i in range(len(track)*5//8)
+                        for j in [2*(i*4//5)])
+    baseline,_ = probe48(stretch(right),2)
+    assert not baseline['marker_copies'] and not baseline['serial_deviations']
+    shifted = right[:500*96]+right[250*96:750*96]+right[1000*96:]
+    report,_ = probe48(stretch(shifted),2)
+    assert [x['delta'] for x in report['serial_deviations']]==[-250,250]
+    assert [x['matched'] for x in report['marker_copies']]==[250]
+    try:
+        probe48(bytes(len(right)),2)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Silence decoded as markers')
     for both in (False,True):
         data=bytearray(raw)
         for start,delay,count in CASES:

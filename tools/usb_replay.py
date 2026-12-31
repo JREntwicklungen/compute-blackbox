@@ -87,7 +87,67 @@ def decode(data, width, rate):
                 events=events, changes=changes, last_status=last), good
 
 
-def analyze(path, trace=None):
+def probe48(data, width):
+    """Mono EP4 diagnostic track, nominal 48-frame packets, possibly resampled.
+    Infer WAV spacing from the four silent trailer samples, never from serials.
+    Marker equality does not imply PCM equality or measure USB wall time.
+    """
+    import re
+    from statistics import median
+    level = 256 << (8*(width-2))
+    samples = [int.from_bytes(data[i:i+width], 'little', signed=True)
+               for i in range(0,len(data),width)]
+    quiet = bytes(abs(x)<.45*level for x in samples)
+    centers = [(m.start()+m.end()-1)/2 for m in re.finditer(b'\x01+', quiet)
+               if 3 <= len(m.group()) <= 6]
+    spans = [(b-a)/32 for a,b in zip(centers,centers[32:]) if 46*32 <= b-a <= 62*32]
+    if not spans:
+        raise ValueError('No sustained 48-frame EP4 cadence')
+    period = median(spans)
+    words = []
+    for t in centers:
+        if t+period >= len(samples):
+            break
+        word = sum((samples[round(t+(3+2*i)*period/48)]>0)<<i for i in range(22))
+        words.append(word if word&63 in (11,52) else None)
+    def follows(i):
+        a,b = words[i-1:i+1]
+        return (a is not None and b is not None and abs(centers[i]-centers[i-1]-period)<2
+                and ((b>>6)-(a>>6))%4096==1)
+    valid = [i for i in range(1,len(words)-1) if follows(i) or follows(i+1)]
+    if len(valid)<max(64,len(words)*.8):
+        raise ValueError('No reliable EP4 marker train')
+    rows = [(round(centers[i]+2*period/48+.5), (words[i]>>6)&4095,
+             int(words[i]&63==52), words[i]>>18) for i in valid]
+    # Require a full run of matching serials, playing flags and status nibbles.
+    last, copies, jumps = {}, [], []
+    for i,(frame,seq,playing,status) in enumerate(rows):
+        if i:
+            prev,old = rows[i-1][:2]
+            skipped = (seq-old-round((frame-prev)/period)+2048)%4096-2048
+            if skipped:
+                jumps.append(dict(at_s=round(frame/48000,6),delta=skipped))
+        key = seq,playing,status
+        j = last.get(key)
+        last[key] = i
+        if j is None or i-j>1000 or (copies and i<copies[-1]['end']):
+            continue
+        n = 0
+        while i+n<len(rows) and j+n<i and rows[i+n][1:]==rows[j+n][1:]:
+            if n and ((rows[i+n][1]-rows[i+n-1][1])%4096!=1 or
+                      (rows[j+n][1]-rows[j+n-1][1])%4096!=1):
+                break
+            n += 1
+        if n>=100:
+            copies.append(dict(at_s=round(frame/48000,6),matched=n,
+                               offset_frames=frame-rows[j][0],end=i+n))
+    for copy in copies:
+        del copy['end']
+    return dict(wav_frames_per_packet=period,valid_packets=len(rows),
+                marker_copies=copies,serial_deviations=jumps), rows
+
+
+def analyze(path, trace=None, mono_probe=False):
     with wave.open(str(path),'rb') as f:
         channels, width, rate, count = f.getparams()[:4]
         if channels not in (1,2) or width not in (2,3,4) or rate not in (44100,48000):
@@ -103,8 +163,10 @@ def analyze(path, trace=None):
             out[k::width]=buf[index*width+k::2*width]
         return bytes(out)
     result=dict(rate=rate,frames=count,replays=repeats(channel(0),width,rate))
-    if channels==2:
-        result['probe'], rows = decode(channel(1),width,rate)
+    if mono_probe and (channels,rate)!=(1,48000):
+        raise ValueError('Expected mono 48 kHz probe WAV')
+    if channels==2 or mono_probe:
+        result['probe'], rows = probe48(buf,width) if mono_probe else decode(channel(1),width,rate)
         if trace and rows:
             with Path(trace).open('x') as out:
                 print('frame,sequence,playing,field,value',file=out)
@@ -117,5 +179,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('wav',type=Path)
     parser.add_argument('--trace',help='New CSV file for decoded right-channel packets')
+    parser.add_argument('--mono-probe',action='store_true',help='Decode isolated EP4 R at 48 kHz')
     args=parser.parse_args()
-    print(json.dumps(analyze(args.wav,args.trace),indent=2))
+    print(json.dumps(analyze(args.wav,args.trace,args.mono_probe),indent=2))
