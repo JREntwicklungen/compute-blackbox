@@ -69,3 +69,33 @@ jobs:
           if failed:
               raise SystemExit(1)
           PY
+  replay-probe:
+    if: github.ref == 'refs/heads/feature/usb-hardware-debug'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build isolated EP4 diagnostic pair
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          export JIELI_TOOLCHAIN="$RUNNER_TEMP/jieli/toolchain"
+          COMPUTE_USB_REPLAY_PROBE=1 sh tools/build.sh m12-pair
+          mkdir -p probe/{Legacy,Modern}
+          for pair in 'm12-unified Legacy' 'm12-modern Modern'; do
+            read -r profile board <<< "$pair"
+            python3 tests/package.py "build/$profile"
+            grep -q '^#define COMPUTE_USB_REPLAY_PROBE 1' "build/$profile/build_id.h"
+            python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["build"]==sys.argv[2]' "build/$profile/manifest.json" "d1a6${GITHUB_SHA:0:8}"
+            cp build/"$profile"/*.fwsc build/"$profile"/manifest.json "probe/$board/"
+          done
+          printf 'EP4 diagnostic ONLY d1a6%.8s. Capture left audio, right packet markers. Do not monitor, loop back or reamp the right channel. Not a release.\n' "$GITHUB_SHA" > probe/README.txt
+          (cd probe && sha256sum */*.fwsc */manifest.json | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EP4-PROBE-NO-RIGHT-MONITOR-${{ github.sha }}
+          path: probe/
+          if-no-files-found: error
+          retention-days: 14

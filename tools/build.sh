@@ -151,12 +151,21 @@ if [ "$expanded" = 1 ]; then
     # and its documentation alone must not relabel an already built pair.
     build_id=$(git log -1 --format=%h --abbrev=12 -- firmware 'sdk/llfx/*.h' third_party tools/gains.py tools/hwdsp_sine.py tools/usb_filter.py ":(exclude)firmware/loader" 2>/dev/null || echo unknown)
 fi
+# Separate opt-in identity for the EP4 replay probe. Never label a
+# right-channel diagnostic as an ordinary stereo build.
+if [ "${COMPUTE_USB_REPLAY_PROBE:-0}" = 1 ]; then
+    [ "$pair" = 1 ] || { echo "USB replay probe requires m12-pair" >&2; exit 2; }
+    build_id=d1a6$(git rev-parse HEAD | cut -c1-8)
+fi
 cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$build_id"
 #define COMPUTE_BENCH $bench
 #define COMPUTE_TRACE $trace
 #define BOOT_MODE $boot
 EOF
+if [ "${COMPUTE_USB_REPLAY_PROBE:-0}" = 1 ]; then
+    echo '#define COMPUTE_USB_REPLAY_PROBE 1' >> "$b/build_id.h"
+fi
 python3 tools/gains.py > "$b/gains.inc"
 if [ "$hardware_dsp" = 1 ]; then
     python3 tools/hwdsp_sine.py > "$b/hwdsp_sine.inc"

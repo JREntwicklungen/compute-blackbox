@@ -3,6 +3,10 @@
 // Leo Kuroshita (@kurogedelic), Hügelton Instruments, and Kerem Kilic.
 // EP4 DMA buffers and CSR handshakes follow the pinned Black Box BSP.
 #if COMPUTE_WET
+#if defined(COMPUTE_USB_REPLAY_PROBE)
+#include "replay_probe.h"
+static unsigned usb_probe_stale;
+#endif
 static void usb_render_batch(uint32_t unused)
 {
     (void)unused;
@@ -15,6 +19,10 @@ static void usb_render_batch(uint32_t unused)
 
 static void usb_finish_batch(void)
 {
+#if defined(COMPUTE_USB_REPLAY_PROBE)
+    if (usb_batch.capture.count && usb_batch.capture.epoch!=usb_audio.capture.epoch)
+        ++usb_probe_stale;
+#endif
     usb_publish_block(&usb_audio.capture, &usb_batch.capture);
     usb_publish_block(&usb_audio.playback, &usb_batch.playback);
 }
@@ -170,6 +178,25 @@ static void uac_service(void)
     waiting = 0;
     if (csr & 4) ++usb_missed_in;
     unsigned n = usb_capture_packet(&usb_audio, ep4tx);
+#if defined(COMPUTE_USB_REPLAY_PROBE)
+    UsbStream *c=&usb_audio.capture;
+    // Keep isolation silent. Each nibble is a separate observation,
+    // never a multi-counter snapshot. No new lock, packet or audio ring.
+    if (c->enabled && !usb_fault_hold) {
+        unsigned value;
+        switch (c->packets&7u) {
+        case 0: value=c->epoch; break;
+        case 1: value=(c->write-c->read)>>5; if (value>15) value=15; break;
+        case 2: value=(c->produced-c->consumed)>>4; if (value>15) value=15; break;
+        case 3: value=c->underruns; break;
+        case 4: value=c->overruns; break;
+        case 5: value=usb_capture_stalls; break;
+        case 6: value=usb_probe_stale; break;
+        default: value=usb_missed_in; break;
+        }
+        usb_probe_stamp(ep4tx,n,c->packets,c->playing,value);
+    }
+#endif
     fm1_usb_ep4_send(ep4tx, n * 4);
     sie_wr(S_TXCSR1, 1);
     ++usb_audio.capture.packets;
