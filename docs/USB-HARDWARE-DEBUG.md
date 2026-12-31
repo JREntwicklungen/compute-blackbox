@@ -146,3 +146,47 @@ The previous log printed rows before comparison, so neither the affected
 rates nor the magnitude or cause can be inferred. Subsequent runs report
 frame counts and per-channel first difference and peak delta without
 waiving byte equality. Do not equate this mismatch with the observed NAM stuttering.
+
+### Diagnostic firmware 4bb13d1a8626 — blocked
+
+The reported symptom is extreme NAM stuttering and delayed controls with
+the audio app open. Host tests exercise endpoint reopening under isolation,
+one playback read per reamp slice, shared fallback state and distinct
+admission history for different Flex selections. Isolation keeps live host
+intent for Flash interlocks while shedding DSP work. No NAM model change.
+
+[Early PCM run](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960056)
+verified both packages. Across both profiles at DMA16 and 44.1/48 kHz,
+dry and NAM + CAB Short, all eight comparisons of persisted 0x38 vs 0xb8
+matched USB and analog WAV byte for byte. All eight blank vs 0xb8 USB
+comparisons failed. NAM + CAB analog hashes also differed. An empty
+journal triggers llp_boot_chain MIDI migration, including an audio park
+and resume. With persisted settings the migration does not run. The prior
+[controlled run](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52862479851)
+showed one extra capture epoch and different ASRC phases with the empty
+journal. This isolates a boot-state dependency. It does not establish a
+unique cause for every PCM difference or explain physical overload.
+Both equality gates remain strict.
+
+[Idle comparison](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960093)
+vs merge base, Legacy / Modern: all SRAM sections and package sizes
+unchanged, app +3168 bytes, 33136 bytes Flash free. CPU0 IRQ delta
+−0.00383 / −0.00332 percentage points and CPU1 scheduled −0.00385 /
+−0.00388 points. PCM identical, latency delta zero frames. Single-window
+peak 8.6375 vs 7.5205 µs. [Phase rank](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960121/job/163654361665)
+had 120 reports. Control worst 17.3875 vs original 12.6163 µs, alternatives
+16.1375 µs. No padding adopted. The preceding d33acb76 build had a better
+worst phase (16.1392 µs) but higher single-window peak and 48 more Flash
+bytes. Its cold CAB DMA8 post-admission assertion failed on both profiles.
+
+[Full engineering](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960121/job/163652296401)
+completed with five failures (two IRQ, Flash, two USB matrices). Cold CAB
+passed on both. Both matrices passed 51/55, with failures confined to the
+four cross-boot comparisons per profile. No isolation at the sampled
+boundaries. On Legacy at 48 kHz DMA16 the firmware CPU0 audio / TIMER5
+counter deltas were 50.54 / 0.84% for NAM without USB and 52.36 / 8.53%
+for NAM duplex. With CAB Short and DI/WET duplex they were 67.06 / 8.59%,
+CPU1 scheduled 39.24%, minimum slack 74.95 µs over one second. TIMER5
+excludes nested ALNK time. All 2000 ASRC batches ran on CPU0 in that
+window. This does not measure pedal UI latency, DAC output or USB host
+buffering. Physical acceptance remains open. See USB-PRAXISTEST.md.

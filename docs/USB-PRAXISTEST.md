@@ -84,12 +84,23 @@ Beobachtung, kein Frequenzzähler. Ein Gap von null kann auch eine fehlende
 Messung anzeigen. Neue DMA-Fehler, NAM-Misses, XRUNs, Kanalverlust, hörbare
 Klicks oder abweichender NAM-Klang verhindern die Abnahme.
 
-## Diagnosebuild 6831a8ffb7df
+## Diagnosebuild 4bb13d1a8626
 
-[Build für beide Profile](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202689)
-und [Qualifikation](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52806202662)
-gehören zusammen. Das Paket ist experimentell. Bis zur Freigabe den Test
-auf die bereits installierte Version beschränken.
+[Quick Build](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960056)
+und [Qualifikation](https://github.com/JREntwicklungen/compute-blackbox/actions/runs/52863960121)
+gehören zusammen. Die Paketprüfung war erfolgreich. Der PCM-Vergleich,
+das Flash-Limit und die IRQ-Qualifikation sind fehlgeschlagen.
+**Diesen Build noch nicht flashen.** Der Vergleich auf der bereits
+installierten Firmware bleibt möglich.
+
+Für das gemeldete extreme NAM-Stottern die Audio-App schon vor dem
+Verbinden öffnen. Bei gestopptem Transport die Blackbox als Gerät wählen.
+Festhalten, ob das Stottern sofort, beim Scharfschalten oder beim Start
+einsetzt. Die App kann auch im Stopp beide USB-Richtungen offen halten.
+Am analogen Ausgang direkt hören. Einmal den Encoder um eine Rastung
+drehen und die Reaktion des Displays mit dem Ton vergleichen. Bei
+Störungen sofort abbrechen. Festhalten, ob das Freigeben des Audiogeräts
+in der App bei weiterhin eingestecktem Kabel Ton und Bedienung wiederherstellt.
 
 **USB isolated** bedeutet, dass die Firmware die USB-Audiobearbeitung nach
 einer Serie von DMA-Problemen abgeschaltet hat. Die App kann weiterhin
