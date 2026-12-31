@@ -340,7 +340,10 @@ static void test_home_with_effects(void)
 }
 
 #define fm1_adc_read(ch) (620)
+static unsigned ui_sound_checks;
+#define sound_changed() (++ui_sound_checks,sound_changed())
 #include "../firmware/hardware/m8_screen.h"
+#undef sound_changed
 
 static void test_tuner_screen(void)
 {
@@ -551,7 +554,7 @@ static void test_direct_access(void)
     assert(!store_edit(fx_u32(mistress_file+12),mistress_file,mistress_size,0));
     unsigned library_revision=library.revision;
     // Each empty hardware shortcut supplies its own color, including FX/Drive.
-    static const uint16_t accents[]={0xf647,0xec47,0x53fd,0xe79f,0x0637,0xb44b};
+    static const uint16_t accents[]={0xf647,0xec47,0x077f,0xe79f,0x0637,0xb44b};
     for (unsigned i=0;i<BUTTON_NONE;++i) {
         direct_key=i; direct_page(DIRECT_EMPTY); frame(3900,50);
         assert(!strcmp(glass[1][0].text,button_names[i]) && framebuffer[row_y[3]][0]==accents[i]);
@@ -672,6 +675,29 @@ static void test_preset_review(void)
 {
     unsigned preset=llp_active;
     assert(!llp_apply(preset) && fx_live.slot[0] && !sound_changed());
+    live_mode=0;
+    panel_home();
+    status_bar(78,DMA48_8,0,50,100);
+    frame(100,50);
+    assert(!ui_unsaved && framebuffer[11][187]==BLK);
+    ui_sound_checks=0;
+    for (unsigned ms=160;ms<=1150;ms+=10) status_bar(78,DMA48_8,0,50,ms);
+    assert(!ui_sound_checks);
+    // A publish without panel_dirty, followed by a panel action before 200 ms.
+    assert(!fx_toggle(0) && !panel_dirty);
+    status_bar(78,DMA48_8,0,50,1300);
+    assert(ui_sound_checks==1 && ui_unsaved && framebuffer[11][187]==RED);
+    assert(!fx_toggle(0));
+    panel_turn(1);
+    status_bar(78,DMA48_8,0,50,1310);
+    assert(ui_sound_checks==2 && !ui_unsaved && framebuffer[11][187]==BLK);
+    frame(1310,50);
+    // An unassigned working chain can still have unsaved edits.
+    llp_active=-1;
+    status_bar(78,DMA48_8,0,50,1510);
+    assert(ui_sound_checks==3 && !ui_unsaved);
+    llp_active=preset;
+    puts("PASS idle CHAIN status, unassigned chain, publish and immediate dirty dot");
     unsigned old=fx_get(fx_live.slot[0],0);
     FxControl range=fx_control(fx_live.slot[0]->image,0);
     unsigned changed=old==range.max ? old-range.step : old+range.step;
@@ -832,6 +858,11 @@ static void test_working_preset(void)
     panel_push(); panel_turn(-1); panel_push();
     assert(llp_active==LLP_TEMP && llp_generation==gen && !has_chain());
     assert(page==CHAIN_VIEW && chain_level==CH_BLOCKS && chain_cursor==0);
+    ui_sound_checks=0;
+    status_bar(78,DMA48_8,0,50,2000);
+    frame(2000,50);
+    status_bar(78,DMA48_8,0,50,2200);
+    assert(!ui_sound_checks && framebuffer[11][187]==RED);
     wet_cut();
     run_periods(64);
     assert(!llp_scene(3) && llp_edit.scene==3);
@@ -942,10 +973,10 @@ static void test_working_preset(void)
     puts("PASS preset change modes, 00 save/overwrite, delayed Keep Last State, NOR interruption and OFF boot");
 }
 
-static void check_fx_title(uint16_t background)
+static void check_ink_centered(unsigned top,unsigned end,uint16_t background)
 {
-    unsigned first=row_y[1], last=0;
-    for (unsigned y=row_y[0];y<row_y[1];++y) {
+    unsigned first=end, last=0;
+    for (unsigned y=top;y<end;++y) {
         for (unsigned x=0;x<240;++x) if (framebuffer[y][x]!=background) {
             if (y<first) first=y;
             last=y;
@@ -953,8 +984,140 @@ static void check_fx_title(uint16_t background)
         }
     }
     assert(last>=first);
-    unsigned above=first-row_y[0], below=row_y[1]-1-last;
+    unsigned above=first-top, below=end-1-last;
     assert(below>=above && below-above<=1);
+}
+
+static void test_serial_window(void)
+{
+    FxSetup saved=fx_live;
+    unsigned missing=llp_missing, selected=fx_selected;
+    unsigned ms=30000;
+    chain_panel_open();
+    for (unsigned n=0;n<=FX_SLOTS;++n) {
+        fx_live=(FxSetup){.enabled=0x5555};
+        llp_missing=0;
+        for (unsigned i=0;i<n;++i) fx_live.slot[i]=saved.slot[0];
+        chain_cursor=CH_TITLE;
+        panel_dirty=1;
+        frame(ms,51);
+        unsigned first=0, count=n+(n<FX_SLOTS);
+        for (unsigned step=0;step<2*count-1;++step) {
+            unsigned pos=step<count ? step : 2*count-2-step;
+            panel_turn(step<count ? 1 : -1);
+            assert(chain_cursor==pos);
+            if (pos>=first+8) first+=4;
+            if (pos<first) first-=4;
+            ms+=120;
+            assert(frame(ms,51)<=12000);
+            int compact=n<4;
+            unsigned edge=compact ? 152 : 141;
+            assert(serial_first==first && row_y[2]==108 && row_y[3]==edge && row_y[4]==174);
+            unsigned plus=0;
+            for (unsigned j=0;j<(compact ? 4 : 8);++j) {
+                UiCell *c=&glass[2+j/4][j%4];
+                unsigned k=first+j;
+                assert(c->width==60 && c->shape==PATH_TILE && c->font==MEDIUM);
+                if (compact) {
+                    unsigned x=60*j+2;
+                    for (unsigned y=108;y<edge;++y)
+                        assert(framebuffer[y][x]==(y>=edge-40 && y<edge-6 ? c->bg : BLK));
+                }
+                assert(ft_width(&FT_SM,c->text)<=56);
+                assert(!c->bar);
+                if (k<n) {
+                    assert(!!c->bar_color==(pos==k));
+                    if (k&1) assert(c->bg==UI_BYPASS);
+                    if (compact) {
+                        unsigned first=edge,last=0;
+                        for (unsigned y=edge-40;y<edge-6;++y)
+                            for (unsigned x=60*j+2;x<60*j+58;++x)
+                                if (framebuffer[y][x]!=c->bg) {
+                                    if (y<first) first=y;
+                                    last=y;
+                                }
+                        assert(last>=first);
+                        unsigned above=first-(edge-40),below=edge-7-last;
+                        assert(below>=above && below-above<=1);
+                    }
+                } else if (k==n && n<FX_SLOTS) {
+                    assert(!strcmp(c->text,"+") && c->bg==(pos==k ? chain_color() : UI_CARD));
+                    ++plus;
+                } else assert(!*c->text && c->bg==BLK);
+            }
+            assert(plus==(n<FX_SLOTS && n<first+8));
+            // No connector through the gutter or over the next tile.
+            for (unsigned x=0;x<240;++x)
+                for (unsigned y=edge;y<edge+2;++y) assert(framebuffer[y][x]==BLK);
+            if (!compact) for (unsigned y=143;y<149;++y)
+                assert(framebuffer[y][5]==glass[3][0].bg);
+            // The serial detail background spans the full width, with
+            // five clear pixels above and below its centred 29-pixel fill.
+            for (unsigned y=174;y<213;++y) {
+                unsigned color=y<179 || y>=208 ? BLK : glass[4][0].bg;
+                assert(framebuffer[y][0]==color && framebuffer[y][239]==color);
+                if (y<179 || y>=208)
+                    for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
+            }
+            check_ink_centered(179,208,glass[4][0].bg);
+            check_frame(ms+60,51);
+        }
+        if (n==8) {
+            // Moving onto the trailing gap previews an effect at rank 8,
+            // not a simultaneous selection of the ninth (+) target.
+            chain_level=CH_DEST; chain_choice=8;
+            panel_dirty=1; frame(ms+=120,51);
+            assert(!serial_first && glass[3][3].bar_color && path_source(8)==0);
+            check_frame(ms+60,51);
+            chain_level=CH_BLOCKS;
+        }
+        panel_turn(-1); assert(chain_cursor==CH_TITLE);
+        panel_turn(-1); assert(chain_cursor==CH_INPUT);
+    }
+    // Cross the single-row boundary in both directions. Count the
+    // missing and bypassed slots even with the cursor parked on a gap.
+    FxSetup full=fx_live;
+    fx_live=(FxSetup){0};
+    llp_missing=1u<<6;
+    fx_live.slot[2]=fx_live.slot[11]=saved.slot[0];
+    for (unsigned j=0;j<5;++j) {
+        unsigned n=3+(j<=2 ? j : 4-j);
+        fx_live.slot[12]=n>=4 ? saved.slot[0] : NULL;
+        fx_live.slot[14]=n>=5 ? saved.slot[0] : NULL;
+        chain_cursor=chain_gap(0,FX_SLOTS);
+        panel_dirty=1;
+        frame(ms+=120,51);
+        assert(row_y[3]==(n<4 ? 152 : 141));
+        assert(!strcmp(glass[2][1].text,"-") && glass[2][0].bg==UI_BYPASS);
+        assert(!strcmp(glass[2+n/4][n%4].text,"+"));
+        check_frame(ms+60,51);
+    }
+    fx_live=full;
+    llp_missing=0;
+    // Move the first effect into both rows, then beyond the viewport.
+    chain_level=CH_DEST; chain_cursor=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        chain_choice=i; panel_dirty=1; ms+=120; frame(ms,51);
+        unsigned j=i-serial_first;
+        assert(j<8 && path_source(i)==0 && glass[2+j/4][j%4].bar_color);
+        check_frame(ms+60,51);
+    }
+    // Sparse physical slots, including an unresolved ID and a trailing
+    // occupied slot. Add/remove the ninth item without leaving the window.
+    chain_level=CH_BLOCKS;
+    for (unsigned i=0;i<FX_SLOTS;i+=2) fx_live.slot[i]=NULL;
+    fx_live.slot[9]=NULL; llp_missing=1u<<9;
+    chain_cursor=9; panel_dirty=1; frame(ms+=120,51);
+    assert(!strcmp(glass[2][0].text,"-") && glass[2][0].bar_color);
+    chain_cursor=15; panel_turn(1); frame(ms+=120,51);
+    assert(chain_cursor==14 && !strcmp(glass[3][0].text,"+"));
+    fx_live.slot[14]=saved.slot[0]; panel_dirty=1; frame(ms+=120,51);
+    assert(glass[2][3].bar_color && !strcmp(glass[3][1].text,"+"));
+    fx_live.slot[14]=NULL; panel_dirty=1; frame(ms+=120,51);
+    assert(!strcmp(glass[3][0].text,"+") && !*glass[3][1].text);
+    check_frame(ms+60,51);
+    fx_live=saved; llp_missing=missing; fx_selected=selected;
+    puts("PASS serial 0..16, forward/back, move preview, missing & sparse slots, clear gutter and incremental LCD");
 }
 
 static void test_horizontal_chain(void)
@@ -993,24 +1156,40 @@ static void test_horizontal_chain(void)
     fx_live.slot[0]=&instance;
     chain_panel_open(); chain_cursor=0; panel_dirty=1;
     assert(frame(17400,51)<=12000);
+    unsigned edge=row_y[3],top=edge-40;
+    assert(edge==152);
     assert(!strcmp(glass[2][0].text,"FX") && !strcmp(glass[4][0].text,longest));
     assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==glass[2][0].bg && strstr(glass[1][1].text,"01/16"));
+    for (unsigned i=0;i<2;++i) {
+        instance.category=i ? LLFX_CAT_MOD : LLFX_CAT_CMP;
+        uint16_t color=i ? 0x077f : 0x53fd;
+        for (unsigned on=0;on<2;++on) {
+            fx_live.enabled=(fx_live.enabled&~1u)|on;
+            panel_dirty=1;
+            frame(17401+i*4+on*2,51);
+            const UiCell *tile=&glass[2][0];
+            assert(!strcmp(tile->text,i ? "MOD" : "CMP"));
+            assert(tile->bg==(on ? color : UI_BYPASS) && tile->fg==(on ? BLK : WHT));
+            assert(tile->bar_color==tile->bg && framebuffer[edge-1][30]==tile->bg);
+            assert(glass[4][0].bg==tile->bg && glass[4][0].fg==tile->fg);
+        }
+    }
     memcpy(descriptor+40,"Example\0DRIVE",14);
     instance.category=llfx_category(descriptor+40);
     fx_live.enabled|=1; panel_dirty=1;
     frame(17420,51);
     uint16_t drive_color=llfx_categories[LLFX_CAT_DRV].color;
-    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==drive_color);
-    assert(framebuffer[122][2]==drive_color && framebuffer[150][30]==drive_color);
-    assert(framebuffer[115][8]==BLK && framebuffer[116][8]==drive_color);
-    for (unsigned y=147;y<=150;++y) {
+    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[top+6][8]==drive_color);
+    assert(framebuffer[top+6][2]==drive_color && framebuffer[edge-1][30]==drive_color);
+    assert(framebuffer[top-1][8]==BLK && framebuffer[top][8]==drive_color);
+    for (unsigned y=edge-4;y<edge;++y) {
         assert(framebuffer[y][11]==BLK && framebuffer[y][48]==BLK);
         for (unsigned x=12;x<48;++x) assert(framebuffer[y][x]==drive_color);
     }
-    assert(framebuffer[146][30]==BLK);
+    assert(framebuffer[edge-5][30]==BLK);
     fx_live.enabled&=~1u; panel_dirty=1;
     frame(17440,51);
-    assert(framebuffer[122][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==UI_BYPASS);
+    assert(framebuffer[top+6][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[top+6][2]==UI_BYPASS && framebuffer[edge-1][30]==UI_BYPASS);
     assert(glass[4][0].bg==UI_BYPASS && strstr(glass[1][1].text,"BYP"));
     chain_level=CH_DEST; chain_choice=2; panel_dirty=1;
     frame(17450,51);
@@ -1021,7 +1200,7 @@ static void test_horizontal_chain(void)
     assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==UI_BYPASS && glass[2][1].fg==WHT);
     fx_live.parallel=0; chain_cursor=1; panel_dirty=1;
     frame(17480,51);
-    assert(framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==BLK && framebuffer[150][90]==glass[2][1].bar_color);
+    assert(framebuffer[top+6][2]==UI_BYPASS && framebuffer[edge-1][30]==BLK && framebuffer[edge-1][90]==glass[2][1].bar_color);
     for (unsigned y=row_y[3];y<row_y[4];++y)
         for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
     check_frame(17500,51); ui_pixels=0; frame(17600,51); assert(!ui_pixels);
@@ -1030,10 +1209,10 @@ static void test_horizontal_chain(void)
     for (unsigned view=0;view<2;++view) {
         fx_live.enabled&=~1u; panel_dirty=1; frame(17700+300*view,51);
         assert(glass[0][0].bg==UI_BYPASS && framebuffer[25][1]==UI_BYPASS);
-        check_fx_title(UI_BYPASS);
+        check_ink_centered(row_y[0],row_y[1],UI_BYPASS);
         fx_live.enabled|=1u; panel_dirty=1; frame(17800+300*view,51);
         assert(framebuffer[25][1]==llfx_categories[fx_live.slot[0]->category].color);
-        check_fx_title(glass[0][0].bg);
+        check_ink_centered(row_y[0],row_y[1],glass[0][0].bg);
         if (!view) {panel_push(); assert(page==FX_EDIT);}
     }
     UiCell old={0}, title={.width=240,.shape=FX_TITLE,.font=NAME,.bg=UI_BYPASS,.fg=WHT};
@@ -1041,7 +1220,11 @@ static void test_horizontal_chain(void)
     for (unsigned i=0;i<sizeof names/sizeof *names;++i) {
         strcpy(title.text,names[i]);
         paint_cell(0,row_y[0],row_y[1]-row_y[0],&title,&old);
-        check_fx_title(title.bg);
+        check_ink_centered(row_y[0],row_y[1],title.bg);
+        title.shape=PATH_NAME;
+        paint_cell(0,row_y[4],row_y[5]-row_y[4],&title,&old);
+        check_ink_centered(179,208,title.bg);
+        title.shape=FX_TITLE;
     }
     fx_live=original;
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");
@@ -1062,11 +1245,12 @@ static int test_hold_display(void)
         live_mode=!i;
         panel_dirty=0;
         keys_at(FOOT_UP,t);
+        assert(!listener.value[LLFX_FOOT_HELD] && !listener.contacts);
+        keys_at(FOOT_UP,t+299);
+        assert(lcd_commands==2*i && !listener.contacts);
+        keys_at(FOOT_UP,t+300);
         assert(!!listener.value[LLFX_FOOT_HELD]==(i==1));
         assert(!!listener.contacts==(i==1));
-        keys_at(FOOT_UP,t+299);
-        assert(lcd_commands==2*i);
-        keys_at(FOOT_UP,t+300);
         assert(lcd_last==0x20 && lcd_commands==2*i+1 && !panel_dirty);
         keys_at(FOOT_UP,t+700);
         assert(lcd_commands==2*i+1);
@@ -1361,7 +1545,7 @@ static uint32_t panel_raster(const op_font *face)
 static void check_settings_order(void)
 {
     static const char *const preset[]={"Panel buttons","Color","MIDI Assignments","Smart Gate",
-        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","Latency","Overclock","DSP limit","Back"};
+        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","BASE LATENCY","Overclock","DSP limit","Back"};
     static const char *const global[]={
 #if COMPUTE_LIB6
         "PRESET BANK",
@@ -1461,6 +1645,55 @@ static void test_live_scroll(void)
     frame(570,50); check_frame(580,50);
     live_numbers=0;
     puts("PASS LIVE directory wrap, cancel, redraw, timer rollover, press and failed recall");
+}
+
+// Run last, using a local dummy graph. The last column of the footer is
+// unused. A canary there detects a rebuild even if zero pixels reach the LCD.
+static void test_idle_chain(void)
+{
+    uint8_t bytes[96]={[40]='X'};
+    FxInstance effect={.image=bytes,.category=LLFX_CAT_MOD};
+    llp_missing=adaptive_warning=0;
+    llp_message=NULL;
+    chain_panel_open();
+    for (unsigned split=0;split<2;++split) {
+        fx_live=(FxSetup){.slot={&effect,&effect},.enabled=3,.parallel=split};
+        chain_cursor=CH_TITLE;
+        panel_dirty=1;
+        frame(0,51);
+        assert(!strcmp(glass[1][1].text,split ? "Parallel" : "Serial"));
+        char *canary=target[5][3].text;
+        *canary='!';
+        unsigned pixels=ui_pixels;
+        for (unsigned ms=60;ms<=1050;ms+=10) assert(ui_graphic(51,0,0,ms));
+        assert(*canary=='!' && ui_pixels==pixels);
+        panel_turn(1);
+        assert(panel_dirty && ui_graphic(51,0,0,1060) && !*canary);
+        frame(1070,51);
+        check_frame(1130,51);
+    }
+    // Neither an asynchronous graph publish nor an IRQ fault needs a turn.
+    fx_live.enabled^=1;
+    ++adaptive_revision;
+    frame(1230,51);
+    assert(glass[2][1].bg==UI_BYPASS);
+    for (unsigned i=0;i<ROWS;++i) assert(ui_graphic(51,0,1,1330+10*i));
+    assert(!strcmp(glass[5][0].text,dma_fault_hint()));
+    frame(1430,51);
+    assert(strcmp(glass[5][0].text,dma_fault_hint()));
+    adaptive_notice("Overload");
+    frame(1530,51);
+    assert(!strcmp(glass[5][0].text,"Overload"));
+    adaptive_warning=0;
+    pref_saved(1,1);
+    frame(1630,51);
+    assert(!strcmp(glass[5][0].text,preset_receipt));
+    receipt_at-=1200000u*FM1_TICKS_PER_US;
+    frame(1730,51);
+    assert(!llp_message && strcmp(glass[5][0].text,preset_receipt));
+    check_frame(1790,51);
+    fx_live=(FxSetup){0};
+    puts("PASS idle serial/split CHAIN, panel, deferred publish, fault, warning and receipt expiry");
 }
 
 static void test_display(void)
@@ -1633,7 +1866,11 @@ static void test_display(void)
     assert(!saved_reference_offset);
     assert(!llp_scene(current_scene));
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
-    const char *const labels[]={"DMA16","DMA32","DMA64","DMA128","DMA8"};
+    const char *const labels[]={"1.1 ms","1.8 ms","3.1 ms","5.8 ms","0.8 ms"};
+    assert(!strcmp(latency_labels[0],"MINIMAL"));
+    assert(!strcmp(global_label(GLOBAL_LATENCY,0),"PRESET"));
+    assert(!strcmp(global_label(GLOBAL_LATENCY,1),"AUTO SAFE"));
+    for (unsigned i=2;i<=4;++i) assert(!strcmp(global_label(GLOBAL_LATENCY,i),labels[i-1]));
     const unsigned views[]={PLAY,FX_VIEW,FX_EDIT,CPU_VIEW,PLAY};
     for (unsigned i=0;i<5;++i) {
         page=views[i]; live_mode=i==4;
@@ -1644,6 +1881,9 @@ static void test_display(void)
         assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
+    status_bar(78,-1,0,50,1011);
+    for (unsigned y=4;y<4u+FT_SM.h;y++)
+        for (unsigned x=128;x<183;x++) assert(framebuffer[y][x]==BLK);
     live_mode=0;
     wordmark_strip(0,LOGO_W,COMPUTE_YELLOW);
     unsigned phase=8;
@@ -1764,6 +2004,7 @@ static void test_display(void)
     test_direct_access();
     test_preset_review();
     test_working_preset();
+    test_serial_window();
     test_horizontal_chain();
     // Render a full bank of tiles, including repeated module descriptors.
     FxSetup saved_setup=fx_live;
@@ -1771,7 +2012,7 @@ static void test_display(void)
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
     assert(glass[0][2].text[0] && glass[0][1].bg==BLK && strstr(glass[1][1].text,"16/16"));
-    assert(glass[2][3].bar_color==glass[2][3].bg);
+    assert(glass[3][3].bar_color==glass[3][3].bg);
     check_frame(1230,51);
     fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;
@@ -1781,4 +2022,5 @@ static void test_display(void)
     frame(1320,51); assert(!strcmp(glass[4][0].text,"Missing LLFX"));
     fx_live.parallel=1; chain_cursor=CH_TITLE; panel_dirty=1; frame(1400,51); assert(!strcmp(glass[1][1].text,"Parallel"));
     printf("PASS five graphical views, all slots, buttons and incremental back (%u pixels)\n",back_total);
+    test_idle_chain();
 }

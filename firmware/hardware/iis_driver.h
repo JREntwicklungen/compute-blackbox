@@ -15,9 +15,33 @@ void iis_set_dec_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uin
 void iis_irq_handler(uint8_t index);
 #define IIS_PORTA 0
 
+// Both SPLs share an application. ac_eligible() selects Legacy at runtime.
+#ifndef COMPUTE_FAST_ALNK
+#if COMPUTE_DUAL && COMPUTE_UNIFIED && COMPUTE_BLE && COMPUTE_M7
+#define COMPUTE_FAST_ALNK 1
+#else
+#define COMPUTE_FAST_ALNK 0
+#endif
+#endif
+
 // iis_open makes a single initialization-time allocation for both DMA rings.
 static int32_t jl_heap[4 * SLOTS * MAX_FRAMES] __attribute__((aligned(8)));
 static unsigned heap_bytes, requested_bytes;
+#if COMPUTE_FAST_ALNK
+// Pin the two ring bases at maximum spacing for the entire SDK open.
+// LEN still selects the physical bank stride within each ring.
+static unsigned alnk_wide;
+static inline unsigned arena_words(unsigned words)
+{
+    return alnk_wide ? SLOTS*MAX_FRAMES : words;
+}
+#define arena_bytes(mode) (sizeof(int32_t) * arena_words((mode)->words))
+#define inactive_rx(words,window) (2*arena_words(words)+(1-((window)&1u))*(words))
+#else
+#define arena_words(words) (words)
+#define arena_bytes(mode) ((mode)->half_bytes)
+#define inactive_rx(words,window) ((3-((window)&1u))*(words))
+#endif
 static void *dma_alloc(unsigned n)
 {
     if (!n || n != requested_bytes || n > sizeof jl_heap || heap_bytes) return 0;

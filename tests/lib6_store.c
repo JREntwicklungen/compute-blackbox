@@ -21,6 +21,50 @@ static void provision(void)
     memcpy(nor+store_addr(0),&d,sizeof d);
     reboot();
 }
+static void profile_cache_version(void)
+{
+    hint_log.scope=0x12345678;
+    hint_mount();
+    assert(hint_available() && !hint_log.pages);
+    unsigned sector=hint_log.sector,addr=store_addr(sector);
+    HintPage legacy={.magic=HINT_MAGIC,.scope=hint_log.scope,.count=1,
+                     .rows={{12,34,1200,2400}}};
+    legacy.crc=fx_crc32((const uint8_t *)&legacy,sizeof legacy-4);
+    assert(!store_program(addr,&legacy,sizeof legacy));
+    hint_mount();
+    assert(hint_log.pages==1 && !hint_cursor && !hints[0].crc);
+    // The 0.9.8 experimental cache discounted even an over-period
+    // first slice. Retire that scope without claiming the sector.
+    legacy.scope=hint_log.scope^0x03000000u;
+    legacy.crc=fx_crc32((const uint8_t *)&legacy,sizeof legacy-4);
+    assert(!store_program(addr+256,&legacy,sizeof legacy));
+    hint_mount();
+    assert(hint_log.pages==2 && !hint_cursor && !hints[0].crc);
+    fx_hint_push((FxHint){12,34,300,600});
+    hint_log.dirty=1;
+    hint_flush();
+    assert(hint_log.pages==3 && !hint_log.dirty && !library.owner[sector]);
+    memset(hints,0,sizeof hints);
+    hint_cursor=0;
+    hint_mount();
+    assert(hint_cursor==1 && hints[0].t8==300 && hints[0].t16==600);
+    assert(!store_erase(addr));
+    hint_log=(__typeof__(hint_log)){0};
+    memset(hints,0,sizeof hints);
+    hint_cursor=0;
+}
+
+// Model costly first-time initialization and a later recurring peak.
+static void configured_probe(void *state,const uint8_t *params,int32_t *pcm,unsigned frames)
+{
+    uint8_t *initialized=state;
+    clock_ticks+=!*initialized ? 4800 : *initialized==1 ? 300 : 25;
+    if (*initialized<2) ++*initialized;
+    assert(params[LLFX_BPM]==master_bpm && pcm);
+    if (frames==8) ++calls8;
+    else ++calls16;
+}
+
 // Exercise the parked preset reader with a real LLFX and the modeled NOR.
 // No audio epoch is necessary: counted_kentaur records the two cold probes.
 static void resident_recall(unsigned n)
@@ -35,7 +79,14 @@ static void resident_recall(unsigned n)
     assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
     FxInstance *a=next.slot[0], *b=next.slot[1];
     assert(a!=b && a->image==b->image && a->state!=b->state);
-    assert(calls8==1024 && calls16==512);
+    // Loading the bytes must not price the factory controls. Apply the
+    // same controls/tempo boundary as recall and share one configured hint.
+    assert(!calls8 && !calls16 && a->profile_pending && b->profile_pending);
+    llp_restore_controls(a,&p,0);
+    llp_restore_controls(b,&p,1);
+    fx_profile_recall(&next,NULL);
+    assert(calls8==256 && calls16==128 && !a->hint_hit && b->hint_hit);
+    assert(!a->profile_pending && !b->profile_pending && a->ticks8 && b->ticks16);
     a->state[0]=73;
     assert(!b->state[0]);
     fx_live=next;
@@ -43,6 +94,46 @@ static void resident_recall(unsigned n)
     fail_read=1;
     assert(!llp_stage(&p,&next,&missing,NULL) && !missing && bytes6==n);
     assert(next.slot[0]==a && next.slot[1]==b && a->state[0]==73);
+    // Two presets can reuse the same executable and delay history with
+    // different controls. A rejected candidate restores both price fields.
+    FxProfileBackup old={0};
+    unsigned original=fx_get(a,0),t8=a->ticks8,t16=a->ticks16;
+    fx_put(a->image,a->value,0,original ? 0 : 1);
+    LlfxProcess *original_process=a->process;
+    a->process=configured_probe;
+    fx_profile_recall(&next,&old);
+    a->process=original_process;
+    assert(calls8==512 && calls16==256 && !a->hint_hit && b->hint_hit);
+    assert(a->state[0]==73 && a->ticks8==t8+300 && a->ticks16==t16+300);
+    fx_profile_rollback(&next,&old);
+    assert(a->ticks8==t8 && a->ticks16==t16 && !a->hint_hit && b->hint_hit);
+    fx_profile_recall(&next,&old);
+    assert(a->hint_hit && a->ticks8==t8+300 && a->state[0]==73);
+    fx_put(a->image,a->value,0,original);
+    fx_profile_recall(&next,&old);
+    assert(a->hint_hit && a->ticks8==t8 && a->state[0]==73);
+    assert(calls8==512 && calls16==256);
+    // Exhaust the remaining state pool. Repricing a reused instance must
+    // be optional, and even in this case rollback restores the old hint.
+    uint8_t header[64]={0};
+    unsigned bytes=fx_state_bytes(b->image);
+    unsigned used=(unsigned)(b->state-fx_state_pool)+((bytes+15)&~15u);
+    unsigned size=sizeof fx_state_pool-used;
+    header[26]=size; header[27]=size>>8; header[38]=size>>16;
+    FxInstance held={.image=header,.state=fx_state_pool+used};
+    fx_live.slot[2]=&held;
+    assert(!fx_room(&next,bytes,1));
+    fx_put(a->image,a->value,0,original==2 ? 3 : 2);
+    fx_profile_recall(&next,&old);
+    assert(!a->hint_hit && a->ticks8==t8 && a->state[0]==73 && calls8==512);
+    fx_profile_rollback(&next,&old);
+    assert(a->hint_hit);
+    fx_put(a->image,a->value,0,original);
+    fx_live.slot[2]=NULL;
+    // The verified prefix is also valid for cold sizing, including
+    // duplicate slots. Checking rollback copies is a separate operation.
+    assert(!llp_preflight(&p) && bytes6==n);
+    assert(!llp_needs_repack(&next,0));
     fail_read=0;
 
     // A round trip through an empty graph may reuse code, never history.
@@ -733,6 +824,108 @@ static void full_banks(void)
     puts("PASS 8 x 40 presets, 16 opaque snapshots, stable bit 511");
 }
 
+static int resume_model(void)
+{
+    // Slot 25 is a cache miss during a library export on the live graph.
+    LlpPreset p;
+    llp_empty_defaults(&p);
+    assert(!bank_replace(24,&p,24));
+    llp_cached=-1;
+    unsigned n=read_file("web/modules/pedal-effects-v1/KENTAUR.llfx",fx_transfer,sizeof fx_transfer);
+    assert(!fx_publish(&fx_live));
+    assert(!fx_install(fx_transfer,n,0,0));
+    FxInstance *live=fx_live.slot[0];
+    unsigned mask=fx_live.enabled;
+    assert(live && mask && fixed_mode<0);
+    master.position=56;
+    model_cold_output(56);
+    run_periods(20);
+    unsigned start=opens, warm=warm_resumes;
+    uint8_t read[13]={STORAGE_PRESET,1,0,0,0,24,0},out[128];
+    memcpy(read+7,&llp_generation,4);
+    assert(!llp_exchange(read,sizeof read,out,&n) && n==128);
+    assert(warm_resumes==warm+1 && opens==start && amp && running);
+    assert(fx_live.slot[0]==live && fx_live.enabled==mask);
+
+    // Drive the actual post-Flash state machine at its upper size.
+    assert(store_pause_audio()>=0);
+    assert(store_resume_audio(DMA48_128));
+    assert(store_pause_audio()==DMA48_128);
+    lose_cold_tx=3;
+    assert(!store_resume_audio(DMA48_128) && resume_pressure);
+    assert(!running && !amp && resume_mode==DMA48_128);
+    adaptive_service();
+    assert(running && !amp && resume_mode<0 && dma.silent_banks==3);
+    assert(active_mode>=0 && active_mode!=DMA48_128 && !resume_pressure);
+    assert(fx_live.slot[0]==live && fx_live.enabled==mask);
+    model_cold_output(56);
+    unsigned pairs=dma.stats->transfers;
+    run_periods(20);
+    assert(amp && master.gain && dma.stats->transfers>pairs);
+    puts("PASS warm LLP export and bounded MINIMAL recovery after two DMA128 TX reclaims");
+
+    // A split completion can lose its deadline even when its last handler
+    // and both callbacks are shorter than a period. Count the pair once.
+    fm1_irq_off();
+    unsigned cost=simulated_ticks;
+    simulated_ticks=0;
+    split_irq=1;
+    fm1_alnk0_irq();
+    split_irq=2;
+    fm1_alnk0_irq();
+    unsigned base=dma_meter.last_service, misses=runtime_deadline_misses;
+    unsigned calls=(dma.mode->frames+15)/16;
+    assert(base<period);
+    split_irq=1;
+    fm1_alnk0_irq();
+    assert(dma_meter.split_valid);
+    simulated_ticks=(period-base+calls-1)/calls;
+    reclaim=1;
+    split_irq=2;
+    fm1_alnk0_irq();
+    simulated_ticks=cost;
+    reclaim=split_irq=0;
+    assert(dma_meter.last_service>=period && dma_meter.last_service<period+40);
+    assert(runtime_deadline_misses==misses+1 && !dma_meter.consecutive);
+    puts("PASS split pair deadline at first IRQ, single strike on TX reclaim");
+    assert(dma_meter.late_count==1 && !adaptive_pending);
+    // No advancement from budget-only excursions, no cross-window carry.
+    dma_meter.previous_service=period-1;
+    dma_meter.block_window=period;
+    adaptive_observe(period-1,1,0);
+    assert(dma_meter.late_count==1 && !adaptive_pending);
+    dma.stats->transfers+=4*48000/dma.mode->frames+1;
+    adaptive_late_pair(period+1);
+    assert(dma_meter.late_count==1);
+    // At 0, 3, 5, 6 seconds the oldest witness expires at 5. The pair
+    // at 3 must still participate in the rolling 3, 5, 6 window.
+    for (unsigned i=0;i<3;++i) {
+        clean_blocks=0;
+        strikes=i==2 ? 3 : 0; // the foreground already consumed a warning
+        dma.stats->transfers+=(3-i)*48000/dma.mode->frames;
+        adaptive_late_pair(period+1);
+        adaptive_observe(period+1,0,1);
+        assert(!!(adaptive_pending&DMA_FAULT_PENDING)==(i==2));
+    }
+    assert(observing->faults&(1u<<active_mode));
+    assert(observing->demand[active_mode]>=period);
+    puts("PASS sparse completed overruns, expiry and retained peak");
+    // Discard the intentionally skewed TX bank from the reclaim injection.
+    reset_audio_epoch(active_mode);
+    banks=0;
+    split_irq=1;
+    fm1_alnk0_irq();
+    assert(dma_meter.split_valid && !dma_meter.late_count);
+    unsigned old_since=dma.since, completed=dma.stats->transfers;
+    simulated_ticks=period/calls+1;
+    split_irq=3;
+    fm1_alnk0_irq();
+    assert(dma.since!=old_since && dma.stats->transfers==completed+1);
+    assert(dma_meter.late_count==1 && runtime_deadline_misses==misses+5);
+    puts("PASS completed late TX with following RX in same dispatch");
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     provision();
@@ -746,6 +939,7 @@ int main(int argc,char **argv)
         assert(!!STORE_RANGE(a,4096)==!!seen[i]);
         assert(!!UNIFIED_WRITE_OK(a,4096)==(seen[i] || i==0x9a || i==0xa1 || i==0xa2 || (i>=0xe0 && i<0xe5)));
     }
+    if (argc==2 && !strcmp(argv[1],"--resume")) return resume_model();
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc>1) {
         FILE *f=fopen(argv[1],"rb");
@@ -776,6 +970,7 @@ int main(int argc,char **argv)
     for (unsigned i=0;i<4096;++i) assert(nor[store_addr(149)+i]==255);
     assert(!store_change_kind(id,file,n,0,STORE_FX));
     reboot();
+    profile_cache_version();
     resident_recall(n);
     retained_directory();
     assert(!store_change_kind(id,NULL,0,library.entries[0].generation,STORE_FX));

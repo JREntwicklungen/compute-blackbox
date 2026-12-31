@@ -19,7 +19,8 @@ static uint8_t amp_file[8192];
 static unsigned amp_size, spike_on_dma8;
 #endif
 #if COMPUTE_M7
-static unsigned probe_spikes;
+static unsigned probe_spikes, input_calls, input_pressure;
+static const void *input_sensitive;
 #endif
 static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, unsigned n)
 {
@@ -27,6 +28,15 @@ static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, un
     if (n == 8) ++calls8;
     else ++calls16;
 #if COMPUTE_M7
+    // A repeatable input-dependent cost, charged once per DSP slice.
+    if (input_sensitive && admission_frame && state==input_sensitive) {
+        ++input_calls;
+        clock_ticks+=pcm[0]==200000 ? 7200 : 8800;
+        if (input_pressure && active_mode==DMA48_32 && admission_frame<2048 &&
+            (input_pressure!=3 || (admission_frame>353 && admission_frame<=385)))
+            clock_ticks+=440;
+        if (input_pressure==2 && active_mode!=DMA48_32) clock_ticks+=1600;
+    }
     if (active_mode==DMA48_8 && admission_frame>12200 && probe_spikes) {
         clock_ticks+=3550;
         --probe_spikes;
@@ -241,6 +251,34 @@ static void run_periods(unsigned periods)
     unsigned begin = clock_ticks;
     while (clock_ticks - begin < periods * period) fm1_ticks();
 }
+
+#if COMPUTE_M7 && COMPUTE_WET
+// A cold open gates the PCM ramp on both PA9 and TIMER4. Passing a later
+// millisecond argument alone does not advance TIMER4 or deliver DMA events.
+static void model_cold_output(unsigned position)
+{
+    assert(running && !amp && amp_state==AMP_OFF);
+    uint32_t start=clock_ticks;
+    for (unsigned ms=1;ms<=44;++ms) {
+        while (clock_ticks-start<ms*AMP_TICKS_MS) {
+            fm1_ticks();
+            run_job();
+        }
+        if (ms==10) assert(!restore_output(ms,0,position) && amp);
+        if (ms==29) assert(!restore_output(ms,0,position) && !master.remaining);
+        if (ms<30) continue;
+        // A parked link can already be older than the PA9 sequence.
+        uint32_t age=clock_ticks-iis_started_at;
+        if (restore_output(ms,0,position)) {
+            assert(clock_ticks-iis_started_at>=44u*AMP_TICKS_MS);
+            assert(master.remaining==RAMP_FRAMES);
+            return;
+        }
+        assert(age<44u*AMP_TICKS_MS && !master.remaining);
+    }
+    assert(0 && "cold output still muted after both guards");
+}
+#endif
 
 static void mode_is(unsigned frames)
 {

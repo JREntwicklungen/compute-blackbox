@@ -297,6 +297,7 @@ static __attribute__((minsize)) void run(void)
 #if COMPUTE_M7
     panel_default_page();
     uint32_t splash_at=started;
+    uint32_t output_started=fm1_ticks();
     unsigned previous_phase=8;
     battery_at=started;
 #endif
@@ -398,16 +399,27 @@ static __attribute__((minsize)) void run(void)
 #endif
 #if COMPUTE_M7
         panel_sample(now);
-#endif
+        // TIMER5 ticks can coalesce behind a long ALNK interrupt. Run the
+        // output checks on each foreground pass during recovery, without
+        // increasing the ADC, controls or display update rate.
+        int panel_due=now-previous_sample>=10;
+        if (!panel_due && !store_audio_restarted && (audible || active_mode<0)) continue;
+        if (panel_due) {
+            previous_sample=now;
+            if (panel_poll()) recovery();
+        }
+#else
         if (now - previous_sample < 10) continue;
         previous_sample = now;
 #if COMPUTE_M3
         if (panel_poll()) recovery();
 #endif
+#endif
 #if COMPUTE_M6
         if (store_audio_restarted) {
 #if COMPUTE_M7
             audible=store_audio_restarted==STORE_AUDIO_AUDIBLE;
+            output_started=fm1_ticks();
 #else
             audible=0;
 #endif
@@ -418,8 +430,8 @@ static __attribute__((minsize)) void run(void)
         }
 #endif
 #if COMPUTE_M7
-        int sample=panel_master_sample();
-        if (!splash) panel_lights(now);
+        int sample=panel_due ? panel_master_sample() : -1;
+        if (panel_due && !splash) panel_lights(now);
 #else
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
@@ -462,8 +474,18 @@ static __attribute__((minsize)) void run(void)
 #endif
             configured = audible = 0;
         }
-        if (!audible && healthy && progressed && filtered >= 0)
+        if (!audible && healthy && progressed && filtered >= 0) {
+#if COMPUTE_M7
+            audible=restore_output_time(fm1_ticks(),output_started,position,AMP_TICKS_MS);
+#else
             audible = restore_output(now, started, position);
+#endif
+        }
+#if COMPUTE_M7
+        // A CHAIN redraw can occupy a whole amp warm-up interval. Service
+        // panel input and the normal health/settling checks before painting.
+        if (!panel_due || (configured && !audible && !splash && now-started<50)) continue;
+#endif
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
         status_bar(battery,active_mode,clipped,position,now);

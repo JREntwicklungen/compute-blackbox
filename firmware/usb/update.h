@@ -507,6 +507,11 @@ static void update_service(void)
 #if COMPUTE_BLE
             bt_stop();
 #endif
+#if COMPUTE_FAST_ALNK
+            // Stop the Legacy pair at a TX edge before handing off to the loader.
+            if (!compute_modern) stop_audio();
+            else
+#endif
             mute_hardware();
 #if COMPUTE_WET
             fm1_cpu1_stop();

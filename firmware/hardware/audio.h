@@ -32,12 +32,31 @@ static int parked_mode = -1;
 enum { AMP_OFF, AMP_WARMING, AMP_READY };
 static unsigned amp_state;
 static uint32_t amp_enabled_at;
+#if COMPUTE_M7
+static uint32_t iis_started_at;
+#endif
 static const char tx_reclaimed[] = "TX half reclaimed";
 static const char *audio_stop_reason; // retained by the foreground after stop_audio tears down DMA
 static uint32_t arena_mismatch[2]; // observed / expected, only used after a failed open-time check
 static volatile unsigned fallback_count;
 static const Workload raw_work = { .compatible = (1u << MODE_COUNT) - 1 }; // no qualified rows
 extern void isr_alnk0(void);
+#if COMPUTE_FAST_ALNK
+// Borrowed by the ISR only within start_audio or the final publication
+// of a muted route on CPU0. Neither scope retains a pointer to a DMA bank.
+typedef struct {
+    volatile unsigned ready;
+    int32_t rx[32*SLOTS];
+} StartPair;
+#define START_PUBLISH 3
+static StartPair *volatile start_pair;
+static int startup_eligible(unsigned id);
+static int legacy_analogue(void);
+static int startup_dsp(StartPair *p);
+static void reset_audio_epoch(unsigned id);
+static int wait_silent(void);
+#include "alnk_continuous.h"
+#endif
 
 #if COMPUTE_TRACE
 // Circular trace in SRAM, read at the end of a trial using the ELF symbols.
@@ -53,6 +72,9 @@ static void m3_record_response(unsigned ticks);
 
 #if COMPUTE_ADAPTIVE
 static void adaptive_observe(unsigned ticks, int paired, int fault);
+#if COMPUTE_M7
+static void adaptive_late_pair(unsigned service);
+#endif
 static void adaptive_reset_usb_epoch(void);
 #endif
 
@@ -69,8 +91,8 @@ static void callback(Direction dir, uint8_t *data, int len)
     }
     s=&stats[active_mode];
     if (dma.stats != s || dma.mode != &modes[active_mode] ||
-        heap_bytes != 4 * modes[active_mode].half_bytes || dma.base[TX] != jl_heap ||
-        dma.base[RX] != jl_heap + 2 * modes[active_mode].words) {
+        heap_bytes != 4 * arena_bytes(&modes[active_mode]) || dma.base[TX] != jl_heap ||
+        dma.base[RX] != jl_heap + 2 * arena_words(modes[active_mode].words)) {
         dma_reject(DMA_ARENA, dir==RX ? data : 0, dir==TX ? data : 0, len, 0, 0);
 #else
     if (heap_bytes != 4 * dma.mode->half_bytes) {
@@ -84,9 +106,29 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned window = (dma.mode->words << 2) | banks;
     dma_window = ((~window & 0xffffu) << 16) | window;
 #endif
+#if COMPUTE_FAST_ALNK
+    // The pinned SDK only computes a pointer. Its private stride is still
+    // MAX. Validate that tuple before translating the SDK's bank number.
+    // dma_callback will independently compare against the sampled CON0.
+    if (alnk_wide) {
+        uint8_t *base=(uint8_t *)dma.base[dir];
+        unsigned stride=SLOTS*MAX_FRAMES*sizeof(int32_t);
+        if (len!=stride || (data!=base && data!=base+stride)) len=-1;
+        else {
+            len=dma.mode->half_bytes;
+            if (data!=base) data=base+len;
+        }
+    }
+#endif
     unsigned completed = s->transfers;
     int32_t *written = dma_callback(&dma, &master, dir, (int32_t *)data, len, now, banks);
     dma_sync();
+#if !COMPUTE_TRACE
+    // RX-first only retained a pointer. No TX store to verify. Keep the
+    // barrier and check both actual banks again when the partner arrives.
+    if (!written && completed==s->transfers
+    ) return;
+#endif
     unsigned after = alnk_banks();
     if (completed != s->transfers) {
         // Includes time waiting for the second callback across separate IRQs.
@@ -149,13 +191,13 @@ void fm1_alnk0_irq(void)
         audio_fault(s,AF_IRQ);
     }
 #if COMPUTE_M5
-#if COMPUTE_HWDSP
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
     int observed=0;
 #endif
     if (s->transfers != transfers) {
         if (!split || (dma_meter.split_valid && dma.since == since)) {
             dma_meter_block(split ? dma_meter.split_start : begin, end, dma.mode->period_ticks);
-#if COMPUTE_HWDSP
+#if COMPUTE_HWDSP || COMPUTE_ADAPTIVE
             observed=1;
 #endif
         }
@@ -170,14 +212,26 @@ void fm1_alnk0_irq(void)
                        dma.mode->period_ticks,s->faults!=faults);
 #endif
     if (__builtin_expect(s->faults != faults,0)) {
+#if COMPUTE_ADAPTIVE && COMPUTE_M7
+        // A late second IRQ can also deliver the next RX and replace
+        // dma.since. Even without a valid split timestamp its own duration
+        // is a lower bound. Never count an IRQ without a completed block.
+        unsigned charged=observed ? dma_meter.last_service : elapsed;
+        if (s->transfers!=transfers && charged>=dma.mode->period_ticks)
+            adaptive_late_pair(charged);
+#endif
         dma_meter.gap = 0;
         dma_meter.have_gap = 1;
         dma_meter.consecutive = dma_meter.split_valid = 0;
     }
 #if COMPUTE_ADAPTIVE
-    int paired = s->transfers != transfers && dma_meter.consecutive;
-    unsigned demand = paired ? dma_meter.last_service : elapsed;
-    adaptive_observe(demand, paired, s->faults != faults);
+    int paired = observed && dma_meter.consecutive;
+    // A fault breaks the consecutive chain. Still charge a completed split
+    // pair from its first IRQ, once, even with multiple cause flags.
+    unsigned demand = observed ? dma_meter.last_service : elapsed;
+    if (paired || s->faults != faults
+    )
+        adaptive_observe(demand, paired, s->faults != faults);
 #endif
     cpu_audio_ticks += fm1_ticks() - begin;
 #endif
@@ -193,21 +247,39 @@ static void mute_hardware(void)
     fm1_irq_mask(FM1_IRQ_ALNK0);
 }
 
-// Called only after new DMA transfers and a valid Master reading.
-static int restore_output(uint32_t now, uint32_t started, unsigned position)
+// Called only after new DMA transfers and a valid Master reading. Keep a
+// single time base from raising PA9 until the amplifier has settled.
+enum { AMP_TICKS_MS = 1000u * FM1_TICKS_PER_US };
+static int restore_output_time(uint32_t now, uint32_t started, unsigned position, unsigned units_ms)
 {
     if (amp_state == AMP_OFF) {
-        if (now - started < 10) return 0;
+        if (now - started < 10u * units_ms) return 0;
         gpio_direction_output(9, 1);
         amp_state = AMP_WARMING;
-        amp_enabled_at = now;
+        // An ALNK IRQ can preempt this call before the GPIO write. Start
+        // the foreground's TIMER4 interval after the physical enable.
+        amp_enabled_at = units_ms == AMP_TICKS_MS ? fm1_ticks() : now;
+        return 0;
     }
-    if (amp_state == AMP_WARMING && now - amp_enabled_at < 20) return 0;
+    if (amp_state == AMP_WARMING && now - amp_enabled_at < 20u * units_ms) return 0;
+#if COMPUTE_M7
+    // On Legacy the analog output can reappear abruptly ~42.8 ms after
+    // a clock discontinuity even when PA9 has already settled. Keep the
+    // PCM ramp behind that edge. This overlaps the amplifier sequence.
+    // Parking with the same clock leaves AMP_READY and skips this guard.
+    if (amp_state == AMP_WARMING && fm1_ticks()-iis_started_at < 44u * AMP_TICKS_MS) return 0;
+#endif
     amp_state = AMP_READY;
     fm1_irq_off();
     master_ramp(&master, position);
     fm1_irq_on();
     return 1;
+}
+
+// Earlier profiles and the synchronous library transaction use milliseconds.
+static int restore_output(uint32_t now, uint32_t started, unsigned position)
+{
+    return restore_output_time(now, started, position, 1);
 }
 
 #if COMPUTE_M7
@@ -222,8 +294,18 @@ static void stop_audio(void)
     parked_mode = -1;
 #endif
     if (driver_open) {
+#if ALNK_PAIRED
+#if COMPUTE_FAST_ALNK
+        if (alnk_wide && ac_failed) alnk_stop_pair(modes[DMA48_128].period_ticks);
+        else
+#endif
+        if (dma.mode) alnk_stop_pair(dma.mode->period_ticks);
+#endif
         iis_channel_off(3, 0); // close refuses a running driver
         iis_close(0);
+#if COMPUTE_FAST_ALNK
+        alnk_wide=0;
+#endif
     }
     fm1_irq_off();
 #if COMPUTE_M7
@@ -241,6 +323,22 @@ static int wait_silent(void)
     uint32_t start = fm1_ticks(), after_both = 0;
     unsigned timeout = 12000u * FM1_TICKS_PER_US;
     if (6 * dma.mode->period_ticks > timeout) timeout = 6 * dma.mode->period_ticks;
+#if COMPUTE_FAST_ALNK
+    StartPair *p=start_pair;
+    if (p) {
+        // The ISR continues validating *every* RX/TX pair and repeating
+        // checked silence while foreground owns the muted graph. Never
+        // hand a pointer to a hardware bank across the IRQ boundary.
+        while (!p->ready)
+            if (fm1_ticks()-start>=timeout || dma.stats->faults!=dma_meter.fault_base) return 0;
+        dma_sync();
+        if (dma.stats->faults!=dma_meter.fault_base || !startup_dsp(p)) return 0;
+        fm1_irq_off();
+        dma.silent_banks=0; // require both normal DSP writes AND the drain
+        p->ready=2;
+        fm1_irq_on();
+    }
+#endif
     int draining = 0;
     do {
         fm1_irq_off();
@@ -259,12 +357,15 @@ static int wait_silent(void)
 // Start a fresh ownership/timing epoch. The foreground has excluded ALNK.
 static void reset_audio_epoch(unsigned id)
 {
+#if COMPUTE_FAST_ALNK
+    if (start_pair) start_pair->ready=0;
+#endif
 #if COMPUTE_HWDSP
     ++hd_audio_epoch;
 #endif
     const AudioMode *mode = &modes[id];
     dma = (DmaPair){ .mode = mode, .stats = &stats[id],
-                     .base = {jl_heap + 2 * mode->words, jl_heap} };
+                     .base = {jl_heap + 2 * arena_words(mode->words), jl_heap} };
     master.gain = master.target = master.increment = master.remaining = 0;
 #if COMPUTE_M5
     dma_meter = (DmaMeter){.fault_base = stats[id].faults};
@@ -284,8 +385,23 @@ static int open_audio(unsigned id)
     AudioStats *s = &stats[id];
 #if COMPUTE_M7
     if (parked_mode >= 0) {
+#if COMPUTE_FAST_ALNK
+        int resize=ac_arm && alnk_wide && parked_mode!=(int)id && ac_eligible() &&
+                   amp_state==AMP_READY && !worker_busy();
+        if (resize) {
+            unsigned error=ac_resize(id);
+            if (!error) return 1;
+            ac_fail(error);
+        } else
+#endif
         if (parked_mode == (int)id) {
             unsigned faults = s->faults;
+#if COMPUTE_FAST_ALNK
+            if (alnk_wide || start_pair
+            ) {
+                if (!start_align(mode->period_ticks)) goto reopen;
+            } else
+#endif
             fm1_irq_off();
             reset_audio_epoch(id);
             active_mode = id;
@@ -294,16 +410,26 @@ static int open_audio(unsigned id)
             fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
             fm1_irq_on();
             if (wait_silent() && s->faults == faults) return 1;
+#if COMPUTE_FAST_ALNK
+            if (alnk_wide) ac_fail(AC_IRQ);
+#endif
         }
         // A different DMA size or a failed warm resume needs a full reopen.
+#if COMPUTE_FAST_ALNK
+reopen:
+#endif
         stop_audio();
     }
+#endif
+#if COMPUTE_FAST_ALNK
+full_retry:
+    alnk_wide=ac_arm && mode->rate==48000 && ac_eligible();
 #endif
     const AudioStats before = *s;
     arena_mismatch[0] = arena_mismatch[1] = 0;
     ++s->starts;
-    pins.sr_points = mode->words;
-    requested_bytes = 4 * mode->half_bytes;
+    pins.sr_points = arena_words(mode->words);
+    requested_bytes = 4 * arena_bytes(mode);
     iis_set_enc_data_handler(0, receive, 0);
     iis_set_dec_data_handler(0, transmit, 0);
     if (iis_open(&pins, 0)) {
@@ -325,21 +451,74 @@ static int open_audio(unsigned id)
         audio_stop_reason = "Rate setup failed";
         goto failed;
     }
+#if COMPUTE_FAST_ALNK
+    if (alnk_wide) {
+        unsigned error=ac_program(mode->words);
+        if (!error) {
+            fm1_irq_off();
+            if (!alnk_start_pair()) error=AC_ENABLE;
+            iis_started_at=fm1_ticks();
+            fm1_irq_on();
+        }
+        if (!error) error=ac_observe(mode);
+        if (error==AC_PHASE && ac_realize_phase(mode)) error=ac_observe(mode);
+        if (!error && (!ac_attach(id) || !wait_silent() || !AC_CHECKED() ||
+                       !ac_zero(AC_RING) || s->faults!=before.faults)) error=AC_IRQ;
+        if (!error) return 1;
+        ac_fail(error);
+        stop_audio();
+        goto full_retry;
+    }
+#endif
     fm1_irq_off();
     reset_audio_epoch(id);
+#if ALNK_PAIRED
+    if (!alnk_start_pair()) {
+        fm1_irq_on();
+        audio_stop_reason="ALNK channel start";
+        goto failed;
+    }
+#else
     fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
+#endif
+#if COMPUTE_M7
+    iis_started_at=fm1_ticks();
+#if COMPUTE_FAST_ALNK
+    int check_phase=mode->rate==48000 && legacy_analogue();
+    if (check_phase) {
+        fm1_irq_on();
+        if (!ac_realize_phase(mode) || !start_align(mode->period_ticks)) {
+            audio_stop_reason="ALNK startup phase";
+            goto failed;
+        }
+    }
+#endif
+#endif
 #if COMPUTE_BLE
-    // RX and TX are enabled sequentially inside the SDK. Drop pending edges
-    // from that muted setup interval, as on a parked-preset resume.
+    // Drop pending edges from muted setup, as on a parked-preset resume.
     alnk_clear_pending_pair();
 #endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
     int silent = wait_silent();
+#if COMPUTE_FAST_ALNK
+    // Both flags describe completion, not the contents of the ring.
+    // A failed zero check must reject the entire muted open, even when
+    // every IRQ reported success. PA9 stays off through teardown.
+    if (check_phase && silent && !ac_zero(2*mode->words)) {
+        audio_stop_reason="Nonzero muted TX";
+        ac_fail(AC_TX);
+        goto failed;
+    }
+#endif
     fm1_irq_off();
     if (silent && s->faults == before.faults) {
+#if COMPUTE_FAST_ALNK
+        if (ac_failed==AC_RECHECK && check_phase && !alnk_wide &&
+            dma.silent_banks==3 && ac_eligible()) ac_failed=0;
+#endif
         fm1_irq_on();
         return 1;
     }
@@ -359,6 +538,9 @@ static int open_audio(unsigned id)
     else audio_stop_reason = "Silent bank timeout";
 
 failed:
+#if COMPUTE_FAST_ALNK
+    if (ac_failed==AC_RECHECK) ac_failed=AC_LOCKED;
+#endif
     ++s->start_failures;
     stop_audio();
     return 0;
@@ -377,7 +559,14 @@ static int start_audio(unsigned id)
          line<(uintptr_t)_audio_xip_end; line+=64)
         (void)*(const volatile uint32_t *)line;
 #endif
+#if COMPUTE_FAST_ALNK
+    StartPair pair;
+    if (startup_eligible(id)) start_pair=&pair;
+#endif
     int ok=open_audio(id);
+#if COMPUTE_FAST_ALNK
+    start_pair=0;
+#endif
 #if COMPUTE_BLE
     audio_phase=0;
 #endif
@@ -450,6 +639,9 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
     AudioStats *s=&stats[mode];
     unsigned before=s->faults, overruns=s->overruns, transfers=s->transfers;
     unsigned timing=overruns+s->service_overruns+s->reclaimed;
+#if COMPUTE_M7
+    unsigned invalid=invalid_banks(s);
+#endif
     int ok=start_audio(mode);
     // One callback can account for three faults. Exclude mixed failures
     // (missing pair, expired callback, invalid slice or bank) from retry.
@@ -463,7 +655,8 @@ static __attribute__((noinline,minsize)) int start_banks(unsigned mode,unsigned 
         ok=start_audio(mode);
 #if COMPUTE_M7
         if (policy==OPEN_RESUME)
-            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed;
+            resume_pressure=pressure && !ok && audio_stop_reason==tx_reclaimed &&
+                            invalid_banks(s)==invalid;
 #endif
     }
     // A parked resume can itself fall back to a clean full open.
@@ -512,22 +705,47 @@ static void store_recover_audio(void)
         store_resume_audio(resume_mode);
 }
 #if COMPUTE_M7
-static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void))
+enum { PARK_STARTED=1, PARK_PRESSURE };
+static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void),int policy)
 {
     int mode = active_mode;
     int32_t target=master.target;
     if (mode >= 0) {
+#if COMPUTE_FAST_ALNK
+        unsigned faults=stats[mode].faults;
+#endif
+        // Only the synchronous recall cursor can reuse open_audio's proof:
+        // both banks silent, serializer drained, Master never raised.
+        // silent_banks alone is sticky even after audible playback.
+        if (policy==PARK_STARTED) {
+            fm1_irq_off();
+            if (!master.gain && !master.target && !master.remaining &&
+                dma.silent_banks==3 && dma.stats->faults==dma_meter.fault_base) goto drained;
+            fm1_irq_on();
+        }
         if (!fade_to_silence()) {
             if (can_park) {
                 fm1_irq_off();
                 goto cancel;
             }
             stop_audio();
-            store_resume_audio(mode);
+            // A pressure promotion already has a larger candidate.
+            // Do not reopen an overloaded stream before that full start.
+            if (policy!=PARK_PRESSURE) store_resume_audio(mode);
             return -2;
         }
         fm1_irq_off();
+drained:
         if (can_park && !can_park()) goto cancel;
+#if COMPUTE_FAST_ALNK
+        if (ac_arm && alnk_wide && stats[mode].faults!=faults) {
+            ac_fail(AC_DRAIN);
+            fm1_irq_on();
+            stop_audio();
+            fm1_cpu1_wait();
+            return mode;
+        }
+#endif
         fm1_irq_mask(FM1_IRQ_ALNK0);
         // The new route must not play stale samples from either direction.
         adaptive_reset_usb_epoch();
@@ -547,7 +765,7 @@ cancel:
     return -2;
 }
 
-static int park_preset_audio(void) { return park_audio(0); }
+static int park_preset_audio(void) { return park_audio(0,0); }
 
 static void fade_from_silence(void)
 {

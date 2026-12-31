@@ -10,10 +10,22 @@ static __attribute__((noinline)) unsigned storage_exchange(const uint8_t *p,unsi
     if (p[0]==STORAGE_INFO && n==7 && !offset) {
         static const char build[]=COMPUTE_VERSION " " BUILD_ID;
         uint32_t prefs;
+#if COMPUTE_FAST_ALNK
+        // A mounted catalog only needs a read of the preferences word.
+        // Use the same silent NOR lease as preset recall. A full I2S
+        // cycle here produced a large transient before Master opened.
+        int park=store_ready && llp_ready && active_mode>=0 && amp_state==AMP_READY &&
+                 modes[active_mode].rate==48000 && ac_eligible();
+        int mode=park ? park_preset_audio() : llp_pause();
+#else
         int mode=llp_pause();
+#endif
         if (mode==-2) return FX_AUDIO_BUSY;
         int failed=(!store_ready && store_mount()) || (!llp_ready && llp_mount()) || prefs_read(&prefs);
         if (!store_resume_audio(mode)) return FX_MODE;
+#if COMPUTE_FAST_ALNK
+        if (park) fade_from_silence();
+#endif
 #if COMPUTE_LIB6
         if (failed && (!store_ready || !llp_ready)) {
             // Report an unmounted store to Restore. Backup and Refresh require revision > 0.

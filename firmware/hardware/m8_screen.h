@@ -52,7 +52,7 @@ static void status_dirty_dot(int dirty)
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
     static unsigned last_volume=UINT32_MAX;
-    static uint32_t volume_at, checked;
+    static uint32_t volume_at, checked, checked_revision;
     static const char *last_title;
     static unsigned last_middle;
     static char last_right[16];
@@ -72,7 +72,16 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     }
     if ((ui_screen==TUNER_SCREEN || ui_screen==SEQ_SCREEN || ui_screen==ABOUT_SCREEN) && !last_title) lcd_rect(0,0,240,24,BLK);
     if (panel_dirty || now-checked>=200) {
-        ui_unsaved=sound_changed();
+        // TEMP always has a red dot. Capture still reconciles missing slots.
+        // Only a settled CHAIN can reuse a saved preset comparison. Front
+        // panel, MIDI and editor writes set panel_dirty. A route publication
+        // changes adaptive_revision, and SPL can adjust controls in background.
+        unsigned revision=adaptive_revision;
+        if (llp_active==LLP_TEMP && !llp_missing) ui_unsaved=1;
+        else if (panel_dirty || llp_active<0 || page!=CHAIN_VIEW || ui_screen!=2 ||
+                 chain_level!=CH_BLOCKS || revision!=checked_revision || llp_missing ||
+                 spl.owner || spl.candidates) ui_unsaved=sound_changed();
+        checked_revision=revision;
         checked=now;
     }
     unsigned volume_key=volume+101*master_range;
@@ -120,8 +129,9 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     int ext=home && external_midi_ready();
     int mode_key=mode+(ext ? 256 : 0);
     if (mode_key!=last_mode) {
-        char label[9]="DMA--";
-        if (mode>=0) number(label+3,modes[mode].frames);
+        const char *label="";
+        for (unsigned i=1;i<sizeof latency_modes/sizeof *latency_modes;++i)
+            if (mode==latency_modes[i]) label=latency_labels[i];
         ft_box(home ? 78 : 128,4,55,label,&FT_SM,UI_DIM,BLK,1);
         if (!home) lcd_rect(127,4,1,FT_SM.h,BLK);
         if (home) ft_box(133,4,50,ext ? "MIDI" : "",&FT_SM,YEL,BLK,1);

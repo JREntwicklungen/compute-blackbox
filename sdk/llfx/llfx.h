@@ -79,6 +79,11 @@ enum {
     // 16-byte control snapshots only. Wide and sequence profiles use this
     // space for control data. Older hosts leave these two bytes zero.
     LLFX_RAW_LATENCY_OFFSET=LLFX_PROCESS_BYTES,
+    // Synchronous host controls with a 16-byte snapshot only. No port
+    // relocation: use the gap before the sequence/raw pointers.
+    LLFX_RECALL_SEQ=LLFX_RAW_LATENCY_OFFSET+2,
+    LLFX_RECALL_VALUES=LLFX_RECALL_SEQ+2,
+    LLFX_RECALL_PORT_BYTES=LLFX_RECALL_VALUES+16,
     LLFX_RAW_INPUT_OFFSET=LLFX_SEQUENCE_PATTERNS+sizeof(const int8_t *),
     LLFX_RAW_INPUT_PORT_BYTES=LLFX_RAW_INPUT_OFFSET+sizeof(const int32_t *),
     LLFX_RAW_INPUT_CHANNELS=2, LLFX_RAW_INPUT_RATE=48000, LLFX_RAW_INPUT_BITS=24
@@ -121,6 +126,12 @@ static inline const int32_t *llfx_raw_input(const uint8_t *p)
 }
 
 #if LLFX_SNAPSHOT_BYTES == 16
+#define LLFX_HAS_RECALL_PORT 1
+static inline uint16_t llfx_recall_seq(const uint8_t *p)
+{
+    return p[LLFX_RECALL_SEQ] | ((unsigned)p[LLFX_RECALL_SEQ+1]<<8);
+}
+
 static inline unsigned llfx_raw_latency_frames(const uint8_t *p)
 {
     return p[LLFX_RAW_LATENCY_OFFSET] | ((unsigned)p[LLFX_RAW_LATENCY_OFFSET+1]<<8);

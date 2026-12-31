@@ -126,7 +126,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
-    {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
+    {LATENCY_SERVICE,LATENCY_MODE,"BASE LATENCY"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
@@ -393,7 +393,8 @@ static void panel_effect_open(unsigned slot)
 }
 
 #if COMPUTE_ADAPTIVE
-static const char *const latency_labels[] = {"MINIMAL", "FIXED 8", "FIXED 16", "FIXED 32", "FIXED 64", "FIXED 128"};
+// Empty-path 48 kHz reference, in latency_modes order. No DSP or USB latency.
+static const char *const latency_labels[] = {"MINIMAL","0.8 ms","1.1 ms","1.8 ms","3.1 ms","5.8 ms"};
 static uint8_t latency_edit, limit_edit;
 static unsigned latency_index(void)
 {
@@ -410,7 +411,7 @@ static unsigned latency_index(void)
 static const char *panel_service_name(void)
 {
 #if COMPUTE_ADAPTIVE
-    if (service == LATENCY_SERVICE) return "LATENCY";
+    if (service == LATENCY_SERVICE) return "BASE LATENCY";
 #endif
 #if COMPUTE_M7
     if (service == SETUP_SERVICE) return "Settings";
@@ -802,7 +803,7 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
     static uint8_t push_pending, push_page;
     static struct {
         uint32_t at, right_at;
-        uint8_t single, long_press, claimed, contact, context, epoch;
+        uint8_t single, long_press, contact, context, epoch, releasing;
         uint8_t tap_entry; // The current press opened TAP or AUTO TAP.
         uint8_t hold_mode; // 0 until a fresh solo press, otherwise 1 + live_mode.
     } foot;
@@ -967,28 +968,29 @@ static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32
         // The first raw release can qualify a hold while the debouncer still
         // owns the contact. Later polls cannot lengthen an observed short tap.
         if (!foot.long_press && ticks-foot.at>=FOOT_HOLD_TICKS &&
-            (foot.single!=FOOT_UP || !live_nav ||
-             ((keys & (raw|changes) & FOOT_UP) && !(raw & FOOT_DOWN)))) {
+            (foot.single!=FOOT_UP ||
+             (!foot.releasing && (keys & (raw|changes) & FOOT_UP) && !(raw & FOOT_DOWN)))) {
             foot.long_press=1;
-            if (foot.single==FOOT_UP && live_nav) {
+            // CHAIN and LIVE share the same local contact. Until the
+            // threshold even a latch or a retrigger must see no edge.
+            if (foot.single==FOOT_UP && page!=TUNER) {
                 fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
                 foot.contact=1;
             }
         }
         if (released & foot.single) {
-            if (!foot.long_press && (!foot.claimed || page==CONFIRM_VIEW)) up |= foot.single;
+            if (!foot.long_press) up |= foot.single;
             foot.single=foot.long_press=0;
         }
     }
+    // One high sample during release bounce must not stretch a short
+    // tap past 300 ms. Require a stable high before rearming the hold.
+    if (!(raw & FOOT_UP)) foot.releasing=1;
+    else if (!(changes & FOOT_UP)) foot.releasing=0;
     if (!foot_chord && (down & FEET)) {
         foot.single=down & FEET;
-        foot.at=foot.single==FOOT_UP && live_nav ? foot.right_at : ticks;
+        foot.at=foot.single==FOOT_UP ? foot.right_at : ticks;
         if (keys==FOOT_UP) foot.hold_mode=1+live_mode;
-        foot.claimed=0;
-        if (foot.single==FOOT_UP && !live_nav && page!=TUNER) {
-            foot.claimed=fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
-            foot.contact=1;
-        }
     }
     if (foot.hold_mode && foot.single==FOOT_UP && foot.long_press && raw==FOOT_UP) foot_up_invert=1;
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }

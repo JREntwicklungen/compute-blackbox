@@ -5,12 +5,17 @@
 - See up to eight effects at once in the two-row CHAIN view. Longer serial chains scroll a row at a time.
 - Choose MINIMAL for low latency or AUTO SAFE for extra headroom. Sound Editor displays BASE LATENCY. Some effects add their own delay.
 - MINIMAL learns from the running chain and waits for a pause before reducing the buffer. The engine can reuse earlier measurements when you return to a rig or turn an effect back on.
-- On Legacy hardware, supported buffer changes keep the audio clock running. This shortens interruptions during preset changes. Some demanding presets and scenes can still take longer to switch.
+- On Legacy, compatible changes of audio block size keep the clock generator and amplifier enabled. The driver validates both channels before restoring the sound. Modern keeps the full reopen sequence.
+- Returning to a scene that re-enables one effect now uses the same measurements as enabling it manually. The engine protects the first DSP call after a cold start and restores audio after a library read.
 - In [Installer](https://alexknip-volgastimme.github.io/compute-blackbox/), select **Current** for 0.9.9-alpha or **Previous** for 0.9.7.
 
 ### Sound Editor and LLFX
 
 [Community Library α](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html?source=community#library) is available alongside Official. Browse by developer, check memory requirements and install individual effects. The catalogs update independently of firmware releases.
+
+NEBELMASCHINE v19 reduces processing cost while retaining 48 voices. FLÜRESCENT MICRO v6 returns to the 48-effect Basic Pack.
+
+This is an alpha candidate. Heavy graphs may still need a protective increase in block size and an audible pause. See the [release notes](docs/RELEASE-099-alpha.md) before testing.
 
 ## 0.9.6 · GRAPH
 

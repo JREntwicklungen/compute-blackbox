@@ -38,12 +38,14 @@ SECTIONS {
             .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
         *m12-modern/*.o(.text.fm1_timer5_irq .text.usb_poll .text.sie_rd .text.sie_wr
             .text.panel_shift .text.panel_lights .text.panel_display_state .text.foreground_due)
+        _fx_irq_begin = .;
         *m12-unified/*.o(.text.fx_process .text.effect_chain_process
             .text.worker_busy .text.worker_online .text.worker_submit
             .text.fx_u16 .text.fx_get .text.fx_budget_key .text.llfx_bus_sample)
         *m12-modern/*.o(.text.fx_process .text.effect_chain_process
             .text.worker_busy .text.worker_online .text.worker_submit
             .text.fx_u16 .text.fx_get .text.fx_budget_key .text.llfx_bus_sample)
+        _fx_irq_end = .;
         /* Unified only. Avoid conflicts between the UI, USB poll and audio
            IRQ in the 64-byte XIP cache lines. Keep .rodata (notably modes)
            in object order. See docs/UNIFIED-INTEGRATION-STATUS.md. */

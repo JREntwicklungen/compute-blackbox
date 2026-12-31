@@ -90,46 +90,72 @@ def auto_tap_test(dest):
     assert max(map(abs,pcm.read(out / "usb.wav")[2*67000:2*69500])) > 1000
 
 
+def check_cab_usb(report, *, mask=63, capture=True, playback=True):
+    failures = []
+    if not capture:
+        failures += ["USB capture rate differs from requested rate", "USB capture did not deliver audio"]
+    if not playback:
+        failures += ["USB playback did not deliver all requested packets"]
+    assert [d["reason"] for d in report["diagnostics"]] == failures
+    assert report["capture_clock_mhz"] == report["clock_mhz"] == 360
+    assert report["last_dma_frames"] == report["peak_dma_frames"] == 8
+    assert report["minimum_slack_us"] > 0 and report["peak_pcm24"] > 1000
+    assert report["usb"]["packets"] == (250 if capture else 0)
+    assert report["usb"]["out_packets"] == (250 if playback else 0)
+    assert report["usb"]["rate"] == (48000 if capture else 0)
+    assert report["usb"]["underruns"] == report["usb"]["out_lost"] == 0
+    for phase in ("before", "after"):
+        state = report[phase]
+        assert state["clock_actual_mhz"] == 360
+        assert state["fx_live.enabled"] == mask and state["spl.long_on"] == 1
+        assert state["adaptive_services"] == 4 * capture + 8 * playback
+        for stream, enabled in (("capture", capture), ("playback", playback)):
+            assert state[f"usb_audio.{stream}.enabled"] == enabled
+            if enabled:
+                assert state[f"usb_audio.{stream}.rate"] == 48000
+
+
 def cold_cab(firmware, dest):
     spec = dsp_scenario("full-harm", 8)
     scenario = dest / "cold-cab.json"
     scenario.write_text(json.dumps(dict(spec, usb_playback_open_ms=1000)))
     options = ("--scenario", scenario, "--mode", "strict", "--usb-playback",
-               "--usb-capture", "--mhz", 360)
-    cold = run(dest / "cold-cab", *options, status=1, firmware=firmware)
-    assert [d["reason"] for d in cold["diagnostics"]] == [
-        "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
-    assert cold["usb"]["rate"] == cold["usb"]["packets"] == cold["usb"]["out_lost"] == 0
-    assert cold["usb"]["out_packets"] == 250
-    for phase in ("before", "after"):
-        state = cold[phase]
-        assert not state["usb_audio.capture.enabled"]
-        assert state["usb_audio.playback.enabled"] and state["usb_audio.playback.rate"] == 48000
-        # The warning describes the latest DMA decision. Successful OUT
-        # admission supersedes the earlier refused IN request.
-        assert state["adaptive_services"] == 8 and not state["adaptive_warning"]
-    assert cold["after"]["fx_live.enabled"] == 63 and cold["after"]["spl.long_on"] == 1
-    assert cold["last_dma_frames"] == cold["peak_dma_frames"] == 8
-    assert cold["minimum_slack_us"] > 0 and cold["peak_pcm24"] > 1000
+               "--usb-capture")
+    # Loading now finishes before IN opens. Require actual audio in both
+    # directions even when the host independently opens OUT a second later.
+    cold = run(dest / "cold-cab", *options, firmware=firmware)
+    check_cab_usb(cold)
+    assert all(not cold[phase]["adaptive_warning"] for phase in ("before", "after"))
 
-    # After the same graph has been admitted, negotiation succeeds in both
-    # directions and the host receives a complete capture window.
+    # Delayed negotiation may have a headroom warning, but must deliver all packets.
     scenario.write_text(json.dumps(dict(spec, usb_attach_ms=1100)))
     recovered = run(dest / "cab-sram", *options, "--warmup-ms", 2200, firmware=firmware)
-    state = recovered["after"]
-    assert state["fx_live.enabled"] == 63 and state["spl.long_on"] == 1
-    # The heavier duplex graph can be admitted with a headroom warning.
-    # Successful negotiation and consistent playback are the recovery contract.
-    assert state["adaptive_services"] == 12
-    for stream in ("capture", "playback"):
-        assert state[f"usb_audio.{stream}.enabled"] and state[f"usb_audio.{stream}.rate"] == 48000
-    assert recovered["last_dma_frames"] == recovered["peak_dma_frames"] == 8
-    assert recovered["minimum_slack_us"] > 0 and recovered["peak_pcm24"] > 1000
-    assert recovered["usb"]["packets"] == recovered["usb"]["out_packets"] == 250
-    assert recovered["usb"]["rate"] == 48000
-    assert recovered["usb"]["underruns"] == recovered["usb"]["out_lost"] == 0
-    print("PASS early USB IN refusal, independent OUT and delayed duplex recovery")
+    check_cab_usb(recovered)
+    print("PASS early USB IN, independent OUT and delayed duplex")
     return recovered
+
+
+def usb_budget(firmware, dest, tag, modules, mask, *, capture):
+    # Exercise refusal on measured load, not a race against cold boot. In
+    # MINIMAL the current DMA8 period is pinned for USB admission. Use real
+    # effects, with the same impulse, long IR and active six-effect chain.
+    spec = dsp_scenario("full-harm", "minimal")
+    spec.update(modules=modules, scenes=[mask]*4)
+    spec["events"][0]["expect"]["fx_live.enabled"] = mask
+    if capture:
+        spec["usb_playback_open_ms"] = 1000
+    path = dest / (tag + ".json")
+    path.write_text(json.dumps(spec))
+    report = run(dest / tag, "--scenario", path, "--mode", "strict", "--usb-playback",
+                 "--usb-capture", "--usb-rate", 48000, status=1, firmware=firmware)
+    check_cab_usb(report, mask=mask, capture=capture, playback=False)
+    text = (firmware.parent / "text.bin").read_bytes()
+    for phase in ("before", "after"):
+        state = report[phase]
+        pc = state["adaptive_reason"] - 0x02000120  # XIP origin in firmware/app.ld
+        assert state["adaptive_warning"] and 0 <= pc < len(text)
+        assert text[pc:].startswith(b"USB DMA: no budget\0")
+    return report
 
 
 def main():
@@ -229,22 +255,6 @@ def main():
                 list(pool.map(duplex, [(8,360),(8,396),(16,360),(16,396)]))
 
         heavy = dest / "six-duplex.json"
-        # Both endpoints must be refused while the graph is still loading.
-        def refused(spec, rate, gate):
-            heavy.write_text(json.dumps(spec))
-            early = cab_run(dest / f"boot-{rate}", "--scenario", heavy, "--mode", "strict",
-                            "--usb-playback", "--usb-capture", "--usb-rate", rate, status=1)
-            assert [d["reason"] for d in early["diagnostics"]] == [
-                "USB capture rate differs from requested rate", "USB capture did not deliver audio",
-                "USB playback did not deliver all requested packets"]
-            assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
-            assert early["after"]["fx_live.enabled"] == 63
-            assert not early["after"]["adaptive_services"]
-            assert not early["after"]["usb_audio.capture.enabled"]
-            assert not early["after"]["usb_audio.playback.enabled"]
-            assert early["usb"]["packets"] == early["usb"]["out_packets"] == 0
-            assert early["after"]["slot6.crc"] == int.from_bytes(gate.read_bytes()[-4:], "little")
-
         pitch = dsp_scenario("full-pitch", "minimal")
         heavy.write_text(json.dumps(pitch))
         early = cab_run(dest / "pitch-44100", "--scenario", heavy, "--mode", "strict",
@@ -267,22 +277,25 @@ def main():
         legacy = six["modules"][:-2] + [
             str(ROOT / "web/compat/abi14" / Path(name).name) for name in six["modules"][-2:]
         ]
-        # On 0.9.4 both six-effect graphs finish before OUT opens. Add
-        # one bypassed cold image to reach the original double-refusal
-        # condition without changing the six active effects or DMA size.
+        # Keep the original three cold graphs, including the bypassed gate.
         gate = library / "HARD-GATE.llfx"
-        refused(dict(six, modules=[*legacy, str(gate)], scenes=[63]*4), 48000, gate)
-        for label, modules in (("legacy", legacy), ("harm", six["modules"])):
-            heavy.write_text(json.dumps(dict(six, modules=modules)))
+        gate_crc = int.from_bytes(gate.read_bytes()[-4:], "little")
+        for label, modules in (("legacy", legacy), ("harm", six["modules"]),
+                               ("legacy-gate", [*legacy, str(gate)])):
+            heavy.write_text(json.dumps(dict(six, modules=modules, scenes=[63]*4)))
             early = cab_run(dest / f"{label}-48000", "--scenario", heavy, "--mode", "strict",
-                            "--usb-playback", "--usb-capture", "--usb-rate", 48000, status=1)
-            assert [d["reason"] for d in early["diagnostics"]] == [
-                "USB capture rate differs from requested rate", "USB capture did not deliver audio"]
-            assert early["last_dma_frames"] == 8 and early["minimum_slack_us"] > 0
-            assert early["after"]["fx_live.enabled"] == 63 and early["after"]["adaptive_services"] == 8
-            assert not early["after"]["usb_audio.capture.enabled"] and early["after"]["usb_audio.playback.enabled"]
-            assert early["usb"]["packets"] == early["usb"]["out_lost"] == 0
-            assert early["usb"]["out_packets"] == 250 and early["after"]["usb_audio.playback.rate"] == 48000
+                            "--usb-playback", "--usb-capture", "--usb-rate", 48000)
+            check_cab_usb(early)
+            if label == "legacy-gate":
+                assert early["after"]["slot6.crc"] == gate_crc
+        drive = str(library / "KENTAUR.llfx")
+        refused = usb_budget(CAB_FW, dest, "both-refused", [*legacy, *([drive]*4), str(gate)],
+                             0x3ff, capture=False)
+        assert refused["after"]["slot10.crc"] == gate_crc
+        # Reject the second direction without disturbing the live first stream.
+        usb_budget(CAB_FW, dest, "out-refused",
+                   [*six["modules"], drive, drive, str(library / "hyper-fuzz.llfx")],
+                   0x1ff, capture=True)
         r = cold_cab(CAB_FW, dest)
         after = r["after"]
         images = {m["image_address"]: m for m in r["module_ranges"]}

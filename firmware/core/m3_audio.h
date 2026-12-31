@@ -50,8 +50,8 @@ static const int32_t *raw_input_slice;
 static int32_t tuner_output_last[2];
 static uint8_t input_onset;
 static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners);
-// Nonzero only during the muted admission trial. The trial uses varied
-// input even when the instrument is silent and leaves no synthetic tail.
+// Nonzero only during a muted admission trial. NULL selects the checked
+// input bank, slice_silence primes NAM, other pointers hold the stimulus.
 static volatile unsigned admission_frame;
 enum { PROBE_SIGNAL_FRAMES=256 };
 static const int32_t *admission_signal;
@@ -98,6 +98,25 @@ static unsigned adaptive_services;
 static volatile unsigned adaptive_usb_request;
 static int adaptive_admit(unsigned services);
 static volatile int adaptive_busy;
+#if COMPUTE_FAST_ALNK
+static int legacy_analogue(void)
+{
+    return !compute_modern && !adaptive_usb_request && !usb_audio.capture.enabled &&
+           !usb_audio.playback.enabled && !(adaptive_services&(LOAD_IN|LOAD_OUT|LOAD_REAMP)) &&
+           !tuning && !reamp;
+}
+static int ac_eligible(void)
+{
+    return legacy_analogue() && !admission_frame && worker_online();
+}
+static int startup_eligible(unsigned id)
+{
+    if (!legacy_analogue() || modes[id].rate!=48000 || modes[id].frames>32) return 0;
+    // Include the measured cold admission start at 32. Empty RAW THRU
+    // has no LLFX dispatch and never needs the handoff.
+    return admission_frame || (modes[id].frames<=16 && (guitar_route.count || guitar_route.scratch));
+}
+#endif
 static void adaptive_reset_usb_epoch(void)
 {
     usb_audio.clock.anchored = 0;
@@ -179,19 +198,22 @@ static __attribute__((noinline,minsize)) void scene_correct(const int32_t *input
         scene_arm=0;
         scene_left=SCENE_RAMP_FRAMES;
     }
-    for (unsigned i=0; i<frames; ++i) {
-        for (unsigned ch=0; ch<2; ++ch) {
-            unsigned j=i*2+ch;
-            int delta=scene_delta[ch];
-            // Split the signed product into whole and fractional parts so
-            // headroom samples can ramp without 64-bit multiplication.
-            int correction=(delta>>SCENE_RAMP_SHIFT)*scene_left +
-                           ((delta&(SCENE_RAMP_FRAMES-1))*scene_left>>SCENE_RAMP_SHIFT);
+    // The correction is on the first live IRQ after publication. Hoist
+    // both channel constants out of the loop. Retain the split product
+    // and floor for negative deltas, including headroom above PCM24.
+    int left=scene_left;
+    for (unsigned ch=0;ch<2;++ch) {
+        int whole=scene_delta[ch]>>SCENE_RAMP_SHIFT;
+        int part=scene_delta[ch]&(SCENE_RAMP_FRAMES-1);
+        int n=left;
+        for (unsigned j=ch;j<2*frames;j+=2) {
+            int correction=whole*n+((part*n)>>SCENE_RAMP_SHIFT);
             int x=(mix==input ? pcm24(mix[j]) : mix[j])+correction;
             out[j]=x>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : x < -LLFX_BUS_FS ? -LLFX_BUS_FS : x;
+            if (n) --n;
         }
-        if (scene_left) --scene_left;
     }
+    scene_left=frames<(unsigned)left ? left-(int)frames : 0;
 }
 
 static const int32_t *scene_transition(const int32_t *input, const int32_t *mix, int32_t *out, unsigned frames)
@@ -210,6 +232,9 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
 // CPU0 only. A negative count disables the detector until a scene needs saving.
 enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
 static volatile int llp_quiet_frames = -1;
+// Observe a gap on both sides of the graph before an optional restart.
+enum { DMA_QUIET_FRAMES=32*48 };
+static volatile int dma_quiet_frames=-1;
 // Zero outside Keep Last State's pending window. Legacy scene persistence
 // retains its original threshold.
 static unsigned llp_work_quiet_limit;
@@ -217,16 +242,34 @@ static volatile unsigned llp_work_parking;
 
 static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned words)
 {
-    if (llp_quiet_frames < 0) return;
-    int limit=llp_work_quiet_limit ? llp_work_quiet_limit : 512;
+    int save=llp_quiet_frames>=0;
+    if (!save && dma_quiet_frames<0) return;
+    int limit=save ? (llp_work_quiet_limit ? llp_work_quiet_limit : 512) : 4096;
+    int raw_limit=limit;
     for (unsigned i=0; i<words; ++i) {
         int a=pcm24(input[i]), b=mix==input ? a : mix[i];
-        if (a < -limit || a > limit || b < -limit || b > limit) {
-            llp_quiet_frames=0;
-            return;
+        if (a < -raw_limit || a > raw_limit || b < -limit || b > limit) {
+            if (save) {
+                llp_quiet_frames=0;
+                save=0;
+            }
+            if (dma_quiet_frames<0) return;
+            // Only DMA can discount raw noise. AUTO already tracks the
+            // floor and holds an onset for 20 ms. At <= 0.1 gain even
+            // 32768 input counts fall below 4096 after the gate. Keep
+            // the mix limit for generators, tails and raw sidechains.
+            limit=4096;
+            raw_limit=(processed_load&LOAD_GATE) && !(gate.threshold|gate.prime|gate.open|gate.hold) &&
+                gate.gain<=.1f ? 32768 : limit;
+            if (a < -raw_limit || a > raw_limit || b < -limit || b > limit) {
+                dma_quiet_frames=0;
+                return;
+            }
         }
     }
-    if (llp_quiet_frames < LLP_MAX_QUIET) llp_quiet_frames += words/2;
+    if (save && llp_quiet_frames < LLP_MAX_QUIET) llp_quiet_frames += words/2;
+    if (dma_quiet_frames>=0 && dma_quiet_frames<DMA_QUIET_FRAMES)
+        dma_quiet_frames+=words/2;
 }
 #endif
 
@@ -464,12 +507,20 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 }
 
 #if COMPUTE_M7
-static __attribute__((noinline)) void admission_slice(Master *m,int32_t *tx,unsigned frames)
+static __attribute__((noinline)) void admission_slice(Master *m,const int32_t *rx,int32_t *tx,unsigned frames)
 {
+    // A failed muted epoch can still need both silent banks and a drain
+    // edge. Stop driving the rejected graph while foreground tears it down.
+    if (dma.stats->faults!=dma_meter.fault_base) {
+        memset(tx,0,2*frames*sizeof *tx);
+        return;
+    }
     unsigned first=admission_frame-1;
     unsigned offset=(first+(first>>11)*31) & (PROBE_SIGNAL_FRAMES-1);
     admission_frame+=frames;
-    m3_slice(m,admission_signal ? admission_signal+2*offset : slice_silence,tx,frames*2);
+    if (admission_signal)
+        rx=admission_signal==slice_silence ? slice_silence : admission_signal+2*offset;
+    m3_slice(m,rx,tx,frames*2);
 }
 #endif
 
@@ -485,7 +536,7 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         if (frames > EFFECT_FRAMES) frames = EFFECT_FRAMES;
         if (frames > room) frames = room;
 #if COMPUTE_M7
-        if (admission_frame) admission_slice(m,tx,frames);
+        if (admission_frame) admission_slice(m,rx,tx,frames);
         else
 #endif
         m3_slice(m, rx, tx, frames*2);

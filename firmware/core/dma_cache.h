@@ -2,7 +2,9 @@
 // LIB6 owns the entire allocation map. Borrow a free sector, with no owner
 // and no directory update. Every allocator can reclaim it without asking.
 // No cache I/O in an IRQ, a module lookup, or a running audio epoch.
-enum { HINT_MAGIC=0x31434d44, HINT_BATCH=20, HINT_PAGES=STORE_PAYLOAD/256 };
+// Keep the free-sector tag recognizable. Separate configured steady-state
+// estimates from old factory profiles, including builds with reused IDs.
+enum { HINT_MAGIC=0x31434d44, HINT_PROFILE=0x04000000, HINT_BATCH=20, HINT_PAGES=STORE_PAYLOAD/256 };
 typedef struct {
     uint32_t magic, scope, count;
     FxHint rows[HINT_BATCH];
@@ -21,7 +23,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void hint_flush(vo
         active_mode>=0 || worker_busy()) return;
     unsigned n=hint_log.dirty;
     if (n>HINT_BATCH) n=HINT_BATCH;
-    HintPage p={.magic=HINT_MAGIC,.scope=hint_log.scope,.count=n};
+    HintPage p={.magic=HINT_MAGIC,.scope=hint_log.scope^HINT_PROFILE,.count=n};
     unsigned i=hint_cursor+HINT_COUNT-hint_log.dirty;
     for (unsigned j=0;j<n;++j) p.rows[j]=hints[(i+j)%HINT_COUNT];
     p.crc=fx_crc32((const uint8_t *)&p,sizeof p-4);
@@ -61,7 +63,7 @@ static __attribute__((noinline,minsize,section(".xip_cold"))) void hint_mount(vo
         }
         if (first==UINT32_MAX) return;
         hint_log.pages=j+1;
-        if (p.magic!=HINT_MAGIC || p.scope!=hint_log.scope || p.count>HINT_BATCH ||
+        if (p.magic!=HINT_MAGIC || p.scope!=(hint_log.scope^HINT_PROFILE) || p.count>HINT_BATCH ||
             !fx_crc_ok((const uint8_t *)&p,sizeof p)) continue;
         for (unsigned k=0;k<p.count;++k) {
             FxHint h=p.rows[k];

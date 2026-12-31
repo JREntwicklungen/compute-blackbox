@@ -79,6 +79,24 @@ static int test_preset_reclaim(const char *drive)
     assert(!llp_load(2,0) && !llp_load(3,0) && llp_active==3);
     assert(recall_diagnostic.status==FX_STATE_RAM && recall_diagnostic.recovery==2);
 
+    // Reuse a prefix, then force cold repacking of the next slot. The
+    // prefix also needs its destination tempo and configuration priced.
+    mode=park_preset_audio();
+    assert(mode>=0);
+    LlpPreset pair=presets[0];
+    pair.enabled[0]=3;
+    pair.slot[1].id=presets[2].slot[0].id;
+    assert(!llp_write(5,0,&pair));
+    pair.slot[1].id=presets[3].slot[0].id;
+    pair.bpm=137;
+    assert(!llp_write(6,0,&pair) && store_resume_audio(mode));
+    assert(!llp_load(5,0) && master_bpm==LLFX_DEFAULT_BPM);
+    recall_diagnostic=(__typeof__(recall_diagnostic)){0};
+    assert(!llp_load(6,0) && master_bpm==137 && fx_live.enabled==3);
+    assert(recall_diagnostic.status==FX_STATE_RAM && recall_diagnostic.recovery==2);
+    FxInstance *prefix=fx_live.slot[0];
+    assert(prefix && !prefix->profile_pending && fx_hint_find(prefix,fx_profile_key(prefix)));
+
     assert(!llp_load(0,0));
     original=fx_live.slot[0];
     mode=park_preset_audio();
@@ -90,8 +108,8 @@ static int test_preset_reclaim(const char *drive)
     assert(fx_live.slot[0]==original && fx_u32(original->image+16)==1);
     assert(llp_active==0 && llp_selected==0 && fx_live.enabled==1 && running);
 
-    // Both graphs need all sixteen slots. A detached ringing instance pins
-    // the remaining bank even though code and state have spare capacity.
+    // Both graphs need all sixteen slots. A detached return from the
+    // preceding preset must release the last bank before hot staging.
     assert(!llp_new());
     mode=park_preset_audio();
     assert(mode>=0);
@@ -112,8 +130,13 @@ static int test_preset_reclaim(const char *drive)
     assert(mode>=0 && !store_file(0,fx_transfer,0));
     assert(!fx_stage(&tail,fx_transfer,library.entries[0].size,0,0));
     sync_tails.ringing=1u<<(tail.slot[0]-fx_instances);
+    recall_diagnostic=(__typeof__(recall_diagnostic)){0};
     assert(!llp_recall(1,&presets[1],mode,1,0) && llp_active==1);
-    assert(recall_diagnostic.status==FX_INSTANCES && recall_diagnostic.recovery==2);
+    assert(!recall_diagnostic.status && !recall_diagnostic.recovery);
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        assert(fx_live.slot[i] && fx_u32(fx_live.slot[i]->image+12)==presets[1].slot[i].id);
+        for (unsigned j=0;j<i;++j) assert(fx_live.slot[i]!=fx_live.slot[j]);
+    }
     assert(!sync_tails.ringing && running);
     puts("PASS preset recall: code/state/instance reclaim, oversized refusal, cursor failure, deferred image and offline recovery");
     return 0;

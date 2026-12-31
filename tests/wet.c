@@ -124,10 +124,15 @@ static void test_nam_lane(const char *file)
     GraphKey key=graph_key(&g,0);
     GraphTiming *history=timing_for(&key);
     history->faults=history->probe_failed=1u<<DMA48_8;
-    history->retry=1;
+    history->retry=fm1_ticks();
     active_mode=DMA48_8;
     DmaDecision held=plan_graph_for(&g,0,DMA48_8,90,0,DMA_TOGGLE);
     assert(held.mode<0 && !dma_can_probe(&held,0));
+    // The test clock starts just before TIMER4 wrap. Exercise both sides
+    // of the longer held-command delay with a genuine failure timestamp.
+    clock_ticks+=2*TOPOLOGY_SETTLE_TICKS;
+    held=plan_graph_for(&g,0,DMA48_8,90,0,DMA_TOGGLE);
+    assert(held.mode<0 && dma_can_probe(&held,0));
     assert(plan_graph(&g,0,DMA48_8,90).probe_modes==(1u<<DMA48_8));
     history->retry_ram=1;
     assert(plan_graph_for(&g,0,DMA48_8,90,0,DMA_HOLD).probe_modes==(1u<<DMA48_8));
@@ -307,9 +312,20 @@ static int test_latency_override(const char *file)
 
 #endif
 
+#if COMPUTE_M7
+#include "dma_reentry.h"
+#include "spillover.h"
+#endif
+
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--dma-convergence")) return test_dma_convergence(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--spillover")) return test_spillover(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--dma-reentry")) return test_dma_reentry(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--dma-return")) return test_dma_return(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--dma-scene")) return test_dma_scene(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--dma-walk")) return test_dma_walk(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--latency-override")) return test_latency_override(argv[2]);
     if (argc==2 && !strcmp(argv[1],"--hold-display")) return test_hold_display();
     if (argc==3 && !strcmp(argv[1],"--menu-update")) return test_menu_update(argv[2]);
@@ -506,6 +522,7 @@ int main(int argc, char **argv)
         recheck=plan_graph_for(&next,LOAD_IN,-1,90,8,DMA_TOPOLOGY);
         assert(recheck.mode<0 && !recheck.probe_modes);
         stream->faults=0;
+        history->retry=fm1_ticks(); // explicit user enable still observes the cooldown
         assert(fx_toggle(1)==FX_MODE && fx_live.enabled==1);
         assert(opens==opened && dma_admission.attempts==attempts);
         history->faults=history->retry=0;
@@ -603,6 +620,25 @@ int main(int argc, char **argv)
         adaptive_service();
         mode_is(8);
         assert(!dma_recovery.pending && dma_admission.attempts==attempts);
+        // A single high, on-time pair used to veto recovery indefinitely.
+        for (unsigned spike=3800;spike<=3960;spike+=160) {
+            run_periods(48);
+            dma_meter.previous_service=spike;
+            dma_meter.block_window=4000;
+            adaptive_observe(spike,1,0);
+            run_periods(12000);
+            assert(!strikes && observing->demand[DMA48_8]==spike);
+            assert(!set_latency(DMA48_16,80));
+            fixed_mode=-1;
+            run_periods(48);
+            dma_recovery.pending=1;
+            dma_recovery.backoff=dma_recovery.retry_from=0;
+            dma_recovery.peak=period/4;
+            clock_ticks+=TOPOLOGY_SETTLE_TICKS;
+            next_event=clock_ticks+period;
+            adaptive_service();
+            mode_is(8);
+        }
         // A temporary miss on a proven key must not compare a normal
         // two-times-longer block against the last short overrun forever.
         run_periods(48);
@@ -629,6 +665,44 @@ int main(int argc, char **argv)
         cached->faults=0;
         assert(park_preset_audio()==DMA48_8);
         FxSetup recalled=fx_live;
+        // A qualified long period can have a higher live peak than the
+        // synthetic trial. Returning from a different preset should not
+        // repeat the entire trial just because that peak exceeds 90%.
+        {
+            GraphTiming saved=*cached;
+            unsigned bit=1u<<DMA48_64;
+            cached->budget=~bit;
+            cached->probe_failed=cached->faults=0;
+            cached->window[DMA48_64]=32000;
+            cached->demand[DMA48_64]=30400;
+            cached->clean[DMA48_64]=cached->paired[DMA48_64]=SHORT_PROVEN_BLOCKS;
+            cached->last_good=cached->qualified=bit;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            recall_probing=1;
+            assert(plan_graph(&recalled,0,-1,90).mode==DMA48_64);
+            cached->qualified=0;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            cached->qualified=bit;
+            cached->last_good=0;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            cached->last_good=bit;
+            cached->probe_failed=bit;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            cached->probe_failed=0;
+            --cached->clean[DMA48_64];
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            ++cached->clean[DMA48_64];
+            cached->demand[DMA48_64]=31361;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            cached->demand[DMA48_64]=30400;
+            cached->faults=bit;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            cached->faults=0;
+            cached->budget|=bit;
+            assert(plan_graph(&recalled,0,-1,90).mode<0);
+            recall_probing=0;
+            *cached=saved;
+        }
         assert(!fx_publish(&recalled));
         mode_is(128);
         assert(dma_recovery.pending);
@@ -656,6 +730,64 @@ int main(int argc, char **argv)
         next_event=clock_ticks+period;
         adaptive_service();
         mode_is(8);
+        // A new synchronous MINIMAL recall starts provisionally. The
+        // bank pair alone must not qualify this key for a later return.
+        {
+            GraphTiming saved=*cached;
+            unsigned ticks=recalled.slot[0]->ticks8;
+            assert(park_preset_audio()==DMA48_8);
+            *cached=(GraphTiming){.key=saved.key,.used=1,.budget=0xf8 & ~short_bit};
+            recalled.slot[0]->ticks8=4100;
+            assert(!llp_publish(&recalled));
+            mode_is(8);
+            assert(cached==observing && cached->provisional==short_bit && !cached->qualified);
+            assert(dma_admission.warm==PROBE_SIGNAL_FRAMES &&
+                   dma_admission.blocks>=SHORT_PROVEN_BLOCKS && dma_admission.blocks<PROBE_TEST_FRAMES/8);
+            run_periods(48);
+            assert(!cached->provisional && cached->qualified==short_bit);
+            assert(park_preset_audio()==DMA48_8);
+            cached->budget|=short_bit;
+            assert(!llp_publish(&recalled));
+            assert(dma_admission.warm==PROBE_WARM_FRAMES && dma_admission.blocks>=PROBE_TEST_FRAMES/8);
+            assert(park_preset_audio()==DMA48_8);
+            cached->demand[DMA48_8]=cached->window[DMA48_8]+1;
+            cached->rechecked=0;
+            assert(!llp_publish(&recalled));
+            assert(dma_admission.warm==PROBE_WARM_FRAMES && (cached->rechecked&short_bit));
+            assert(park_preset_audio()==DMA48_8);
+            unsigned ticks16=recalled.slot[0]->ticks16;
+            recalled.slot[0]->ticks8=6000;
+            recalled.slot[0]->ticks16=8100;
+            *cached=(GraphTiming){.key=saved.key,.used=1};
+            assert(!llp_publish(&recalled));
+            mode_is(32);
+            assert(!dma_admission.per_mode[DMA48_16] && !cached->probe_failed && dma_recovery.pending);
+            run_periods(48);
+            assert(cached->qualified==(1u<<DMA48_32) && park_preset_audio()==DMA48_32);
+            unsigned trials=dma_admission.attempts;
+            assert(!llp_publish(&recalled) && dma_admission.attempts==trials);
+            mode_is(32);
+            run_periods(48);
+            assert(!fx_toggle(0));
+            run_periods(48);
+            cached->demand[DMA48_32]=cached->window[DMA48_32]*SHORT_TRIAL_PERCENT/100+1;
+            assert(!live_peak_trial(cached,DMA48_32));
+            cached->demand[DMA48_32]=cached->window[DMA48_32]+1;
+            cached->faults|=1u<<DMA48_32;
+            assert(!live_peak_trial(cached,DMA48_32));
+            cached->faults&=~(1u<<DMA48_32);
+            assert(live_peak_trial(cached,DMA48_32));
+            assert(!fx_toggle(0));
+            mode_is(64);
+            assert(dma_admission.attempts==trials && dma_recovery.pending);
+            assert(cached==observing && cached->demand[DMA48_32]>cached->window[DMA48_32]);
+            recalled.slot[0]->ticks16=ticks16;
+            recalled.slot[0]->ticks8=ticks;
+            *cached=saved;
+            assert(!set_latency(DMA48_8,80));
+            fixed_mode=-1;
+            run_periods(48);
+        }
         // Force a real muted sweep. One bad pair needs a second full
         // pass, two bad pairs must prevent an automatic return.
         for (unsigned spikes=1;spikes<=2;++spikes) {
@@ -674,6 +806,45 @@ int main(int argc, char **argv)
                 assert(plan_graph_for(&fx_live,0,-1,90,0,DMA_RECOVER).mode!=DMA48_8);
             }
         }
+        // A quiet fixed window must not erase the full trial verdict.
+        {
+            GraphTiming saved=*cached;
+            unsigned bit=1u<<DMA48_16;
+            cached->probe_failed|=bit;
+            cached->budget|=bit;
+            cached->clean[DMA48_16]=0;
+            fixed_mode=DMA48_16;
+            run_periods(64);
+            assert(cached->clean[DMA48_16]==SHORT_PROVEN_BLOCKS);
+            assert(cached->probe_failed&cached->budget&bit);
+            // FIXED may qualify a soft warning just below a period, not
+            // a real overrun, fault, or a full negative probe.
+            cached->probe_failed &= ~bit;
+            for (unsigned kind=0;kind<3;++kind) {
+                cached->budget|=bit;
+                cached->faults=(kind==1) ? bit : 0;
+                cached->clean[DMA48_16]=0;
+                cached->demand[DMA48_16]=kind ? period-1 : period;
+                cached->window[DMA48_16]=period;
+                run_periods(64);
+                assert(cached->clean[DMA48_16]==SHORT_PROVEN_BLOCKS);
+                assert(!!(cached->budget&bit)==(kind!=2));
+                assert(!!(cached->faults&bit)==(kind==1));
+                assert(cached->demand[DMA48_16]==(kind ? period-1 : period));
+            }
+            fixed_mode=-1;
+            *cached=saved;
+        }
+        // Rechecking a parked graph must not provoke another known
+        // short failure. The selected size still needs a fresh trial.
+        cached->budget=0xf8;
+        assert(park_preset_audio()==DMA48_16);
+        unsigned previous_trials=dma_admission.attempts;
+        assert(!fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(!dma_admission.per_mode[DMA48_8]);
+        assert(dma_admission.per_mode[DMA48_16]==PROBE_ACCEPTED);
+        mode_is(16);
         // A live failure that already bounced back to 16 must remain
         // guarded across a same-key recall, until real relief arrives.
         cached->probe_failed=0;
@@ -712,6 +883,43 @@ int main(int argc, char **argv)
             fresh->probe_failed=short_bit;
         }
         assert(!usb_baseline && find_timing(&live->key)==live);
+        // A 110% witness is within the provisional allowance. Even when
+        // quiet now, an unpinned recall must qualify it before publication.
+        assert(park_preset_audio()==DMA48_8);
+        live->faults=live->budget=live->probe_failed=0;
+        live->paired[DMA48_8]=SHORT_PROVEN_BLOCKS;
+        live->window[DMA48_8]=4000;
+        live->demand[DMA48_8]=4400;
+        DmaDecision provisional=plan_graph(&recalled,0,-1,90);
+        assert(provisional.mode==DMA48_8 && provisional.over_period);
+        previous_trials=dma_admission.attempts;
+        assert(!fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(live->demand[DMA48_8]==4400 && live->window[DMA48_8]==4000);
+        // The successful muted trial and real banks supersede that old
+        // estimate. A repeat recall must not spend another 378 ms muted.
+        run_periods(18000);
+        assert(park_preset_audio()==DMA48_8 && !fx_publish(&recalled));
+        assert(dma_admission.attempts==previous_trials+1);
+        assert(live->demand[DMA48_8]==4400 && live->window[DMA48_8]==4000);
+        // A previous soft budget warning at the only remaining size must
+        // not strand a currently overloaded epoch. Hard vetoes still win.
+        assert(!set_latency(DMA48_64,80));
+        fixed_mode=-1;
+        run_periods(48);
+        unsigned last=1u<<DMA48_128;
+        live->budget=last;
+        live->probe_failed=last;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_PRESSURE).mode<0);
+        live->probe_failed=0;
+        live->faults=last;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_PRESSURE).mode<0);
+        live->faults=0;
+        assert(plan_graph_for(&fx_live,0,-1,90,65,DMA_EDIT).mode<0);
+        for (unsigned j=0;j<3;++j) adaptive_observe(period+100,0,1);
+        adaptive_service();
+        mode_is(128);
+        assert(live->budget&last);
         puts("PASS live bypass, cold and veto guards, isolated trial and cached DMA128 recovery");
         return 0;
     }

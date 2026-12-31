@@ -218,11 +218,13 @@ static int test_pitsch_host(const char *path)
     }
     ps_edit(PS_MODE,0); assert(fx_get(inst,PS_MOMENTARY)==2);
     assert(fx_field_visible(inst,PS_FALL) && fx_field_visible(inst,PS_GLISS_TIME));
-    assert(!fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS) && llfx_foot_held(inst->value,LLFX_FOOT_UP));
+    fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+    assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
     fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
     assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP));
     ps_edit(PS_MODE,2);
-    assert(!fx_display_value(inst,PS_MOMENTARY) && !fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+    assert(!fx_display_value(inst,PS_MOMENTARY));
+    fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
     ps_edit(PS_ALGORITHM,1); ps_edit(PS_FALL,13);
     ps_edit(PS_RATE,127);
@@ -295,15 +297,25 @@ static int test_pitsch_host(const char *path)
     for (unsigned mode=0;mode<=2;++mode) {
         ps_edit(PS_MOMENTARY,mode);
         ps_edit(PS_MOM_RETRIG,mode==0);
-        assert(!fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+        live_mode=0;
+        panel_home();
+        unsigned now=4000+mode*500;
+        uint8_t presses=llfx_foot_presses(inst->value,LLFX_FOOT_UP);
+        keys_at(FOOT_UP,now);
+        keys_at(FOOT_UP,now+299);
+        assert(!inst->contacts && llfx_foot_presses(inst->value,LLFX_FOOT_UP)==presses);
+        keys_at(FOOT_UP,now+300);
         assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
-        fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
+        assert(llfx_foot_presses(inst->value,LLFX_FOOT_UP)==(uint8_t)(presses+1));
+        keys_at(0,now+301);
+        assert(!inst->contacts);
     }
     ps_edit(PS_MOM_RETRIG,1);
     fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
     tempo_mode_toggle();
-    assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP) && !fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+    fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+    assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP));
     unsigned seq=inst->value[LLFX_RETRIG_SEQ];
     tempo_tap(400);
     assert(inst->value[LLFX_RETRIG_SEQ]==(uint8_t)(seq+1));
@@ -344,8 +356,10 @@ static int test_pitsch_host(const char *path)
     assert(llp_edit.scene==(scene+1)%4 && llp_active==8);
     assert(!llp_scene(scene));
     live_mode=0;
+    uint8_t before_tap=llfx_foot_presses(fx_live.slot[0]->value,LLFX_FOOT_UP);
     keys_at(FOOT_UP,1800);
-    assert(llp_active==8);
+    assert(llp_active==8 && !fx_live.slot[0]->contacts);
+    assert(llfx_foot_presses(fx_live.slot[0]->value,LLFX_FOOT_UP)==before_tap);
     keys_at(0,1850);
     assert(llp_active==0);
     assert(!llp_apply(8));

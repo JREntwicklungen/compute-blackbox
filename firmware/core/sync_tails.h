@@ -19,6 +19,10 @@ static __attribute__((noinline,minsize)) int fx_tails_on(const FxInstance *inst)
 
 enum { SYNC_RESET = 1, SYNC_SCRUB = 2 };
 
+// About -96 dBFS at the routed PCM24 return. Keep the module's full
+// quiet interval, including the space before the first delayed repeat.
+enum { TAIL_QUIET = 128 };
+
 #if COMPUTE_M7
 // Called with IRQs excluded, before exposing a candidate to ALNK. A retiring
 // tail can set SYNC_SCRUB while another inactive instance is being cleared.
@@ -30,7 +34,7 @@ static __attribute__((noinline,minsize)) void sync_prepare(const FxSetup *g)
             FxInstance *candidate=g->slot[i];
             if (!(g->enabled & (1u<<i)) || !candidate) continue;
             uint32_t bit=1u<<(candidate-fx_instances);
-            if ((sync_tails.ringing&bit) && !fx_tails_on(candidate)) {
+            if ((sync_tails.ringing&bit) && ((g->retire&bit) || !fx_tails_on(candidate))) {
                 sync_tails.ringing &= ~bit;
                 candidate->value[LLFX_RESET]=SYNC_SCRUB;
             }
@@ -96,7 +100,10 @@ static uint32_t sync_tail_plan(const FxSetup *next)
 static void sync_publish(const FxSetup *next, const SyncChange *c)
 {
     uint32_t mask=sync_remaining(next,c);
-    for (uint32_t bits=c->leaving;bits;bits&=bits-1) {
+    // A bypassed slot recycled by another preset can still own a ringing
+    // voice. Retire that history even when it was already off in fx_live.
+    uint32_t retired=sync_tails.ringing & next->retire & ~c->active;
+    for (uint32_t bits=c->leaving|retired;bits;bits&=bits-1) {
         unsigned i=__builtin_ctz(bits), bit=1u<<i;
         if (!(mask & bit)) {
             fx_instances[i].value[LLFX_RESET]=SYNC_SCRUB;
@@ -138,7 +145,7 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
             TailLevel gain=sync_quiet[i].level;
             for (unsigned j=0;j<2*n;++j) {
                 int sample=gain.q[j&1]==16384 ? echo[j] : (int)(((int64_t)echo[j]*gain.q[j&1])>>14);
-                loud |= echo[j]>1 || echo[j]< -1;
+                loud |= sample>TAIL_QUIET || sample< -TAIL_QUIET;
                 if (guitar) tx[j]=wet_add(dry[j],sample);
             }
             if (guitar) dry=tx;

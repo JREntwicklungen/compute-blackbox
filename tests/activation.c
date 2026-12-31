@@ -87,10 +87,11 @@ static unsigned split_irq;
 static void dma_sync(void)
 {
 #if COMPUTE_M7
-    if (cold_tx_armed && dma.silent_banks) cold_tx_armed=2;
+    if (cold_tx_armed && dma.silent_banks && !dma.pending[RX]) cold_tx_armed=2;
 #endif
     if (reclaim) banks ^= 2;
-    postwrite_sample=postwrite_only;
+    // An RX-first callback has no post-write bank read.
+    postwrite_sample=postwrite_only && !dma.pending[RX];
 }
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
@@ -133,7 +134,7 @@ void iis_channel_on(uint8_t mask, uint8_t index)
     assert(!index && mask == 3 && open_driver && !running && !amp);
     assert(!dma.pending[RX] && !dma.pending[TX] && !dma.previous[RX] && !dma.previous[TX]);
 #if COMPUTE_M7
-    cold_tx_armed=lose_cold_tx && settings->sr_points==16;
+    cold_tx_armed=lose_cold_tx && settings->sr_points==(lose_cold_tx==3 ? 256 : 16);
 #endif
     ++enable_checks;
     running = 1;
@@ -167,7 +168,7 @@ void iis_irq_handler(uint8_t index)
 {
     assert(!index && running && !masked);
 #if COMPUTE_M5
-    if (split_irq != 2)
+    if (split_irq != 2 && split_irq != 3)
 #endif
     banks ^= 3;
     unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
@@ -185,6 +186,11 @@ void iis_irq_handler(uint8_t index)
     if (split_irq) {
         if (split_irq == 1) rx(0, in, n*4, 1);
         else tx(0, out, n*4, 0);
+        if (split_irq==3) {
+            // A long TX handler can see the next RX in the same dispatch.
+            banks^=3;
+            rx(0,(uint8_t *)(jl_heap+2*n+(1-(banks&1))*n),n*4,1);
+        }
         return;
     }
 #endif
@@ -215,6 +221,37 @@ static uint32_t fm1_ticks(void)
 }
 
 #if !COMPUTE_ADAPTIVE
+static void test_output_timer(void)
+{
+    clock_ticks=UINT32_MAX-16u*AMP_TICKS_MS;
+    assert(activate_audio(DMA48_64) && !amp && dma.silent_banks==3);
+    uint32_t start=clock_ticks;
+    while (clock_ticks-start<11u*AMP_TICKS_MS) fm1_ticks();
+    assert(!restore_output_time(start+10u*AMP_TICKS_MS-1,start,75,AMP_TICKS_MS) && !amp);
+    // Simulate preemption after checking the settling interval. PA9 must
+    // still get a full 20 ms *after* the delayed enable, across TIMER4 wrap.
+    uint32_t pin=clock_ticks;
+    assert(!restore_output_time(start+10u*AMP_TICKS_MS,start,75,AMP_TICKS_MS) && amp);
+    assert(amp_enabled_at>=pin && amp_state==AMP_WARMING && !master.remaining);
+    while (clock_ticks-amp_enabled_at<20u*AMP_TICKS_MS) fm1_ticks();
+    assert(clock_ticks<pin);
+    assert(!restore_output_time(amp_enabled_at+20u*AMP_TICKS_MS-1,start,75,AMP_TICKS_MS));
+    assert(!master.gain && !master.remaining);
+    assert(restore_output_time(clock_ticks,start,75,AMP_TICKS_MS));
+    assert(master.remaining==RAMP_FRAMES && amp_state==AMP_READY);
+    start=clock_ticks;
+    while (clock_ticks-start<4*period) fm1_ticks();
+    assert(master.gain && !master.remaining);
+    unsigned pairs=dma.stats->transfers;
+    assert(fade_to_silence() && amp);
+    // The final ramp block is not a silent bank. Require both silent
+    // writes and one more completed pair before closing the driver.
+    assert(dma.stats->transfers-pairs>=RAMP_FRAMES/dma.mode->frames+3);
+    stop_audio();
+    assert(!amp && !running);
+    puts("PASS: TIMER4 settling, delayed PA9 enable, timer wrap and silent drain");
+}
+
 static void test_selection(void)
 {
     assert(select_mode(&raw_work) == -1);
@@ -270,6 +307,7 @@ int main(void)
     master.position = 75;
     master.clipped = 1;
     require_drained = 1;
+    test_output_timer();
     for (unsigned i = 0; i < 120; ++i) {
         int id = i % MODE_COUNT;
         unsigned before = silence_checks;

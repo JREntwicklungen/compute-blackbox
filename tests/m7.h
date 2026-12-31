@@ -57,6 +57,52 @@ static int test_preset_boot(const char *file)
     assert(llp_active==1 && !fx_live.slot[0] && !fx_live.enabled);
     assert(!llp_apply(0) && fx_live.slot[0] && fx_live.enabled==1);
     puts("PASS cold empty boot with LLFX, Keep Last State, invalid checkpoint, add, saved empty and populated recall");
+
+    // Recall two settings of the same installed image through the real
+    // loader. Only the first encounter may profile each configuration.
+    FxInstance *shared=fx_live.slot[0];
+    unsigned initial=fx_get(shared,0);
+    FxControl c=fx_control(shared->image,0);
+    unsigned edited=initial==c.min ? c.max : c.min;
+    fx_put(shared->image,shared->value,0,edited);
+    fx_controls_written();
+    assert(!llp_save(2,1) && !llp_load(0,0));
+    assert(fx_live.slot[0]==shared && fx_get(shared,0)==initial);
+    memset(hints,0,sizeof hints);
+    hint_cursor=0;
+    simulated_ticks=300;
+    assert(!llp_load(2,0) && fx_live.slot[0]==shared && fx_get(shared,0)==edited);
+    unsigned cost=shared->ticks8;
+    assert(!shared->profile_pending && !shared->hint_hit && cost>=300);
+    assert(fx_hint_find(shared,fx_profile_key(shared)));
+    simulated_ticks=0;
+    assert(!llp_load(0,0) && fx_get(shared,0)==initial && shared->ticks8<cost);
+    unsigned warmed=hint_cursor;
+    unsigned pairs=dma.stats->transfers, resumes=warm_resumes;
+    assert(!llp_load(2,0) && shared->hint_hit && shared->ticks8==cost && hint_cursor==warmed);
+    // One fade, then three pairs each for outgoing drain, candidate open
+    // and post-Flash open. The latter must still validate both banks.
+    unsigned ramp=RAMP_FRAMES/dma.mode->frames;
+    assert(warm_resumes==resumes+2 && dma.stats->transfers-pairs==ramp+9);
+    // Reject stale silence, a changed fault count and an audible Master.
+    // The NOR model checks every TX word and worker ownership at write.
+    for (unsigned i=0;i<4;++i) {
+        if (!i) dma.silent_banks=1;
+        if (i==1) ++dma.stats->faults;
+        if (i==2) { master_ramp(&master,50); run_periods(ramp); }
+        pairs=dma.stats->transfers;
+        unsigned scene=llp_last_scene(2);
+        assert(!llp_cold_cursor(2,scene^1,scene,NULL));
+        // The fourth call can reuse the previous validated startup.
+        assert(dma.stats->transfers-pairs==(i<3 ? ramp+6 : 3) && dma.silent_banks==3);
+    }
+    // A failed cursor write must leave the previous controls and price.
+    cut_at=mutations+1;
+    assert(llp_load(0,0)==FX_IO);
+    cut_at=0;
+    assert(running && llp_active==2 && llp_selected==2 && fx_live.slot[0]==shared);
+    assert(fx_get(shared,0)==edited && shared->ticks8==cost && shared->hint_hit);
+    puts("PASS configured recall, warm profile reuse and cursor rollback");
     return 0;
 }
 
@@ -321,7 +367,7 @@ static void test_micro_resume(void)
 {
     assert(active_mode==DMA48_8 && fx_live.slot[0]);
     master.position=50;
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     run_periods(20);
     int32_t gain=master.gain;
     FxInstance *inst=fx_live.slot[0];
@@ -392,7 +438,7 @@ static void test_micro_resume(void)
         assert(!running && !amp && active_mode<0 && resume_mode==DMA48_8);
         lose_cold_tx=adaptive_usb_request=0;
         assert(store_resume_audio(DMA48_8));
-        assert(!restore_output(10,0,50) && restore_output(30,0,50));
+        model_cold_output(50);
         check_micro_output(gain);
     }
     assert(store_pause_audio()==DMA48_8);
@@ -406,19 +452,31 @@ static void test_micro_resume(void)
     assert(fx_live.slot[0]==inst && fx_live.enabled==mask && fx_get(inst,0)==value);
     printf("MINIMAL reclaims=%u restart DMA%u in %u model ticks\n",
            cold_tx_losses-first,dma.mode->frames,clock_ticks-begin);
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     check_micro_output(gain);
     // A real failed downshift rolls back to the healthy DMA. Keep playing
     // there instead of repeatedly muting it to retry the same cold open.
     for (unsigned i=0;i<48;++i) {run_periods(1); run_job();}
     first=cold_tx_losses;
+    // The failed start belongs to the previous observation window.
+    // Arm recovery with sound present, then let the actual mix decay.
+    adaptive_service();
+    assert(active_mode==DMA48_16 && dma_recovery.pending && cold_tx_losses==first);
+    int level=irq_input_level;
+    irq_input_level=0;
+    for (unsigned i=0;i<3*48000/16 && dma_quiet_frames<DMA_QUIET_FRAMES;++i) {
+        run_periods(1);
+        run_job();
+    }
+    assert(dma_quiet_frames>=DMA_QUIET_FRAMES);
     clock_ticks+=TOPOLOGY_SETTLE_TICKS;
     next_event=clock_ticks+period;
     adaptive_service();
+    irq_input_level=level;
     printf("Downshift losses=%u pending=%u mode=%d\n",cold_tx_losses-first,dma_recovery.pending,active_mode);
     fflush(stdout);
     assert(cold_tx_losses==first+1 && active_mode==DMA48_16 && running && !dma_recovery.pending);
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     check_micro_output(gain);
     lose_cold_tx=0;
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
@@ -426,7 +484,7 @@ static void test_micro_resume(void)
     // stream timed out while draining. The new epoch must still start muted.
     for (unsigned i=0;i<40;++i) {run_periods(1); run_job();}
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     check_micro_output(gain);
     started=opens;
     unsigned timeouts=dma.stats->drain_timeouts;
@@ -445,7 +503,7 @@ static void test_micro_resume(void)
     assert(!suppress_drain && stats[DMA48_8].drain_timeouts==timeouts+1);
     assert(opens==started+1 && active_mode==DMA48_16 && !amp && running);
     assert(dma.silent_banks==3 && !resume_pressure && dma_recovery.pending);
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     check_micro_output(gain);
     assert(!set_latency(DMA48_8,77) && active_mode==DMA48_8);
 }
@@ -623,15 +681,17 @@ static int test_presets(unsigned k)
     gate.enabled=0;
     assert(!set_latency(DMA48_16,77));
     gate.gain=gate.envelope=0.f; gate.open=gate.hold=0; gate.floor=32000.f;
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     run_periods(16);
     opened=opens; closed=closes;
     unsigned resumed=warm_resumes, faults=dma.stats->faults;
+    assert(llp_selected==1);
     preset_change=PRESET_AUTO_DISCARD;
     llp_midi(0x0000c20c);
     preset_change=PRESET_FOOT_CONFIRM;
     assert(llp_active==0 && fx_live.enabled==7 && preset_bpm==97 && midi_bpm_on);
-    assert(amp && opens==opened && closes==closed && warm_resumes==resumed+1);
+    // One warm resume for the graph, one after persisting its new cursor.
+    assert(amp && opens==opened && closes==closed && warm_resumes==resumed+2 && llp_selected==0);
     assert(dma.stats->faults==faults && dma.silent_banks==3 && !master.gain);
     assert(gate.enabled && gate.open && gate.gain==1.f && !gate.prime && gate.attack==4);
     assert(restore_output(31,31,50) && master.remaining==RAMP_FRAMES);

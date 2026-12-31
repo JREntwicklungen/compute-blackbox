@@ -89,7 +89,7 @@ typedef struct {
     union { uint16_t peak_skip, blocked_mode; };
     uint8_t dynamic_latency, foot_cc; // one-based CC field
     uint32_t midi_read, midi_reset;
-    uint8_t midi_flags, category:6, hint_hit:1;
+    uint8_t midi_flags, category:6, hint_hit:1, profile_pending:1;
     uint8_t free_rate_field;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
@@ -525,10 +525,9 @@ static void fx_drop_contacts(unsigned mask)
     fm1_irq_on();
 }
 
-static unsigned fx_foot(unsigned foot, unsigned event)
+static void fx_foot(unsigned foot, unsigned event)
 {
-    if (foot==LLFX_FOOT_DOWN || (event==FX_FOOT_PRESS && tap_mode)) return 0;
-    unsigned claimed=0;
+    if (foot==LLFX_FOOT_DOWN || (event==FX_FOOT_PRESS && tap_mode)) return;
     fm1_irq_off();
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=fx_live.slot[i];
@@ -537,15 +536,9 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             if (!(fx_live.enabled & (1u<<i))) continue;
             if (inst->foot_cc && (fx_get(inst,inst->foot_cc-2)&1)) continue;
             fx_contact(inst,1,1,0);
-            unsigned hold_retrig=fx_seq_ref(inst,3);
-            if (!fx_seq_ref(inst,0) &&
-                ((hold_retrig && fx_get(inst,hold_retrig-1)) ||
-                 (inst->hold_field && fx_display_value(inst,inst->hold_field-1)) ||
-                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2))) claimed=1;
         } else fx_contact(inst,1,0,0);
     }
     fm1_irq_on();
-    return claimed;
 }
 #endif
 
@@ -1040,7 +1033,8 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     inst->process(inst->state, inst->value, stereo, frames);
 #endif
 #if COMPUTE_ADAPTIVE
-    fx_budget_observe(inst,frames,fm1_ticks()-begin,key);
+    unsigned spent=fm1_ticks()-begin;
+    fx_budget_observe(inst,frames,spent,key);
 #endif
 #if COMPUTE_WET
     inst->value[FX_CONTROL_BYTES]=0; // synchronous discontinuity consumed
@@ -1102,7 +1096,7 @@ static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
 
 enum { DMA_EDIT, DMA_HOLD, DMA_TOGGLE, DMA_TOPOLOGY, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK, DMA_RECOVER };
 // Foreground provenance only. MIDI CC also uses DMA_TOGGLE.
-enum { DMA_USER_ENABLE=8 };
+enum { DMA_USER_ENABLE=8, DMA_BUDGET_STEP };
 #if COMPUTE_ADAPTIVE
 static unsigned fx_publish_route(const FxSetup *next,int transition);
 static unsigned fx_publish(const FxSetup *next);
@@ -1570,8 +1564,8 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     return span > irq ? span - irq : 0;
 }
 
-// The probe sees factory or migrated controls BEFORE LLP restore. Do not key
-// on the destination preset, nor on addresses of transient host ports.
+// Use actual control coordinates and tempo, independent of the slot,
+// preset number, transient host pointers and saved snapshot encoding.
 static uint32_t fx_profile_key(const FxInstance *inst)
 {
     uint32_t key=fx_budget_key(inst);
@@ -1683,6 +1677,15 @@ enum { HINT_COUNT=8 };
 static FxHint hints[HINT_COUNT];
 static unsigned hint_cursor;
 
+static const FxHint *fx_hint_find(const FxInstance *inst,uint32_t key)
+{
+    for (unsigned i=0;i<HINT_COUNT;++i) {
+        const FxHint *h=hints+i;
+        if (h->crc && h->crc==inst->crc && h->key==key) return h;
+    }
+    return NULL;
+}
+
 static void fx_hint_push(FxHint h)
 {
     hints[hint_cursor]=h;
@@ -1694,7 +1697,9 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
     unsigned ports=0;
 #if COMPUTE_M7
-    // The port descriptors are immutable across all 1536 generic calls.
+    // Port descriptors stay immutable throughout the generic run.
+    fresh->hint_hit=0;
+    if (fresh->image[33]>=3) fx_clock_snapshot(fresh);
     if (fx_resources(fresh->image)) ports|=PROFILE_AUX;
     if (fx_raw_input_requested(fresh->image)) ports|=PROFILE_RAW;
     if (nam_effect(fresh)) {
@@ -1726,18 +1731,15 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
     if (fx_profile_pitch(fresh,ports)) return;
     const uint8_t *image = fresh->image;
 #if COMPUTE_M7
-    // Reuse only the cold estimate for identical code, initial controls,
-    // tempo and clock. Never cache DSP state, a live measurement,
-    // a graph qualification or a decision. Normalization happens below.
+    // A hint forecasts only the isolated process cost. Never cache DSP
+    // state, tail load, graph qualification, admission or a hardware veto.
     uint32_t key=fx_profile_key(fresh);
-    for (unsigned i=0;i<HINT_COUNT;++i) {
-        const FxHint *h=hints+i;
-        if (h->crc==fresh->crc && h->key==key && h->crc) {
-            fresh->hint_hit=1;
-            fresh->ticks8=h->t8;
-            fresh->ticks16=h->t16;
-            return;
-        }
+    const FxHint *h=fx_hint_find(fresh,key);
+    if (h) {
+        fresh->hint_hit=1;
+        fresh->ticks8=h->t8;
+        fresh->ticks16=h->t16;
+        return;
     }
 #endif
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
@@ -1748,9 +1750,14 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
         // The host and the safety margin are already in the graph budget.
         // Do not turn a cheap call into a 20 us minimum at DMA8.
         unsigned peak = 0;
-        // Use the initial controls and a continuous, pitched input. Exercise
-        // delayed analysis windows without charging unrelated parameter extremes.
-        for (unsigned at=0;at<8192;at+=frames) {
+        // A parked cache miss is a forecast, never a qualification.
+        // Bound its mute cost to 256/128 calls. Live peaks and the guarded
+        // startup still take precedence. Keep dedicated pitch and NAM runs.
+        unsigned samples=8192;
+#if COMPUTE_M7
+        if (fresh->profile_pending) samples=2048;
+#endif
+        for (unsigned at=0;at<samples;at+=frames) {
             int32_t signal[EFFECT_FRAMES * SLOTS];
             // Cold recall races USB enumeration. Generate the same ramp in
             // pairs without shortening the warm-up or any measured window.
@@ -1764,6 +1771,12 @@ static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 #endif
             unsigned ticks = fx_time_call(fresh, params, signal, frames, ports);
             if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
+#if COMPUTE_M7
+            // Ignore ordinary one-off initialization. A single isolated
+            // invocation that exhausted a full 16-frame process window is
+            // evidence for admission even if all later calls were cheap.
+            if (!at && ticks < modes[DMA48_16].period_ticks) continue;
+#endif
             if (ticks > peak) peak = ticks;
         }
         if (frames == 8) fresh->ticks8 = peak;
@@ -1787,6 +1800,77 @@ static void fx_bind_patterns(FxInstance *fresh)
 }
 #endif
 
+#if COMPUTE_M7 && COMPUTE_ADAPTIVE
+static void fx_profile_nominal(FxInstance *inst)
+{
+    if (clock_domain!=396) return;
+    inst->ticks8=(inst->ticks8*11+9)/10;
+    inst->ticks16=(inst->ticks16*11+9)/10;
+    for (unsigned i=0;i<3;++i) inst->window_ticks[i]=(inst->window_ticks[i]*11+9)/10;
+}
+
+// Only the provisional per-slot prices change on a shared instance.
+// Generic costs are capped at 64000 ticks before normalization.
+typedef struct {
+    struct { unsigned valid:1, hit:1, t8:30; uint32_t t16; } slot[FX_SLOTS];
+} FxProfileBackup;
+
+static void fx_profile_rollback(const FxSetup *target,const FxProfileBackup *old)
+{
+    for (unsigned i=0;i<FX_SLOTS;++i) if (old->slot[i].valid) {
+        FxInstance *inst=target->slot[i];
+        inst->hint_hit=old->slot[i].hit;
+        inst->ticks8=old->slot[i].t8;
+        inst->ticks16=old->slot[i].t16;
+    }
+}
+
+// Parked recall only, after restoring LLP controls and selecting the tempo.
+// Profile each new configuration at most once while resident in the FIFO.
+// A reused delay may have no room for a second line. Missing that optional
+// estimate never prevents admission or overwrites the original DSP state.
+static __attribute__((noinline,minsize)) void fx_profile_recall(const FxSetup *target,FxProfileBackup *old)
+{
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=target->slot[i];
+        if (!inst) continue;
+        int fresh=inst->profile_pending;
+        if (!fresh && (!old || inst->image[35] || nam_effect(inst) || inst->window_ticks[0])) continue;
+        FxInstance probe=*inst;
+        probe.value[LLFX_BPM]=master_bpm;
+        probe.hint_hit=0;
+        probe.profile_pending=1;
+        const FxHint *hit=NULL;
+        if (!fresh) {
+            old->slot[i].valid=1;
+            old->slot[i].hit=inst->hint_hit;
+            old->slot[i].t8=inst->ticks8;
+            old->slot[i].t16=inst->ticks16;
+            hit=fx_hint_find(&probe,fx_profile_key(&probe));
+            if (!hit) {
+                inst->hint_hit=0;
+                probe.state=fx_room(target,fx_state_bytes(inst->image),1);
+                if (!probe.state) continue;
+            }
+        }
+        if (hit) {
+            probe.hint_hit=1;
+            probe.ticks8=hit->t8;
+            probe.ticks16=hit->t16;
+        } else fx_profile_sync(&probe);
+        fx_profile_nominal(&probe);
+        inst->ticks8=probe.ticks8;
+        inst->ticks16=probe.ticks16;
+        inst->hint_hit=probe.hint_hit;
+        if (fresh) {
+            memcpy(inst->window_ticks,probe.window_ticks,sizeof inst->window_ticks);
+            if (!probe.hint_hit) memset(inst->state,0,fx_state_bytes(inst->image));
+            inst->profile_pending=0;
+        }
+    }
+}
+#endif
+
 static unsigned fx_assign(FxSetup *next,FxInstance *fresh,unsigned slot,unsigned parallel)
 {
     next->slot[slot] = fresh;
@@ -1803,7 +1887,7 @@ static unsigned fx_assign(FxSetup *next,FxInstance *fresh,unsigned slot,unsigned
 
 // Internal hand-off from fx_validate or store_file in the same foreground
 // transaction. Never hold this view across writes to the transfer buffer.
-typedef struct { const uint8_t *bytes; unsigned resident; } FxCheckedImage;
+typedef struct { const uint8_t *bytes; unsigned resident:1, defer:1, distinct:1; } FxCheckedImage;
 
 static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxCheckedImage checked,
                                                        unsigned slot, unsigned parallel)
@@ -1828,7 +1912,7 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
 #if COMPUTE_WET
     ringing=sync_tails.ringing;
 #endif
-    for (unsigned offset=0;offset<FX_SLOTS+COMPUTE_WET || ringing;++offset) {
+    for (unsigned offset=0;!checked.distinct && (offset<FX_SLOTS+COMPUTE_WET || ringing);++offset) {
         FxInstance *current;
         if (offset<FX_SLOTS) current=fx_live.slot[(slot+offset)%FX_SLOTS];
 #if COMPUTE_WET
@@ -2074,15 +2158,16 @@ static __attribute__((minsize)) unsigned fx_stage_image(FxSetup *next, FxChecked
     } else
 #endif
     {
-        fx_profile_sync(fresh);
 #if COMPUTE_M7
-        // Keep all cached instance costs in nominal-clock TIMER4 ticks.
-        if (clock_domain==396) {
-            fresh->ticks8=(fresh->ticks8*11+9)/10;
-            fresh->ticks16=(fresh->ticks16*11+9)/10;
-            for (unsigned i=0;i<3;++i) fresh->window_ticks[i]=(fresh->window_ticks[i]*11+9)/10;
-        }
+        if (checked.defer) fresh->profile_pending=1;
+        else
 #endif
+        {
+            fx_profile_sync(fresh);
+#if COMPUTE_M7
+            fx_profile_nominal(fresh);
+#endif
+        }
     }
     memset(fresh->state, 0, fx_state_bytes(image));
 #endif
@@ -2140,7 +2225,7 @@ static unsigned fx_toggle(unsigned slot)
     FxSetup next = fx_live;
     next.enabled ^= 1u << slot;
 #if COMPUTE_M7
-    if (!fx_live.enabled) return fx_publish_route(&next,DMA_USER_ENABLE);
+    if (next.enabled & (1u<<slot)) return fx_publish_route(&next,DMA_USER_ENABLE);
 #endif
     return fx_publish_route(&next,DMA_TOGGLE);
 }

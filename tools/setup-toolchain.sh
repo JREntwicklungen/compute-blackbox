@@ -12,18 +12,32 @@ if ! command -v curl >/dev/null || ! command -v xz >/dev/null; then
   apt-get install -y curl xz-utils ca-certificates >/dev/null 2>&1 || \
     { echo "WARNING: install them by hand: apt-get install curl xz-utils"; }
 fi
-DEST="${JIELI_DEST:-$HOME/.jieli}"; mkdir -p "$DEST"
-TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
-echo "== Downloading the JieLi toolchain (jl-update.oss-cn-shenzhen.aliyuncs.com, JieLi's download server) =="
-curl -fL --retry 3 -o "$TMP" "$TC_URL"
-GOT="$(sha256sum "$TMP" 2>/dev/null | cut -d' ' -f1)"
-[ -n "$GOT" ] || GOT="$(shasum -a 256 "$TMP" | cut -d' ' -f1)"
-if [ "$GOT" != "$TC_SHA256" ]; then
-  echo "FAILED: checksum mismatch."; echo "  expected $TC_SHA256"; echo "  got      $GOT"
-  echo "  Verify the published JieLi archive before updating the pin."; exit 1
-fi
-tar -xJf "$TMP" -C "$DEST"
+DEST="${JIELI_DEST:-$HOME/.jieli}"
+CACHE="${JIELI_CACHE:-$DEST/cache}"
+mkdir -p "$DEST" "$CACHE"
 TC="${TC_URL##*/}"
+ARCHIVE="$CACHE/$TC"
+verify_archive() {
+  if command -v sha256sum >/dev/null; then
+    GOT="$(sha256sum "$1" | cut -d' ' -f1)"
+  else
+    GOT="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+  fi
+  if [ "$GOT" != "$TC_SHA256" ]; then
+    echo "FAILED: checksum mismatch for $1"; echo "  expected $TC_SHA256"; echo "  got      $GOT"
+    exit 1
+  fi
+}
+if [ ! -f "$ARCHIVE" ]; then
+  TMP="$(mktemp "$CACHE/.jieli.XXXXXXXX")"; trap 'rm -f "$TMP"' EXIT
+  echo "== Downloading the pinned JieLi toolchain from the vendor =="
+  curl -fL --retry 3 -o "$TMP" "$TC_URL"
+  verify_archive "$TMP"
+  mv "$TMP" "$ARCHIVE"
+fi
+verify_archive "$ARCHIVE"
+echo "== Verified $ARCHIVE ($TC_SHA256) =="
+tar -xJf "$ARCHIVE" -C "$DEST"
 TC="${TC%.tar.xz}"
 for tool in pi32v2/bin/clang pi32v2/bin/ld common/bin/objcopy; do
   [ -x "$DEST/$TC/$tool" ] || { echo "FAILED: missing $tool in $TC"; exit 1; }

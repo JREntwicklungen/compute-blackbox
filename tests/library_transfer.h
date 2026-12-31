@@ -112,7 +112,7 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     assert(!library_cmd(LIBRARY_ABORT,3,0,NULL,0,1));
     assert(library_cmd(FX_WRITE,3,0,file,63,1)==FX_ORDER);
     assert(!set_latency(DMA48_8,80));
-    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    model_cold_output(50);
     master.position=50;
     run_periods(20);
     assert(amp && !master.remaining);

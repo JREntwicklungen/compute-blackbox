@@ -115,6 +115,61 @@ static FxInstance *wet_retained(const FxSetup *g)
     return owner;
 }
 
+#if COMPUTE_M7
+// Preset recall never shares a mutable return with a slot in the new
+// setup. Consequently a ringing bank outside fx_live is precisely a
+// return from the preceding preset. Local bypass/scene tails still
+// belong to fx_live and may cross the next preset boundary once.
+static uint32_t spill_resident(const FxSetup *g)
+{
+    uint32_t mask=0;
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (g->slot[i]) mask|=1u<<(g->slot[i]-fx_instances);
+    return mask;
+}
+
+// Planning changes only the candidate's transaction-local retirement
+// mask. Callers may compare the target alone with the optional load.
+static uint32_t spill_plan(FxSetup *next,int allow)
+{
+    next->retire=allow ? spill_resident(next) : UINT32_MAX;
+    if (!allow) return 0;
+    uint32_t mask=sync_tail_plan(next);
+    FxInstance *owner=wet_retained(next);
+    if (owner) {
+        uint32_t bit=1u<<(owner-fx_instances);
+        if (wet_requested(next) || !fx_tails_on(owner)) next->retire|=bit;
+        else mask|=bit;
+    }
+    return mask;
+}
+
+// CPU0 only, with audio parked or IRQs excluded. wet_cut keeps an
+// in-flight bank pinned until its worker completion is acknowledged.
+static int spill_detach(void)
+{
+    if (!sync_tails.ringing && (!wet.owner || wet.active || wet.cut)) return 0;
+    uint32_t resident=spill_resident(&fx_live);
+    uint32_t dropped=sync_tails.ringing & ~resident;
+    sync_tails.ringing&=~dropped;
+    if (wet.owner && !wet.active && !wet.cut && !(resident&(1u<<(wet.owner-fx_instances)))) {
+        wet_cut();
+        return 1;
+    }
+    return dropped!=0;
+}
+
+static int spill_shed(void)
+{
+    if (!spill_detach()) return 0;
+    // Reuse the 128-frame (2.67 ms) de-click on processed minus dry.
+    // No extra rendering of the over-budget graph, no loss of dry input.
+    scene_arm=1;
+    budget_changed|=1;
+    return 1;
+}
+#endif
+
 typedef struct {
     FxInstance *inst;
     unsigned dry, wet;
@@ -332,6 +387,10 @@ static void wet_boundary(void)
     }
     if (!wet.active && !wet.inflight &&
         (!worker_online() || wet.quiet >= 48u*fx_u16(wet.owner->image+62) + 2*wet.frames)) {
+        // A final completed job can set playable on this very boundary.
+        // Release its metadata reference before fx_reserved lets the
+        // foreground reuse the owner's code and instance for another LLFX.
+        wet.playable = 0;
         wet.owner = 0;
         budget_changed|=1;
         return;
@@ -391,6 +450,23 @@ static int wet_returns_active(void)
     return sync_tails.ringing || (wet.owner && !wet.active && wet.playable);
 }
 
+#if COMPUTE_M7
+// Recall is already muted, ALNK parked, worker quiescent. Expire the
+// preceding generation before allocating code and state for the target.
+static void spill_park(void)
+{
+    if (spill_detach()) budget_changed|=1;
+    // The parked owner has joined its worker. Release the completed
+    // mailbox without submitting the next slice during admission.
+    if (wet.inflight && wet_banks[wet.work].done) {
+        if (wet.active && wet.owner->midi_flags) midi_job_end(&midi_wet_job,wet.owner);
+        wet.inflight=wet.discard=0;
+        if (wet.cut) wet.owner=NULL;
+    }
+    wet.playable=0;
+}
+#endif
+
 static unsigned wet_slice_room(void)
 {
     if (!wet.owner) return EFFECT_FRAMES;
@@ -436,12 +512,13 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
                 if (wet.wet_field) {
                     if (!(i & 1)) llfx_levels_tick(&wet.levels);
                     float tail=echo*(wet.levels.wet*branch_gain);
-                    loud |= tail>1.f || tail< -1.f;
+                    loud |= tail>TAIL_QUIET || tail< -TAIL_QUIET;
                     if (guitar) tx[i]=llfx_bus_sample(dry[i]+tail);
                     continue;
                 }
-                loud |= echo > 1 || echo < -1;
-                if (guitar) tx[i] = wet_add(dry[i], gains.q[i&1]==16384 ? echo : (int)(echo*branch_gain));
+                int sample=gains.q[i&1]==16384 ? echo : (int)(echo*branch_gain);
+                loud |= sample>TAIL_QUIET || sample< -TAIL_QUIET;
+                if (guitar) tx[i] = wet_add(dry[i], sample);
             }
             if (guitar) dry = tx;
             wet.quiet = loud ? 0 : wet.quiet+n;

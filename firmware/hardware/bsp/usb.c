@@ -141,6 +141,12 @@ static struct {
     uint8_t last_setup[8];
     uint8_t sysex[16];
     uint8_t sx_len, sx_on;
+#if COMPUTE_STOCK
+    // Keep the published RAM services byte-reproducible. They never use
+    // the application's combined flag poll and retain the original layout.
+    uint8_t rx_pend;
+    volatile uint8_t uboot_req, ota_req;
+#else
     // One aligned poll observes both ISR flags. Individual commands keep
     // their original byte access in the USB and recovery handlers.
     union {
@@ -148,6 +154,7 @@ static struct {
         volatile uint16_t boot_request;
     };
     uint8_t rx_pend;             /* EP1 OUT packet not yet taken (MIDI ring full) */
+#endif
 } usb;
 
 #if FELUCCA_OTA

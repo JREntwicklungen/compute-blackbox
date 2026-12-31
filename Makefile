@@ -252,11 +252,19 @@ build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/
 	python3 sdk/llfx/build.py $(@:.llfx=.json) $(word 2,$^) $@
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
-m7-test: wet-test
-	build/host/wet --live-foot web/modules/pedal-effects-v1/fluerescent-micro.llfx
+m7-test: wet-test build/modules/pedal-effects/fluerescent-micro.llfx
+	build/host/wet --live-foot build/modules/pedal-effects/fluerescent-micro.llfx
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 tests/fluerescent_micro.c -o build/host/fluerescent-micro
+	build/host/fluerescent-micro
 	build/host/wet --commands web/modules/pedal-effects-v1/optical-vibe.llfx
 	build/host/wet --preset-boot build/modules/KENTAUR.llfx
 	build/host/wet --live-toggle build/modules/KENTAUR.llfx
+	build/host/wet --dma-reentry build/modules/KENTAUR.llfx
+	build/host/wet --dma-convergence build/modules/KENTAUR.llfx
+	build/host/wet --spillover build/modules/KENTAUR.llfx
+	build/host/wet --dma-return build/modules/KENTAUR.llfx
+	build/host/wet --dma-scene build/modules/KENTAUR.llfx
+	build/host/wet --dma-walk build/modules/KENTAUR.llfx
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
 	build/host/wet --parallel-usb build/modules/KENTAUR.llfx
 	build/host/wet --split-merge build/modules/KENTAUR.llfx
@@ -401,7 +409,8 @@ sequence-host-test: pitschmaschine
 	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
 	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
-	$(CC) $(M6_MODEL) -DTEST_PITSCH -DLLFX_SNAPSHOT_BYTES=32 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -c $(PITSCH_SRC)/pitschmaschine.c -o build/host/pitschmaschine.o
+	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) build/host/pitschmaschine.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
 	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
 	python3 tests/module_ui.py build/host/ui-probe.llfx
 	build/host/pitschmaschine --ui-probe build/host/ui-probe.llfx
@@ -714,6 +723,7 @@ lib6-store-test: $(SNAPSHOT32_FIXTURE)
 	$(CC) $(M6_MODEL) -DCOMPUTE_M7=1 -DCOMPUTE_UNIFIED=1 -O1 -DCOMPUTE_LIB6=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 \
 	    -ffunction-sections -fdata-sections -Wl,--gc-sections $(M6_AUDIO) modules/kentaur/kentaur.c build/host/store-mistress.o build/host/store-wet-delay.o tests/lib6_store.c -lm -o build/host/lib6-store
 	build/host/lib6-store
+	build/host/lib6-store --resume
 
 .PHONY: lib6-writers
 lib6-writers:

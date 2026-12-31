@@ -13,6 +13,69 @@ from dma_bypass_compumulator import editor
 from dma_recovery_matrix import PARAMS
 
 
+def check_sustained_restart(firmware, folder, report):
+    """Distinguish the overloaded DMA8 IRQs, silent restart and live DMA16."""
+    meta = json.loads(firmware.with_name("manifest.json").read_bytes())
+    profile, = (p["profile"] for p in meta["packages"] if p["file"] == firmware.name)
+    assert profile in ("Legacy", "Modern")
+    with (folder / "blocks.jsonl").open() as log:
+        blocks = list(map(json.loads, log))
+    split = next(i for i, block in enumerate(blocks) if block["frames"] == 16)
+    old, new = blocks[:split], blocks[split:]
+    stop, resume = old[-1]["end"], new[0]["end"] - 16
+    assert 5000 < stop < resume < 30000
+    assert report["last_dma_frames"] == 16
+    assert resume - stop == report["dma_gap_frames"]
+    assert all(b["frames"] == 8 and b["end"] == 8 * (i+1) for i, b in enumerate(old))
+    assert all(b["amp"] for b in old[:-1]) and not old[-1]["amp"]
+    assert not any(b["masked"] for b in old)
+    assert all(not b["late"] and not b["overwritten"] and not b["counter_changes"].get("dma6.faults")
+               for b in old if b["end"] <= 5000)
+    assert report["late_blocks"] == old[-1]["late"] > 0
+    assert report["overwritten_blocks"] == old[-1]["overwritten"] > 0
+
+    # Legacy polls three completions and aligns a fourth edge before
+    # attaching the handler. No live IRQ may be hidden by that accounting.
+    detached = 4 if profile == "Legacy" else 0
+    masked = max(0, detached - 1)
+    assert report["masked_blocks"] == masked
+    assert all(not b["irq_pc_sample"] for b in new[:detached+1])
+    assert new[detached+1]["irq_pc_sample"]
+    audible = next(i for i, b in enumerate(new) if b["amp"])
+    assert detached + 3 + 30 <= audible <= detached + 3 + 32
+    assert new[-1]["end"] >= report["frames"] >= 7 * RATE
+    for i, block in enumerate(new):
+        assert block["frames"] == 16 and block["end"] == resume + 16 * (i+1)
+        assert block["amp"] == (i >= audible)
+        assert block["masked"] == min(i, masked)
+        assert block["late"] == old[-1]["late"]
+        assert block["overwritten"] == old[-1]["overwritten"]
+        assert not any(k.endswith(".faults") for k in block["counter_changes"])
+    before, after = report["before"], report["after"]
+    assert after["dma5.starts"] == before["dma5.starts"] + 1
+    assert after["dma5.transfers"] - before["dma5.transfers"] == len(new) - detached - 1
+    for key in ("start_failures", "bad_address", "active_reject", "expired", "reclaimed"):
+        assert after["dma5." + key] == before["dma5." + key], key
+    with wave.open(str(folder / "output.wav")) as audio:
+        assert audio.getframerate() == RATE
+        audio.setpos(resume)
+        assert not any(audio.readframes(16 * audible))
+        assert any(audio.readframes(RATE))
+        audio.setpos(audio.getnframes() - RATE)
+        assert any(audio.readframes(RATE))
+
+    faults = {"dma6.faults increased", "late DMA block", "overwritten pending DMA block"}
+    edges = {"unexpected hardware MUTE": stop - 8, "DMA stopped during audio": stop}
+    if masked:
+        edges["masked DMA completions"] = resume + 16
+    assert {d["reason"] for d in report["diagnostics"]} == faults | edges.keys()
+    for d in report["diagnostics"]:
+        if d["reason"] in faults:
+            assert 5000 <= d["frame"] < stop, d["reason"]
+        else:
+            assert d["frame"] == edges[d["reason"]], d["reason"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("firmware", "di", "out"):
@@ -97,11 +160,15 @@ def main():
                 )
             )
         diagnostics = {d["reason"] for d in r["diagnostics"]}
-        assert diagnostics <= allowed and (not status or diagnostics), (
-            name,
-            status,
-            diagnostics,
-        )
+        if name == "sustained":
+            assert status == 1
+            check_sustained_restart(args.firmware, out / name, r)
+        else:
+            assert diagnostics <= allowed and (not status or diagnostics), (
+                name,
+                status,
+                diagnostics,
+            )
         for event in r["events"]:
             for key, expected in event["event"].get("check", {}).items():
                 assert event["state"][key] == expected, (
@@ -205,18 +272,6 @@ def main():
         assert r["after"]["dma5.faults"] == r["before"]["dma5.faults"]
         assert r["after"]["dma6.faults"] > r["before"]["dma6.faults"]
         assert not r["after"]["dma_admission.attempts"]
-        if permanent:
-            # Final DMA16 alone also matched a failed, muted 16→8→16 retry.
-            # Check every block through the second backoff interval.
-            with (out / "sustained/blocks.jsonl").open() as blocks:
-                for block in map(json.loads, blocks):
-                    if block["end"] > 30000:
-                        assert block["frames"] == 16 and block["amp"]
-                        assert block["end"] == previous["end"] + 16
-                        assert block["late"] == previous["late"]
-                        assert block["overwritten"] == previous["overwritten"]
-                        assert not any(k.endswith(".faults") for k in block["counter_changes"])
-                    previous = block
 
     def topology():
         # Force DMA16 with real PI32 work, release it, then edit before

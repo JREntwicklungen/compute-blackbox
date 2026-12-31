@@ -71,7 +71,20 @@ Set `"host_controls": true` in the LLFX manifest. The builder emits stereo port 
 | 18 | Held footswitches. Bit 0 is UP, bit 1 is DOWN. Read with `llfx_foot_held(p, foot)`. |
 | 19, 20 | Per-instance UP and DOWN press counters modulo 256. Read with `llfx_foot_presses(p, foot)`. |
 
-Starting with **m8-sync-01**, holding LEFT for 300 ms toggles TAP MODE. In that mode each debounced RIGHT press taps immediately. The next valid interval sets the manual BPM. External MIDI Clock has priority when enabled and receiving ticks. Outside TAP MODE a module with HOLD enabled claims RIGHT on press. Release ends momentary actions. The two-switch tuner chord still has priority.
+Holding LEFT for 300 ms toggles TAP MODE. In that mode each debounced RIGHT press taps immediately. The next valid interval sets the manual BPM. External MIDI Clock has priority when enabled and receiving ticks. On CHAIN and LIVE, short RIGHT releases belong exclusively to navigation. Local LLFX listeners receive one press at 300 ms and a release when the switch lifts. No module can claim navigation. MIDI and editor contacts remain immediate. The two-switch tuner chord has priority.
+
+For synchronous profile 2/3 with a 16-byte snapshot, `llfx_recall_seq(p)`
+reads a per-instance little-endian counter at bytes 46–47. Supply at least
+`LLFX_RECALL_PORT_BYTES` in host fixtures using this extension. Older
+COMPUTE hosts leave it zero. A successful full preset recall increments
+it (1…65535, wrapping to 1), even for an identical slot or a disabled
+instance. When nonzero, bytes 48–63 (`LLFX_RECALL_VALUES`) hold the
+16 original packed control bytes at recall, independent of edits made
+before the first enabled block.
+Compare with the last observed value on the audio thread. Preserve that
+value in the retained control prefix if bypass must not rearm the event.
+A new instance starts zeroed. Scene changes, saves, edits and audio
+restarts do not increment the counter.
 
 ### Native clock and hold (port profile 3)
 

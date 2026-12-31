@@ -124,7 +124,9 @@ static int test_schwarzloch_host(char **paths)
             if (t>=11500) for (unsigned i=0; i<16; ++i) audible |= abs(out[i]) > 8;
             run_job();
         }
-        assert(audible);
+        // The local bypass tail may cross into the empty preset, then
+        // expires before the second recall. No old tank on re-entry.
+        assert(!!audible==(pass<2));
         if (pass<2) {
             no_events=0;
             next_event=clock_ticks+period;
@@ -134,7 +136,10 @@ static int test_schwarzloch_host(char **paths)
             if (!pass) {
                 assert(!llp_load(2,1) && !fx_live.slot[3] && sync_tails.ringing==bit);
             } else {
-                assert(!llp_load(0,0) && fx_live.slot[3]==rev && !sync_tails.ringing);
+                assert(!llp_load(0,0) && fx_live.slot[3] && !sync_tails.ringing);
+                rev=fx_live.slot[3];
+                assert(rev->process==schwarzloch_process);
+                bit=1u<<(rev-fx_instances);
                 for (unsigned i=0; i<rev->image[32]; ++i)
                     if (visited & (1u<<i)) assert(fx_get(rev,i) == settings[i]);
             }

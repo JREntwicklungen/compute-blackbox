@@ -3,10 +3,24 @@
 // edit runs. RNG, delay lines and envelopes resume from real audio history.
 static int split_probe_ir(unsigned slot,unsigned *generation);
 
+// A fast synthetic passage does not exercise all live dispatches. For
+// an unplayed, over-period forecast retain the normal cold margin plus
+// the same 3 us per call used for a live edit. No persistent floor.
+static int cold_short_margin(unsigned enabled,unsigned demand,unsigned window)
+{
+    return demand+__builtin_popcount(enabled)*3*FM1_TICKS_PER_US <=
+           window*MINIMAL_DSP_LIMIT/100;
+}
+
 static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,unsigned limit,unsigned reserve,
-                                                            int test_nam,int bind_ir)
+                                                            int test_nam,int bind_ir,int quick,int input)
 {
     enum { TIMEOUT_US=500000 };
+    // Prime a complete waveform and time at least SHORT_PROVEN_BLOCKS
+    // after the meter has both edges. A quick pass is not live evidence.
+    unsigned warm=quick ? PROBE_SIGNAL_FRAMES : PROBE_WARM_FRAMES;
+    unsigned test=quick ? (SHORT_PROVEN_BLOCKS+2)*modes[mode].frames : PROBE_TEST_FRAMES;
+    dma_admission.warm=warm;
     unsigned invalid=invalid_banks(&stats[mode]), jobs=nam_lane.jobs;
     unsigned misses=wet.misses, nam_misses=nam_lane.misses, faults=stats[mode].faults;
 #if FX_HARDWARE_FFT
@@ -29,7 +43,7 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
         signal[2*i]=(2*a+b)*env*96;
         signal[2*i+1]=(2*a-b)*env*96;
     }
-    admission_signal=test_nam ? NULL : signal;
+    admission_signal=test_nam ? slice_silence : input ? NULL : signal;
     admission_frame=1;
     if (start_banks(mode,OPEN_TRIAL,&faults)) {
         if (test_nam) {
@@ -45,14 +59,14 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
         dma_admission.result=PROBE_TIMEOUT;
         while (fm1_ticks()-start<TIMEOUT_US*FM1_TICKS_PER_US) {
             if (faults!=stats[mode].faults || misses!=wet.misses || nam_misses!=nam_lane.misses) break;
-            if (admission_frame<PROBE_WARM_FRAMES+PROBE_TEST_FRAMES+1) continue;
+            if (admission_frame<warm+test+1) continue;
             dma_admission.result=PROBE_OVER_BUDGET;
             break;
         }
         fm1_irq_off();
         unsigned frames=admission_frame-1;
-        if (frames>=PROBE_WARM_FRAMES)
-            dma_admission.blocks=(frames-PROBE_WARM_FRAMES)/modes[mode].frames;
+        if (frames>=warm)
+            dma_admission.blocks=(frames-warm)/modes[mode].frames;
         // Freeze the exact measured window before the next edge.
         dma_admission.limit=0;
         fm1_irq_on();
@@ -76,6 +90,14 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
     else if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
     else if (nam_lane.misses!=nam_misses) dma_admission.result=PROBE_OVER_BUDGET;
     else if (test_nam && nam_lane.jobs==jobs) dma_admission.result=PROBE_START;
+    // An empty timed window is no estimate of the route's cost.
+    if (dma_admission.result==PROBE_OVER_BUDGET && !dma_admission.interval &&
+        nam_lane.misses==nam_misses) {
+        dma_admission.result=PROBE_TIMEOUT;
+#if DMA_EVIDENCE
+        return EV_NO_WINDOW;
+#endif
+    }
 #ifdef FX_PROFILE_FEED
     FX_PROFILE_FEED();
 #endif
@@ -85,7 +107,6 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
         invalid_banks(&stats[mode])==invalid) return EV_NO_JOB;
     if (dma_admission.result==PROBE_OVER_BUDGET) {
         if (nam_lane.misses!=nam_misses) return EV_NAM_MISS;
-        if (!dma_admission.interval) return EV_NO_WINDOW;
     }
 #endif
     return dma_admission.result;
@@ -93,7 +114,6 @@ static __attribute__((noinline,minsize)) unsigned measure_route(unsigned mode,un
 
 enum { PROBE_COPY_BYTES=sizeof fx_instances+sizeof wet_banks };
 _Static_assert(PROBE_COPY_BYTES<=MICRO_START,"recall backup overlaps micro cache");
-static int recall_probing;
 
 static unsigned __attribute__((noinline,minsize))
 probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *decision,
@@ -102,7 +122,7 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
 {
     unsigned mode, services=decision->key.services;
     int previous=active_mode;
-    if (history->retry && fm1_ticks()-history->retry<1000000u*FM1_TICKS_PER_US) {
+    if (history->retry && !(recall_probing && previous<0 && history->retry_ram) && fm1_ticks()-history->retry<1000000u*FM1_TICKS_PER_US) {
 #if DMA_EVIDENCE
         decision->event.trial=EV_COOLDOWN;
 #endif
@@ -198,13 +218,15 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
     __typeof__(sync_tails) saved_tails=sync_tails;
     int32_t alignment[16];
     if (route->align8) memcpy(alignment,route->align8,sizeof alignment);
-    unsigned saved_quiet[FX_BANKS];
+    // Each bank owns a quiet counter and a stereo spill level.
+    __typeof__(sync_quiet) saved_quiet;
     memcpy(saved_quiet,sync_quiet,sizeof saved_quiet);
     SplitLane saved_split=spl;
     __typeof__(wet) saved_wet=wet;
     uint8_t *saved_wet_banks=saved+sizeof fx_instances;
-    int test_wet=wet.owner || wet_requested(next);
-    if (test_wet) memcpy(saved_wet_banks,wet_banks,sizeof wet_banks);
+    int save_wet=wet.owner || wet_requested(next);
+    int test_wet=recall_probing && previous<0 ? tail || wet_requested(next) : save_wet;
+    if (save_wet) memcpy(saved_wet_banks,wet_banks,sizeof wet_banks);
     SmartGate saved_gate=gate;
     __typeof__(attack_detector) saved_attack=attack_detector;
     __typeof__(auto_tap) saved_tap=auto_tap;
@@ -230,9 +252,23 @@ probe_with_storage(const FxSetup *next,const EffectRoute *route,DmaDecision *dec
     unsigned passed=0;
     unsigned last=sizeof latency_modes/sizeof *latency_modes-1;
     ascending |= test_nam;
+    // Try proven alternatives in ascending order first, then the remaining
+    // structurally legal sizes once each. Never repeat a failed bank start.
+    unsigned preferred=decision->preferred & decision->probe_modes;
+    if (preferred) ascending=1;
+    unsigned remaining=decision->probe_modes & ~preferred;
+    // If the known-good start fails, exhaust the remaining soft warnings
+    // before repeating a faulted trial or a rejected short forecast.
+    unsigned soft=preferred ? remaining & history->budget & ~(history->faults|history->probe_failed) : 0;
+    unsigned candidates=preferred ? preferred : remaining;
+    unsigned postponed=0;
     unsigned j=ascending ? 1 : last;
     int probing=1;
     int confirm=previous<0 && ascending && !test_nam && !test_wet && !cab && limit==100;
+    // Snapshot the incoming vetoes. A single isolated excursion may
+    // repeat the same window once. Never shorten a retry of an old veto.
+    unsigned quick_modes=((confirm && decision->quick_recall) || decision->quick_edit) ?
+        candidates & ~(history->faults|history->budget|history->probe_failed) : 0;
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
 restore:
@@ -242,7 +278,7 @@ restore:
     sync_tails=saved_tails;
     spl=saved_split;
     wet=saved_wet;
-    if (test_wet) memcpy(wet_banks,saved_wet_banks,sizeof wet_banks);
+    if (save_wet) memcpy(wet_banks,saved_wet_banks,sizeof wet_banks);
     memcpy(sync_quiet,saved_quiet,sizeof saved_quiet);
     gate=saved_gate;
     attack_detector=saved_attack;
@@ -273,13 +309,35 @@ restore:
     if (probing) {
         // NAM and edits extending a trial below the live period can
         // stop at the first full pass. Still validate the real banks.
-        while (j && j<=last && !(decision->probe_modes&(1u<<latency_modes[j])))
+        while (j) {
+            if (j>last) {
+                if (!remaining || candidates==remaining) {
+                    if (!postponed) break;
+                    candidates=postponed;
+                    remaining=postponed=0;
+                } else {
+                    candidates=soft ? soft : remaining;
+                    if (soft) remaining &= ~soft;
+                }
+                soft=preferred=0;
+                j=1;
+            }
+            if (candidates&(1u<<latency_modes[j])) break;
             j=ascending ? j+1 : j-1;
+        }
         if (j && j<=last) {
 #if DMA_EVIDENCE
             DmaCandidate *ev=decision->event.row+j-1;
 #endif
             mode=latency_modes[j];
+            // A previous over-period pair can predate the third strike.
+            // Only a full trial is allowed to recheck that witness.
+            int input=decision->input_modes&(1u<<mode);
+            if (history->window[mode] && history->demand[mode]>=history->window[mode]) {
+                // A quiet instrument cannot disprove a recorded overrun.
+                input=0;
+                quick_modes &= ~(1u<<mode);
+            }
             j=ascending ? j+1 : j-1;
             fm1_irq_off();
             sync_prepare(next);
@@ -297,11 +355,34 @@ restore:
             }
             fm1_irq_on();
             unsigned reserve=decision->key.eq_reserved ? master_eq_budget(modes[mode].frames) : 0;
-            // Only short unpinned MINIMAL trials use the short-block
-            // allowance. FIXED keeps its existing separate warning limit.
+            // Only a proven return in MINIMAL earns the live margin here.
+            // Keep the NAM and fixed-mode contracts independent.
             int short_trial=test_nam && (limit<100 || trial_size(mode));
-            unsigned budget=short_trial ? SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
-            unsigned detail=measure_route(mode,budget,reserve,test_nam,cab!=NULL);
+            int returning=preferred && (history->qualified|history->last_good)&(1u<<mode) &&
+                limit==100 && latency_override==LATENCY_PRESET && !test_nam;
+            // A short synthetic pass needs the cold margin. An input
+            // measurement at the current period or its immediate fallback
+            // can use the live margin if a larger step is still available.
+            // Both types of short pass stay provisional until
+            // 32 clean live pairs. Never shorten a veto retry or DMA128.
+            int extended=(decision->full_live || decision->quick_recall) && !trial_size(mode) &&
+                !test_nam && !test_wet && !cab && limit==100 && latency_override==LATENCY_PRESET;
+            int larger=mode==DMA48_32 ? DMA48_64 : DMA48_128;
+            int guarded=input && ((int)mode==previous || postponed) && mode!=DMA48_128 &&
+                (decision->input_modes & (1u<<larger)) &&
+                !((history->faults|history->budget|history->probe_failed)&(1u<<larger)) &&
+                (!history->window[larger] || history->demand[larger]<history->window[larger]);
+            // A qualified, on-time target can lack a complete live window
+            // after a fast bypass. Recheck it on input only when the next
+            // step is available. Preserve its worst pair and all vetoes.
+            int recheck=guarded && (int)mode==previous &&
+                ((history->qualified & ~history->entry_late) & (1u<<mode)) &&
+                history->demand[mode] && history->demand[mode]<history->window[mode];
+            if (extended && ((history->window[mode] && !recheck) || mode==DMA48_128))
+                quick_modes &= ~(1u<<mode);
+            unsigned budget=short_trial || returning || (extended && (guarded || !(quick_modes&(1u<<mode)))) ?
+                SHORT_RUNNING_PERCENT : MINIMAL_DSP_LIMIT;
+            unsigned detail=measure_route(mode,budget,reserve,test_nam,cab!=NULL,quick_modes&(1u<<mode),input);
 #if DMA_EVIDENCE
             ev->reason=detail;
             ev->flags|=EV_TESTED|(dma_admission.interval ? EV_VALID : 0);
@@ -315,20 +396,55 @@ restore:
             unsigned bit=1u<<mode;
             dma_admission.per_mode[mode]=dma_admission.result;
             history->qualified &= ~bit;
-            if (dma_admission.result==PROBE_FAULT || dma_admission.result==PROBE_OVER_BUDGET)
+            history->provisional &= ~bit;
+            history->rechecked &= ~bit;
+            int defer=extended && (quick_modes&bit) && guarded && !postponed &&
+                larger!=DMA48_128 && (quick_modes&(1u<<larger)) && !history->window[larger];
+            // Only a single on-time excursion in a fresh, deferred window
+            // gets a soft budget veto. Cooldown, startup and the ordinary
+            // recovery gates remain in force. Never erase a prior veto.
+            int isolated=defer && dma_admission.excursions==1 && dma_admission.interval &&
+                dma_admission.peak+reserve<dma_admission.interval;
+            if (dma_admission.result==PROBE_FAULT || (dma_admission.result==PROBE_OVER_BUDGET && !isolated))
                 history->probe_failed|=bit;
             if (dma_admission.result==PROBE_ACCEPTED) {
-                passed|=bit;
-                if (ascending) probing=0;
-                history->demand[mode]=dma_admission.peak+reserve;
-                history->window[mode]=dma_admission.interval;
+                // A borderline cold 8 can pass here yet reclaim the bank
+                // under live load. Validate the next legal size instead.
+                // Record the real peak without inventing a failed probe.
+                unsigned step=1u<<DMA48_16;
+                int defer8=mode==DMA48_8 && decision->quick_recall && decision->over_period &&
+                    !input && !preferred && (quick_modes&bit) && (quick_modes&step) &&
+                    !history->window[mode] && !history->window[DMA48_16] &&
+                    !cold_short_margin(decision->key.enabled,dma_admission.peak+reserve,dma_admission.interval);
+                if (!defer8) {
+                    passed|=bit;
+                    if (ascending) probing=0;
+                }
+                // A synthetic passage may be cheaper than the active graph.
+                // Keep the worst complete observation and its own interval.
+                worst_pair(&history->demand[mode],&history->window[mode],
+                           dma_admission.peak+reserve,dma_admission.interval);
             } else if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
             else if (dma_admission.result==PROBE_OVER_BUDGET) {
                 history->budget|=bit;
                 // One isolated excursion in an already muted synchronous
-                // recall can get one full confirmation. Never retry a bank
+                // recall can get one confirmation. Never retry a bank
                 // fault, a worker, a live transition or a sustained excess.
-                if (confirm && dma_admission.excursions==1 && dma_admission.interval) {
+                if (extended && (quick_modes&bit)) {
+                    // A short rejection above the forecast margin is not a
+                    // sustained overload. Validate once at the same size.
+                    quick_modes &= ~bit;
+#if DMA_EVIDENCE
+                    dma_record(&decision->event,&decision->key,decision->quick_edit ? DMA_TOGGLE : DMA_EDIT,
+                               previous<0 ? parked_mode : previous,dma_frames(mode),-1,0,
+                               decision->probe_modes,PROBE_OVER_BUDGET,0,dma_source());
+#endif
+                    // If the live window was already tested, try a fresh
+                    // adjacent period before spending another full muted
+                    // interval. Keep the full retry as the last resort.
+                    if (defer) postponed=bit;
+                    else --j;
+                } else if (confirm && dma_admission.excursions==1 && dma_admission.interval) {
                     confirm=0;
                     --j;
 #if DMA_EVIDENCE
@@ -364,7 +480,12 @@ restore:
             spl.ir_generation=ir_generation;
             spl.bound=!test_nam;
         }
-        // These commits are owned by commit_latency after successful startup.
+        // Validate the same rendered graph that the synthetic pass saw.
+        // On failure restore: reinstates the worker, banks and tail snapshots.
+        if (recall_probing) {
+            sync_tail_commit(next);
+            wet_commit(next);
+        }
         fm1_irq_on();
         int started=start_banks(mode,OPEN_TRIAL,&faults);
         fm1_irq_off();
@@ -372,14 +493,17 @@ restore:
             (!test_nam || (worker_online() && !nam_lane.failed && nam_lane.jobs!=saved_nam.jobs))) {
             if (cab) spl.bound=1;
             unsigned demand=history->demand[mode];
-            unsigned headroom=100-100*demand/history->window[mode];
+            unsigned headroom=demand>=history->window[mode] ? 0 : 100-100*demand/history->window[mode];
             // A successful synthetic window alone cannot erase a veto.
             // Only the chosen size also passed real bank startup.
             unsigned bit=1u<<mode;
             history->probe_failed &= ~bit;
             history->faults &= ~bit;
             history->budget &= ~bit;
-            history->qualified|=bit|(passed & ~(history->faults|history->budget));
+            if (demand>=history->window[mode]) history->rechecked|=bit;
+            history->provisional=quick_modes & bit;
+            if (history->provisional) history->clean[mode]=0;
+            else history->qualified|=bit|(passed & ~(history->faults|history->budget));
             decision->mode=mode;
             decision->headroom=headroom;
             decision->warning=demand>history->window[mode]*limit/100;
@@ -420,19 +544,25 @@ resume:
 #if DMA_EVIDENCE
     decision->event.trial=dma_admission.result;
 #endif
-    history->retry=fm1_ticks();
     history->retry_ram=dma_admission.result==PROBE_NO_SCRATCH;
+    history->retry=history->retry_ram && recall_probing ? 0 : fm1_ticks();
     guitar_route=previous_route;
     fx_alignment(&guitar_route);
     adaptive_services=previous_services;
     staged_graph=NULL;
     int resumed=store_resume_audio(previous);
+#if DMA_EVIDENCE
+    if (previous>=0) decision->rollback=resumed ? 1 : 5;
+#endif
     adaptive_busy=0;
     adaptive_notice(!resumed ? audio_stop_reason : dma_admission.result==PROBE_NO_SCRATCH ?
         "DMA trial: no rollback RAM" : dma_admission.result==PROBE_FAULT ?
         "DMA trial fault" : dma_admission.result==PROBE_OVER_BUDGET ? "DMA trial over budget" :
         dma_admission.result==PROBE_TIMEOUT ? "DMA trial timeout" :
         dma_admission.result==PROBE_START ? "DMA trial start failed" : blocked);
+    // Only the parked loader can reclaim the previous graph and repack.
+    if (recall_probing && previous<0 && dma_admission.result==PROBE_NO_SCRATCH)
+        return FX_STATE_RAM;
     return FX_MODE;
 
 resources:
