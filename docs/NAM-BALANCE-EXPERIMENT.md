@@ -1,0 +1,2 @@
+# NAM USB balance experiment
+Base ed86f34316ba736f79df386ae347f3c34d625a78. DMA8 only: reserve an estimated 1/8 quantum of USB headroom and 1/4 quantum CPU1 margin when streaming. Legacy balancing remains at DMA16+ and when USB disabled. Existing worker deadlines remain. This is a conservative heuristic, not a measured improvement. Need native USB paired comparison and physical testing. No Pages deployment.
