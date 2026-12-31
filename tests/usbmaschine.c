@@ -41,5 +41,60 @@ int main(void)
         assert(send[14]==20000 && send[15]==-10000);
         assert(pcm[14]==cases[k].left && pcm[15]==cases[k].right);
     }
+    // Loss and return of silent packets must never hold the local guitar.
+    // Send, additive Return and a zero-mix Loop all have unity dry gain.
+    for (unsigned mode=0;mode<3;++mode) {
+        s=(UsbInsert){0};
+        p[0]=mode;
+        p[3]=0;
+        for (unsigned block=0;block<80;++block) {
+            port.input=block%3 ? ret : NULL;
+            for (unsigned i=0;i<16;++i) {
+                ret[i]=0;
+                pcm[i]=(int)(block*16+i)*((i&1) ? -17 : 31);
+            }
+            llfx_process(&s,p,pcm,8);
+            for (unsigned i=0;i<16;++i)
+                assert(pcm[i]==(int)(block*16+i)*((i&1) ? -17 : 31));
+            port.frame+=8;
+        }
+    }
+    // With nonzero USB audio, subtract a simultaneous return-only render.
+    // The remaining local stereo signal must track every sample, even
+    // when the next packet interrupts a fade already in progress.
+    UsbInsert reference={0};
+    s=(UsbInsert){0};
+    p[0]=2;
+    for (unsigned block=0;block<90;++block) {
+        int32_t only[16]={0};
+        port.input=block%7<4 ? ret : NULL;
+        for (unsigned i=0;i<16;++i) {
+            ret[i]=(i&1) ? -53000 : 31000;
+            pcm[i]=(int)(block*16+i)*((i&1) ? 73 : -43);
+        }
+        llfx_process(&reference,p,only,8);
+        llfx_process(&s,p,pcm,8);
+        for (unsigned i=0;i<16;++i) {
+            int diff=pcm[i]-only[i]-(int)(block*16+i)*((i&1) ? 73 : -43);
+            assert(diff>=-1 && diff<=1);
+        }
+        port.frame+=8;
+    }
+    // A matched loop must retain unity through a dropout, reconnect
+    // and interrupted ramps. Two gain ramps in series cause pumping.
+    for (unsigned mix=25;mix<=100;mix+=25) {
+        s=(UsbInsert){0};
+        p[0]=0;
+        p[3]=mix;
+        for (unsigned block=0;block<90;++block) {
+            port.input=block<16 || (block>=32 && (block<48 || block%5<2)) ? ret : NULL;
+            for (unsigned i=0;i<16;++i) pcm[i]=ret[i]=(i&1) ? -96000 : 48000;
+            llfx_process(&s,p,pcm,8);
+            if (block>=16)
+                for (unsigned i=0;i<16;++i)
+                    assert(pcm[i]>=ret[i]-1 && pcm[i]<=ret[i]+1);
+            port.frame+=8;
+        }
+    }
     return 0;
 }

@@ -35,3 +35,18 @@ jobs:
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - name: Host AUX and firmware regression suite
         run: make --old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx m8-test
+      - name: Record diagnostic USBMASCHINE package size and checksum
+        if: github.ref == 'refs/heads/feature/usb-hardware-debug'
+        run: |
+          cd build/modules/pedal-effects
+          wc -c usbmaschine.llfx ../../../web/modules/pedal-effects-v1/usbmaschine.llfx
+          sha256sum usbmaschine.llfx | tee usbmaschine.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/usb-hardware-debug'
+        with:
+          name: usbmaschine-diagnostic-${{ github.sha }}
+          path: |
+            build/modules/pedal-effects/usbmaschine.llfx
+            build/modules/pedal-effects/usbmaschine.sha256
+          if-no-files-found: error
+          retention-days: 14
