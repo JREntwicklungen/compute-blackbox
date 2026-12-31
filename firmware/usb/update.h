@@ -80,7 +80,7 @@ static volatile uint64_t usb_irq_ticks;
 #endif
 
 // Poll USB every 500 us. M8 arms TIMER5 only for ticks that have work.
-enum { USB_POLL_DIV = COMPUTE_M7 ? 1 : 5, TIMER5_PERIOD = 3000 / USB_POLL_DIV };
+enum { USB_POLL_DIV = COMPUTE_M7 ? 2 : 5, TIMER5_PERIOD = 3000 / USB_POLL_DIV };
 
 void fm1_timer5_irq(void)
 {
@@ -91,7 +91,15 @@ void fm1_timer5_irq(void)
 #endif
     static unsigned sub;
     fm1_timer5_ack();
-    if (++sub == USB_POLL_DIV) usb_poll();
+    ++sub;
+#if COMPUTE_M7 && FELUCCA_UAC
+    // Additional 250 us slots service only established audio streams.
+    // Keep EP0, MIDI, SOF clock sampling and panel ticks at their old rate.
+    if ((sub&1u) && usb.up && usb.config && !usb.suspended &&
+        (uac.alt || uo.alt) && !adaptive_busy && m3_available())
+        uac_service();
+#endif
+    if (sub == USB_POLL_DIV) usb_poll();
     if (sub == 2 * USB_POLL_DIV) {
         sub = 0;
         ++usb_ms;

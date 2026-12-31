@@ -81,7 +81,7 @@ static int usb_service_asrc(int allow_tx)
     // Arm IN before playback filtering, without pulling a refill forward.
     UsbStream *c=&usb_audio.capture;
     int sent=0;
-    if (allow_tx && usb_audio.playback.enabled && c->enabled && c->playing && !c->recover &&
+    if (allow_tx && c->enabled && c->playing && !c->recover &&
         c->produced-c->consumed>=USB_READY_TARGET) {
         unsigned csr=sie_rd(S_TXCSR1);
         if (!(csr&1u)) {
@@ -194,7 +194,8 @@ static void uac_service(void)
     di_poll(csr&1u);
 #endif
     if (csr & 1) {
-        if (waiting < 40 && ++waiting == 40) {
+        // Additional audio-only polls halve the nominal polling interval.
+        if (waiting < 80 && ++waiting == 80) {
             usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 0);
             ++usb_capture_stalls;
         }
