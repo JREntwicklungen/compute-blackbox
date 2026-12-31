@@ -13,7 +13,12 @@ import {updateInstalled} from "../web/editor.js";
 import {DemoPedal} from "../web/demo-pedal.js";
 import {edit,editorEdit,editorSlot,editorValues,installedEffects,le32,upload} from "../web/llfx.js";
 import {downloadModule,moduleCatalog} from "../web/module-library.js";
-import {checkUpdate,runStrict} from "../tools/llfx-prebuilt.mjs";
+import {checkUpdate,meetsFirmwareMinimum,runStrict} from "../tools/llfx-prebuilt.mjs";
+
+for (const version of ["0.9.9-alpha","0.9.9-alpha.2+test.1","0.9.10","0.9.6","0.9.6+build.1"])
+  assert(meetsFirmwareMinimum(version,"0.9.6"),version);
+for (const version of ["0.9.6-rc.1","0.9.5","0.9.9alpha","0.9.9-","0.9.9-01","0.09.9","0.9.9+"])
+  assert(!meetsFirmwareMinimum(version,"0.9.6"),version);
 
 const tmp=mkdtempSync(join(tmpdir(),"llfx-release-"));
 const cwd=join(tmp,"public");

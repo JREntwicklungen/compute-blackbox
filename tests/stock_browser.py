@@ -7,6 +7,7 @@ import shutil
 import sys
 from playwright.sync_api import sync_playwright, expect
 from copilot_browser import ORIGIN, serve
+from lib6_connection import CURRENT
 
 
 def run(browser, fw=None, zipfile=None, mode=None):
@@ -263,7 +264,7 @@ def run(browser, fw=None, zipfile=None, mode=None):
     page.evaluate("model.id='BlackBox_023';model.unconfirmed=false")
     page.locator("#connect").click()
     expect(page.locator("#stock-verify")).to_be_visible()
-    expect(page.locator("#pkgver")).to_have_text("COMPUTE 0.9.6")
+    expect(page.locator("#pkgver")).to_have_text("COMPUTE " + CURRENT)
     expect(page.locator("#install")).to_be_enabled()
     expect(go).to_be_enabled()
     page.evaluate("model.id='BlackBox_972'")

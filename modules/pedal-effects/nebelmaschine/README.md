@@ -2,7 +2,9 @@
 
 NEBELMASCHINE turns a rolling mono recording into a stereo cloud of up to 48 overlapping grains. Every grain has its own duration, read position, direction, glide and pan.
 
-Choose **Reverb → NEBELMASCHINE** in the editor library or press **REV** on the pedal. Version 15 reduces the cost of dense clouds and keeps existing snapshots, assignments and micro presets compatible. [Editor library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [LLFX package](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
+Choose **Reverb → NEBELMASCHINE** in the [editor library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) or press **REV** on the pedal. The [v19 package](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx) is also in the Basic Pack.
+
+Version 19 reduces the cost of mixing dense clouds. It keeps the same 48-voice limit and DENSITY range as v18. Existing v18 presets, scenes, MIDI assignments and footswitch settings load without conversion. The module retains ID `0x4E45424C`, category REV, ABI 1.5, UI 2 and the same control positions in its 32-byte snapshot.
 
 Version 8 introduced the 32-byte LLFX snapshot and requires COMPUTE `m8-snapshot32-02` or later. Recreate NEBEL slots and settings when migrating from versions before v8.
 
@@ -28,40 +30,21 @@ The launch routine caches the glide ratio and maximum initial read rate when GLI
 
 Feedback recirculates that normalized cloud before Tone, Dry and Wet. A 66 Hz high-pass blocks DC and low-frequency buildup. The loop gain rises to 2.66 before losses from stereo summing, filtering and the granular reads. A cubic saturator limits the recirculated signal to 75% of PCM16 full scale. Each new grain reads the colored signal from history. Freeze parks the write head. The existing voices continue, seam-crossing grains taper locally, and recording resumes across a 128-sample blend at 24 kHz.
 
-| Resource | v15 |
-|---|---|
-| Polyphony | 48 grains in a fixed pool. |
-| Private state | 67,596 bytes per instance, down from 67,636. The 1.365 s mono history uses 65,536 bytes. |
-| Package and code | 11,940 bytes, including 5,718 bytes of PI32 text. Both are 56 bytes larger than v14. |
-| Module stack | 124 bytes for the PI32 entry including saved registers, down from 132. |
-| Transport | Zero extra buffered frames. The sample-rate filters contribute about 0.068 ms of group delay at 1 kHz on wet. |
-| Execution | Synchronous on CPU0. NEBELMASCHINE submits zero CPU1 jobs. |
+The PI32v2 mixer reads four pairs of words per voice. Position and phase advance together. A constant, recorder-safe trajectory stores the signed Q16 step at launch. A Freeze transition moves all such sounding voices to the guarded path until they finish. GLIDE always uses that path. The extra PCM16 element at the end of the history mirrors sample zero. This keeps interpolation contiguous across wrap. Energy is accumulated on the wet ticks where normalization consumes it, once every eight ticks.
 
-The feedback result feeds the next wet tick through the recorder. SPL2 hands results back at block boundaries with an optional worker that shares the phased lane with CAB IR and depends on CPU1 availability and NAM admission. Keeping the main loop in place preserves the feedback timing and avoids a second history or a different fallback render.
+| Resource | v18 | v19 |
+|---|---:|---:|
+| Maximum voices | 48 | 48 |
+| Private state, bytes | 67,596 | 67,584 |
+| Mono history, samples | 32,768 | 32,768 + mirror |
+| LLFX package, bytes | 7,754 | 7,268 |
+| PI32 text, bytes | 5,628 | 5,142 |
+| Maximum observed module stack, bytes | 120 | 132 |
+| Extra buffered frames | 0 | 0 |
 
-### COMPUMULATOR timing
+The slot runs synchronously on CPU0. Each wet tick feeds the next recording through the feedback path. The PI32 loop keeps the stereo sums and power in registers and completes all grains before the next write.
 
-Strict mode with the same published Legacy 0.5.0-alpha firmware, input PCM, controls and 48 kHz codec rate. The captures start at the same internal wet tick. The dense patch uses DENSITY 48, GRAIN SIZE 85 ms, SIZE VAR and FEEDBACK at 100%, GLIDE +12, REVERSE 45%, SPREAD 55%, SHAPE 9, MOTION DEP 27/31 and POSITION 120 ms. The density sweep starts at 1 and reaches 48 via MIDI. The Freeze run uses a footswitch hold, FEEDBACK 85% and one second of input silence to exercise the cloud's decay. The module has no dedicated bypass TAILS control.
-
-| Scenario | DMA / MHz | CPU0 IRQ duty, % | Peak IRQ, µs | Minimum slack, µs | XIP misses |
-|---|---|---:|---:|---:|---:|
-| Factory | FIXED 8 / 360 | 13.37 → 12.52 | 47.88 → 34.28 | 118.78 → 132.39 | 2,478 → 2,373 |
-| Dense | FIXED 8 / 360 | 35.88 → 31.27 | 85.65 → 64.06 | 81.01 → 102.60 | 2,474 → 2,369 |
-| Density sweep | FIXED 8 / 360 | 28.27 → 24.92 | 84.63 → 61.91 | 82.03 → 103.75 | 3,699 → 3,529 |
-| Freeze and decay | FIXED 8 / 360 | 35.71 → 31.13 | 85.61 → 64.07 | 81.05 → 101.82 | 4,558 → 4,366 |
-| POLY24 → Dense | FIXED 8 / 360 | 51.96 → 47.36 | 99.99 → 104.72 | 66.44 → 61.94 | 2,454 → 2,536 |
-| POLY24 → Dense | MINIMAL (8) / 360 | 51.98 → 47.37 | 100.01 → 104.73 | 65.55 → 61.93 | 2,479 → 2,536 |
-| POLY24 → Dense | FIXED 16 / 360 | 49.37 → 44.77 | 198.58 → 181.51 | 134.75 → 151.82 | 2,609 → 2,605 |
-| POLY24 → Dense | FIXED 8 / 396 | 47.26 → 43.08 | 104.40 → 97.33 | 62.27 → 69.33 | 2,549 → 2,552 |
-| POLY24 → Dense | FIXED 16 / 396 | 44.89 → 40.71 | 175.23 → 167.44 | 158.11 → 165.89 | 2,557 → 2,608 |
-
-The model recorded zero DMA faults, late or overwritten blocks and DMA gaps across the paired captures. NEBELMASCHINE's measured slot peak in the FIXED 8/360 chain fell from 56.0 to 47.7 µs. The peak of the entire IRQ increased in that pair, while the mean IRQ duty fell by 4.60 percentage points. XIP counts include firmware work. The native LLFX text and audio history reside in SRAM. These runs support keeping DMA8 available with the existing graph policy.
-
-CPU1 scheduled time in the FIXED 8/360 chain averaged 2.27% → 2.17%, with a per-block peak of 2.83% → 2.76%. That time was dispatcher activity, with no CPU1 jobs. The sampled CPU0 IRQ stack peak stayed at 1,056 bytes in that chain. The isolated dense run used 984 → 976 bytes, and the density sweep reached 984 → 1,104 bytes with MIDI activity.
-
-Native instruction tracing put most of the dense-patch work in envelope and history interpolation, seam checks, stereo and energy accumulation, and per-grain advance. Launch and retirement occurred intermittently. At DMA8 the largest steady callback fell from 15,830 to 12,727 instructions. Density-edit blocks fell from 15,568 to 12,203, and callbacks with other parameter edits from 11,700 to 9,647 in the same stimulus. The rate converters, feedback and normalization retained their arithmetic and cadence.
-
-The factory, dense and POLY24 captures matched bit for bit. A separate comparison of the two PI32 packages with identical per-block commands matched across 96,000 stereo frames each at DMA8, DMA16 and DMA128, including Freeze, feedback, tempo, and live edits. In the strict gesture runs, firmware applied MIDI edits 16 to 32 frames apart between versions and footswitch transitions 8 frames apart. Digital impulse latency remained 16 frames at DMA8 for the single module and 20/36 frames in the POLY24 chain at DMA8/16. Analog loopback, sustained DMA8 operation and listening on a physical pedal remain open.
+At 758 ms, DENSITY 46 and GLIDE 0, the warmed DMA8 entry averaged 11,451 instructions per call in v18 and 8,719 in v19. The steady maximum fell from 12,668 to 9,705. GLIDE +12 saved 11.7% on average. Heavy graphs still missed deadlines in some strict simulations. Run the paired test below to measure the effect on a specific preset.
 
 ## Rebuild and verification
 
@@ -70,20 +53,23 @@ From the repository root, run the following commands on x86-64 Linux. The first 
 ```sh
 sh tools/setup-toolchain.sh
 make nebelmaschine
-make nebelmaschine-test nebelmaschine-host-test
 cmp build/modules/pedal-effects/nebelmaschine.llfx web/modules/pedal-effects-v1/nebelmaschine.llfx
+make nebelmaschine-test nebelmaschine-host-test
+python3 tests/nebelmaschine_profile.py > build/nebel-profile.csv
 ```
 
 The DSP test compares packaged PI32 against host C at DMA8–128, checks that the pool reaches 48 voices, and covers overlap, regeneration, Dry/Wet isolation, Freeze and tempo divisions. The host model covers editing all 24 LCD parameters through UI 2 and SETUP, MIDI learn, micro presets, Flash preset recall and the chain with POLYPITCH, CAB IR and SCHWARZLOCH.
 
-Build the Legacy profile locally for the matching ELF and run the existing optional stress scenario with the desired DMA size.
+The profile test checks PCM and active voice counts against the [archived v18 package](../../../archive/llfx/nebelmaschine/nebelmaschine-v18.llfx). Use `--quick` to skip the sweep and secondary presets.
+
+For strict simulation, build the matching Legacy ELF locally and run the warmed dense patch. Use `nebelmaschine.json` for the separate control and footswitch stress test.
 
 ```sh
 sh tools/build.sh m12-unified
 make nebelmaschine
-tools/compumulator.sh run --mode strict \
+COMPUMULATOR_PI32=probe tools/compumulator.sh run --mode strict \
   --firmware build/m12-unified/*-BlackBox.fwsc \
-  --scenario tools/compumulator/scenarios/nebelmaschine.json --dma 8
+  --scenario tools/compumulator/scenarios/nebel-dense.json --dma 8
 ```
 
 ## Source and license

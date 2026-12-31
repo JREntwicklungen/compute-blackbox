@@ -21,12 +21,17 @@ const rollback=await basicFiles("0.5.2-dma3");
 assert.deepEqual(rollback.map(e=>e.id),previous.map(e=>e.id));
 assert.equal(rollback.filter((e,i)=>e.version<previous[i].version).length,9);
 assert.equal(previous.length,48);
-assert.deepEqual(kit.map(e=>e.id),previous.filter(e=>e.id!==1179405635).map(e=>e.id));
-assert.equal(kit.length,47);
+assert.deepEqual(kit.map(e=>e.id),previous.map(e=>e.id));
+assert.equal(kit.length,48);
+for (const [id,name,version] of [[1179405635,"FLÜRESCENT MICRO",6],[0x4e45424c,"NEBELMASCHINE",19]]) {
+  const module=kit.find(m=>m.id===id);
+  assert.equal(module.name,name);
+  assert.equal(module.version,version);
+}
 assert.deepEqual(kit.map(e=>e.id), JSON.parse(await readFile("tools/basic-pack.json")).modules.map(e=>e.id));
 for (const name of ["DIGITAL DELAY","MUFF PRO","TOMMY OD","JVM DISTORTION","MEGA DISTORTION","RED LLAMA","JVM AMP",
   "PLATFORM","CABINET","OCTAVER","POLYPITCH","TRANSPOSE","CHORUS BBD","ROTOVIBE","BLUES DRIVER","PV52 DISTORTION","HARMONIK FUZZ","RECTO AMP","BASS DRIVER","QUADRAMASCHINE","NIETZSCHE DLY","PALINDROM DLY","SPRING","REPEAT","MIC PRE","REVERB"]) assert(kit.some(e=>e.name===name));
-for (const name of ["FLÜRESCENT MICRO","COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
+for (const name of ["COMPUTRESSOR","TRIANGLE MUFF","RITMIK AMP","CAB OPEN","HALL","KENTAUR","ORGANOID"]) assert(!kit.some(e=>e.name===name));
 const six=process.argv.includes("--lib6");
 const model=spawn(process.env.CAPTURE_089 || (six ? "build/host/lib6-store" : "build/host/unified-store"),["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
@@ -440,11 +445,11 @@ try {
   console.log("PASS LLP5 inverse range, toggle and independent foot CC through backup and restore");
   // Clock-aware LLP4 (stable Y and positional X). NEBEL SIZE VAR crosses bit 127.
   // The archived positional POLY24 package precedes the stable Sync layout.
-  for (const [file,fields] of [
-    ["nebelmaschine", [["RHYTHM",17],["SIZE VAR",87]]],
-    ["poly24", [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0],["LFO SYNC",4]]]
+  for (const [file,version,fields] of [
+    ["nebelmaschine",18, [["GRAIN SIZE",758],["DENSITY",46],["RHYTHM",17],["SIZE VAR",87]]],
+    ["poly24",16, [["DRIFT WAVE",3],["CUTOFF",55],["ENV AMOUNT",188],["ENV MODE",0],["LFO SYNC",4]]]
   ]) {
-    const image=await bytes(file==="poly24" ? "../archive/llfx/poly24/poly24-v16.llfx" : "modules/pedal-effects-v1/"+file+".llfx");
+    const image=await bytes("../archive/llfx/"+file+"/"+file+"-v"+version+".llfx");
     assert.equal(image[33],3);
     assert(image[4]&64);
     const {id}=checkModule(image);
@@ -461,6 +466,7 @@ try {
       await apply(edit.param,[0,index,value&255,value>>8]);
     }
     assert.deepEqual((await slot()).params.map(p=>p.value),expected);
+    if (file==="nebelmaschine") await apply(edit.map,[0,0,1,55,0,0,0,0,0]);
     await apply(edit.save,[0]);
     const bytesOnDisk=await readPreset(link,1,(await presetBank(link)).generation);
     assert.equal(bytesOnDisk[40+22],(file==="nebelmaschine" ? "Y" : "X").charCodeAt(0));
@@ -472,6 +478,19 @@ try {
     await apply(edit.load,[0]);
     assert.deepEqual((await slot()).params.map(p=>p.value),expected,file);
     console.log("PASS Clock LLP4 extension page",file);
+    if (file==="nebelmaschine") {
+      const assignment=(await midi()).maps[0];
+      assert.equal(assignment.field,1);
+      const next=await bytes("modules/pedal-effects-v1/nebelmaschine.llfx");
+      assert.deepEqual(checkModule(next),{id,version:19});
+      await upload(link,next,1,false,true);
+      assert.deepEqual((await slot()).params.map(p=>p.value),expected);
+      await apply(edit.load,[0]);
+      assert.deepEqual((await slot()).params.map(p=>p.value),expected);
+      assert.deepEqual((await midi()).maps[0],assignment);
+      assert.deepEqual(await readPreset(link,1,(await presetBank(link)).generation),bytesOnDisk);
+      console.log("PASS NEBELMASCHINE v18 to v19, DENSITY 46, MIDI and stable snapshot");
+    }
     if(file==="poly24") {
       const newImage=await bytes("modules/pedal-effects-v1/poly24.llfx");
       assert.equal(newImage[33],2);

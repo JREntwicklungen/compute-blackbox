@@ -2,18 +2,21 @@
 """Capture version links, safe options, op 67 and panel events via USB and BLE."""
 
 import json
-import re
+import subprocess
 from pathlib import Path
 import shutil
 import struct
 from playwright.sync_api import sync_playwright, expect
-from copilot_browser import EDITOR_CAPS, ORIGIN, PORTS, packed, serve
+from copilot_browser import EDITOR_CAPS, MIDI_SETTINGS, ORIGIN, PORTS, packed, serve
 from editor_events_browser import EventPedal, connect
 
 
 ROLLBACK = "0.9.4"
-CURRENT = "0.9.6"
-TESTING = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+CURRENT, PREVIOUS = subprocess.check_output(
+    ["node", "--input-type=module", "-e",
+     'import {defaultVersion, previousVersion} from "./web/catalog.js"; console.log(defaultVersion, previousVersion)'],
+    text=True,
+).split()
 
 
 def manifest(version):
@@ -26,8 +29,11 @@ class Pedal(EventPedal):
         self.product = ("BlackBox_" + str(974 + modern + 2 * six)).encode()
         self.version = version or ("0.8.6-lib6" if six else "0.8.5-lib6-proxy")
         profile = "Modern" if modern else "Legacy"
-        build = manifest(self.version)["build"]
-        abi = manifest(self.version)["llfxAbi"]
+        if self.version == "0.9.8i":
+            # A local LIB6 identity. Only the selected public target can be fetched.
+            build, abi = "0123456789ab", "1.6"
+        else:
+            build, abi = manifest(self.version)["build"], manifest(self.version)["llfxAbi"]
         self.info = (
             f"COMPUTE|{self.version}|{profile}|LIB{5 + six}|{abi}|{build}".encode()
         )
@@ -53,10 +59,25 @@ class Pedal(EventPedal):
             counts = (self.bank_count, 1) if name else (0, 0)
             data = struct.pack("<IIBBBBBB", self.rev, uid, self.bank, *counts, 144, 0, 1)
             return [*body[:7], 0, *data, *name]
+        if op == 35 and body[5] == 13:
+            return [*body[:7], 0, *MIDI_SETTINGS, 0, 0]
+        if op == 36 and body[12] == 6:
+            # ABI 1.6 can serve a legacy module's control page inline.
+            assert body[11:] == [0, 6, 0]
+            legacy = super().request([*body[:12], 4])
+            return [*legacy[:8], 0, 0, *legacy[8:]]
         response = super().request(body)
         if op == 35 and body[5] == 8 and len(response) > 20:
             response[12:16] = self.rev.to_bytes(4, "little")
             response[20:24] = (144*3840).to_bytes(4, "little")
+        if op == 35 and body[5] in (12, 14) and len(response) == 8 + 132:
+            # The extended page reuses the free-space and balance fields for
+            # the Split/Merge mix. Page 14 also carries the two USB routes.
+            response[20:24] = [144, 50, 100, 50]
+            response[8 + 52] = 100
+            response[8 + 18] |= 64 | (1 << 1)
+            if body[5] == 14:
+                response[8 + 17] |= (2 << 2) | (1 << 4)
         return response
 
     def usb(self, frame):
@@ -81,13 +102,14 @@ def connect_installer(browser, model, target):
     )
     page.add_init_script("(" + ports + ")()")
     page.goto(ORIGIN + "/index.html?version=" + target)
-    if target == ROLLBACK:
+    labels = {ROLLBACK: "Rollback", "0.9.6": "Earlier version", PREVIOUS: "Previous", CURRENT: "Current"}
+    target = target if target in labels else CURRENT
+    if target not in (CURRENT, PREVIOUS):
         expect(page.locator("#version-control")).to_be_hidden()
     else:
         expect(page.locator("#version-control")).to_be_visible()
     assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
-    target = target if target in (ROLLBACK, TESTING) else CURRENT
-    expect(page.locator("#recommended")).to_have_text("Rollback" if target == ROLLBACK else "Latest" if target == TESTING else "Recommended")
+    expect(page.locator("#version-channel")).to_have_text(labels[target])
     expect(page.locator("#pkgver")).to_have_text("COMPUTE " + target, timeout=20000)
     page.locator("#connect").click()
     expect(page.locator("#d-fw")).to_have_text(
@@ -110,9 +132,11 @@ def expect_package(page, target, modern):
 
 
 def same_lib6_update(browser, modern):
-    for installed, link, expected in [(CURRENT, TESTING, TESTING), (TESTING, CURRENT, CURRENT),
-                                      (ROLLBACK, CURRENT, CURRENT), (CURRENT, ROLLBACK, ROLLBACK),
-                                      (ROLLBACK, "0.9.5", CURRENT)]:
+    routes = [(CURRENT, PREVIOUS, PREVIOUS), (PREVIOUS, CURRENT, CURRENT), ("0.9.8i", CURRENT, CURRENT),
+              (ROLLBACK, CURRENT, CURRENT), (CURRENT, ROLLBACK, ROLLBACK), (ROLLBACK, "0.9.5", CURRENT)]
+    if PREVIOUS != "0.9.6":
+        routes.extend([("0.9.6", CURRENT, CURRENT), (CURRENT, "0.9.6", "0.9.6")])
+    for installed, link, expected in routes:
         page, errors = connect_installer(browser, Pedal(modern, True, installed), link)
         expect_package(page, expected, modern)
         expect(page.locator("#install")).to_be_enabled()
@@ -121,8 +145,8 @@ def same_lib6_update(browser, modern):
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Connected")
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + expected)
-        if expected == TESTING:
-            for channel, version in (("recommended", CURRENT), ("latest", TESTING)):
+        if expected == PREVIOUS:
+            for channel, version in (("current", CURRENT), ("previous", PREVIOUS)):
                 page.locator("#version-" + channel).check()
                 expect(page.locator("#install")).to_be_enabled(timeout=15000)
                 expect(page.locator("#pkgver")).to_have_text("COMPUTE " + version)

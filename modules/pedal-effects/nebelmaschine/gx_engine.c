@@ -4,7 +4,7 @@
 #include "gx_engine.h"
 #include "levels.h"
 
-_Static_assert(sizeof(Nebel) == 67596, "manifest state size");
+_Static_assert(sizeof(Nebel) == 67584, "manifest state size");
 enum { GX_RESUME = 128, GX_GAIN_RAMP = 512 };
 
 INLINE float random01(Nebel *e)
@@ -65,6 +65,9 @@ INLINE float output_gain(unsigned value)
     return llfx_level_gain(value <= 4 ? 2*value-1 : value+4);
 }
 
+// Share the control polynomial across edits and launches to limit SRAM text.
+static __attribute__((noinline)) float exp2_shared(float x) { return exp2_control(x); }
+
 INLINE void launch_controls(Nebel *e, const uint8_t *values, float sync_hz)
 {
     e->overlap = values[1] >> 2;
@@ -94,7 +97,7 @@ INLINE void controls(Nebel *e, const uint8_t *values)
     e->scale = scale;
     e->reverse = reverse;
     if (!e->random || glide != e->glide) {
-        e->glide_ratio = exp2_control(glide);
+        e->glide_ratio = exp2_shared(glide);
         e->rate_limit = 8.f/(e->glide_ratio > 1.f ? e->glide_ratio : 1.f);
     }
     e->glide = glide;
@@ -105,15 +108,15 @@ INLINE void controls(Nebel *e, const uint8_t *values)
     float spray = llfx_bits(values,57,5)/31.f;
     e->spray = GX_RATE*spray*spray;
     e->scan = ((int)llfx_bits(values,62,5)-15)/15.f;
-    e->motion_rate = (.02f/GX_RATE)*exp2_control(llfx_bits(values,70,5)*.256960f);
+    e->motion_rate = (.02f/GX_RATE)*exp2_shared(llfx_bits(values,70,5)*.256960f);
     e->depth = llfx_bits(values,75,5)/31.f;
     e->width = llfx_bits(values,112,5)/31.f;
 
     int tone = (int)llfx_bits(values,85,7)-50;
-    float lp = tone < 0 ? 10500.f*exp2_control(tone*.0781378f) : 10500.f;
-    float hp = tone > 0 ? 20.f*exp2_control(tone*.1245764f) : 20.f;
-    e->lowpass = 1.f-exp2_control(lp*(-9.06472f/GX_RATE));
-    e->highpass = 1.f-exp2_control(hp*(-9.06472f/GX_RATE));
+    float lp = tone < 0 ? 10500.f*exp2_shared(tone*.0781378f) : 10500.f;
+    float hp = tone > 0 ? 20.f*exp2_shared(tone*.1245764f) : 20.f;
+    e->lowpass = 1.f-exp2_shared(lp*(-9.06472f/GX_RATE));
+    e->highpass = 1.f-exp2_shared(hp*(-9.06472f/GX_RATE));
     unsigned feedback = llfx_bits(values,92,7);
     e->feedback_target = .0136f*feedback +
         .0014f*clamp((float)feedback-50.f,0.f,50.f) +
@@ -142,6 +145,16 @@ INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
     e->assignment = assignment;
     unsigned frozen = llfx_bits(e->saved,67,1) || (foot && (latch_mode ? e->latch : llfx_foot_held(p,which)));
     if (frozen != e->frozen) {
+        // The launch bound assumes a constant recorder velocity. Promote old
+        // fixed steps on either edge. A signed Q16 step (at most 8x) is
+        // exactly representable in float. Never demote an in-flight voice.
+        for (unsigned j = 0; j < e->voices; ++j) {
+            Grain *g = e->grains + j;
+            if (!g->multiplier) {
+                g->rate = (float)g->step;
+                g->multiplier = 1.f;
+            }
+        }
         e->frozen = frozen;
         e->mean_length = 0.f;
         if (!frozen) {
@@ -177,7 +190,7 @@ INLINE void spawn(Nebel *e)
     float st = e->pitch + lfo*.3f;
     if (e->spread > 0.f) st += e->scale ? (float)scale_offset(e) :
                                (2.f*random01(e)-1.f)*e->spread*12.f;
-    float rate = clamp(exp2_control(st/12.f),.03125f,e->rate_limit);
+    float rate = clamp(exp2_shared(st/12.f),.03125f,e->rate_limit);
     if (random01(e) < e->reverse) rate = -rate;
     float end_rate = rate*e->glide_ratio, write_rate = e->frozen ? 0.f : 1.f;
     float towards = clamp((rate > end_rate ? rate : end_rate)-write_rate,0.f,8.f);
@@ -197,7 +210,6 @@ INLINE void spawn(Nebel *e)
     d = clamp(d,guard+towards*len,GX_HISTORY-guard-away*len);
     Grain *g = &e->grains[e->voices++];
     g->pos = (e->write << 16) - (uint32_t)(d*65536.f);
-    g->rate = 65536.f*rate;
     unsigned length = (unsigned)len;
     // Estimate the lifetime after both variation and clipping. A dropped
     // launch never replaces an existing voice or biases the estimate.
@@ -210,7 +222,16 @@ INLINE void spawn(Nebel *e)
     g->increment = (uint32_t)(4294967296.f*inverse_len);
     // The final sample is reached before the Q32 phase wraps.
     g->last_phase = (length-1)*g->increment;
-    g->multiplier = exp2_control(e->glide*inverse_len);
+    if (e->glide) {
+        g->rate = 65536.f*rate;
+        g->multiplier = exp2_shared(e->glide*inverse_len);
+    } else {
+        // Fixed motion starts and ends at least 320 samples from the
+        // writer. Truncation drifts < 48000 / 65536 samples over the longest
+        // grain, well inside the margin to the 257-sample seam region.
+        g->step = (int32_t)(65536.f*rate);
+        g->multiplier = 0.f;
+    }
     g->phase = 0;
     float pan = .5f+(random01(e)-.5f)*e->width;
     g->left = root(1.f-pan);
@@ -229,6 +250,167 @@ INLINE float convert(Filter *f, float x)
     // Both low-pass sections use b1 = 2*b0 for unity passband gain.
     return filter(f+1,(Poles){1.f,-.313856551f,.455936891f},
                   filter(f,(Poles){.058872744f,-.226658571f,.051437586f},x,2.f),2.f);
+}
+
+typedef struct { float left, right, energy; } Cloud;
+
+INLINE Cloud render_cloud(Nebel *e)
+{
+#ifdef __PI32V2__
+#define GX_OFFSET(t, f) __builtin_offsetof(t, f)
+    _Static_assert(GX_HISTORY == 32768 && sizeof(Grain) == 32 &&
+                   GX_OFFSET(Grain, pos) == 0 && GX_OFFSET(Grain, phase) == 4 &&
+                   GX_OFFSET(Grain, step) == 8 && GX_OFFSET(Grain, rate) == 8 &&
+                   GX_OFFSET(Grain, multiplier) == 12 && GX_OFFSET(Grain, increment) == 16 &&
+                   GX_OFFSET(Grain, last_phase) == 20 && GX_OFFSET(Grain, left) == 24 &&
+                   GX_OFFSET(Grain, right) == 28 && GX_OFFSET(Nebel, grains) % 8 == 0 &&
+                   GX_OFFSET(Nebel, window) == GX_OFFSET(Nebel, write) + 4, "PI32 mixer layout");
+#undef GX_OFFSET
+    // A single tick, with no stack traffic in the voice loop. r0/r1 walk
+    // the packed array, r2/r3 address the window and history. r4/r5 hold
+    // stereo sums. A negative integer in r6 disables power this tick.
+    // On update ticks its bits represent nonnegative float power, from +0.
+    register Grain *g __asm__("r0") = e->grains;
+    register Grain *end __asm__("r1") = g+e->voices;
+    register const float *env __asm__("r2") = e->window;
+    register const int16_t *hist __asm__("r3") = e->history;
+    register float left __asm__("r4"), right __asm__("r5");
+    register unsigned power __asm__("r6") = 0u - (e->norm_clock & 7u);
+    __asm__ volatile(
+        "r4 = 0\n"
+        "r5 = 0\n"
+        "r7 = 0x37800000\n"
+        "if (r0 >= r1) goto .Ldone\n"
+        // r8/r9 = position/phase. Interpolate the window into r14.
+        ".Lmix:\n"
+        "r9_r8 = d[r0+0]\n"
+        "r10 = r9 >> 26\n"
+        "r10 <<= 2\n"
+        "r10 += r2\n"
+        "r13 = uextra(r9, p:10, l:16)\n"
+        "r11 = [r10+0]\n"
+        "r13 = utof(r13)\n"
+        "r12 = [r10+4]\n"
+        "r12 = r12 - r11 (f)\n"
+        "r13 = r13 * r7 (f)\n"
+        "r15 = uextra(r8, p:16, l:15)\n"
+        "r12 = r12 * r13 (f)\n"
+        "r14 = r11 + r12 (f)\n"
+        "r13_r12 = d[r0+8]\n"
+        "if (r13 != 0) goto .Lglide\n"
+        // r15 is masked once. Mirror sample zero so index+1 is contiguous.
+        // r12 holds the signed step. Advance only after extracting the fraction.
+        ".Lsample:\n"
+        "r11 = r15 << 1\n"
+        "r10 = r8.l (u)\n"
+        "r11 += r3\n"
+        "r8 += r12\n"
+        "r12 = h[r11+0] (s)\n"
+        "r10 = utof(r10)\n"
+        "r11 = h[r11+2] (s)\n"
+        "r12 = itof(r12)\n"
+        "r11 = itof(r11)\n"
+        "r10 = r10 * r7 (f)\n"
+        "r11 = r11 - r12 (f)\n"
+        "r11 = r10 * r11 (f)\n"
+        "ifs (r6 >= 0) {\n"
+        "r15 = r14 * r14 (f)\n"
+        "r6 = r6 + r15 (f)\n"
+        "}\n"
+        "r10 = r12 + r11 (f)\n"
+        "r13_r12 = d[r0+16]\n"
+        "r10 = r14 * r10 (f)\n"
+        "r15_r14 = d[r0+24]\n"
+        "r14 = r10 * r14 (f)\n"
+        "r15 = r10 * r15 (f)\n"
+        "r4 = r4 + r14 (f)\n"
+        "r5 = r5 + r15 (f)\n"
+        "if (r9 == r13) goto .Lretire\n"
+        "r9 += r12\n"
+        "d[r0++=32] = r9_r8\n"
+        "if (r0 < r1) goto .Lmix\n"
+        "goto .Ldone\n"
+        // GLIDE and any grain which outlived a FREEZE transition.
+        // Convert before advancing. window[-1] in the layout is the write head.
+        ".Lglide:\n"
+        "r10 = r12 * r13 (f)\n"
+        "r12 = ftoi(r12) (trunc)\n"
+        "[r0+8] = r10\n"
+        "r10 = [r2+-4]\n"
+        "r10 = r15 - r10\n"
+        "r10 += 257\n"
+        "r10 = uextra(r10, p:0, l:15)\n"
+        "if (r10 > 513) goto .Lsample\n"
+        "r10 += -257\n"
+        "r10 = abs(r10)\n"
+        "r10 += -1\n"
+        "r11 = 0\n"
+        "r10 = smax(r10, r11)\n"
+        "r10 = itof(r10)\n"
+        "r11 = 0x3B800000\n"
+        "r10 = r10 * r11 (f)\n"
+        "r14 = r14 * r10 (f)\n"
+        "goto .Lsample\n"
+        // Fill from the tail and mix the replacement at this same tick.
+        ".Lretire:\n"
+        "r1 += -32\n"
+        "if (r0 == r1) goto .Ldone\n"
+        "r9_r8 = d[r1+0]\n"
+        "r11_r10 = d[r1+8]\n"
+        "r13_r12 = d[r1+16]\n"
+        "r15_r14 = d[r1+24]\n"
+        "d[r0+0] = r9_r8\n"
+        "d[r0+8] = r11_r10\n"
+        "d[r0+16] = r13_r12\n"
+        "d[r0+24] = r15_r14\n"
+        "goto .Lmix\n"
+        ".Ldone:\n"
+        : "+r"(g), "+r"(end), "=r"(left), "=r"(right), "+r"(power)
+        : "r"(env), "r"(hist)
+        : "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "memory");
+    union { unsigned bits; float f; } level = {power};
+    e->voices = end - e->grains;
+    return (Cloud){left, right, level.f};
+#else
+    float left = 0.f, right = 0.f, energy = 0.f;
+    Grain *end = e->grains + e->voices;
+    unsigned write = e->write;
+    for (Grain *g=e->grains; g<end;) {
+        unsigned phase = g->phase, point = phase >> 26;
+        float frac = ((phase >> 10) & 65535)*(1.f/65536.f);
+        float amp = e->window[point] + frac*(e->window[point+1]-e->window[point]);
+        unsigned pos = g->pos, index = (pos >> 16)&GX_MASK;
+        // An in-flight grain can approach the seam after changing Freeze.
+        if (g->multiplier) {
+            unsigned edge = (index-write+257u)&GX_MASK;
+            if (edge < 514) {
+                unsigned distance = edge>=257 ? edge-257 : 257-edge;
+                amp *= (distance>1 ? distance-1 : 0)*(1.f/256.f);
+            }
+        }
+        float a = e->history[index], b = e->history[index+1];
+        float sample = (a+(pos&65535)*(1.f/65536.f)*(b-a))*amp;
+        left += sample*g->left;
+        right += sample*g->right;
+        if (!(e->norm_clock & 7u)) energy += amp*amp;
+        if (phase != g->last_phase) {
+            int32_t step;
+            if (g->multiplier) {
+                step = (int32_t)g->rate;
+                g->rate *= g->multiplier;
+            } else step = g->step;
+            g->pos = pos + (uint32_t)step;
+            g->phase = phase + g->increment;
+            ++g;
+        } else {
+            // Fill the gap with the last voice and mix it next.
+            --e->voices;
+            --end;
+            *g = *end;
+        }
+    }
+    return (Cloud){left, right, energy};
+#endif
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
@@ -278,6 +460,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
                 --e->resume_left;
             }
             e->history[e->write] = (int16_t)s;
+            if (!e->write) e->history[GX_HISTORY] = (int16_t)s;
             e->write = (e->write+1)&GX_MASK;
         } else {
             e->scan_offset -= e->scan;
@@ -299,45 +482,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             e->window_cursor = point == 64 ? 0 : point+1;
             --e->window_pending;
         }
-        float left = 0.f, right = 0.f, energy = 0.f;
-        Grain *end = e->grains + e->voices;
-        unsigned write = e->write;
-        for (Grain *g=e->grains; g<end;) {
-            unsigned phase = g->phase, point = phase >> 26;
-            float frac = ((phase >> 10) & 65535)*(1.f/65536.f);
-            float amp = e->window[point] + frac*(e->window[point+1]-e->window[point]);
-            unsigned pos = g->pos, index = (pos >> 16)&GX_MASK;
-            // An in-flight grain can approach the seam after changing Freeze.
-            unsigned edge = (index-write+257u)&GX_MASK;
-            if (edge < 514) {
-                unsigned distance = edge>=257 ? edge-257 : 257-edge;
-                amp *= (distance>1 ? distance-1 : 0)*(1.f/256.f);
-            }
-            float a = e->history[index], b = e->history[(index+1)&GX_MASK];
-            float sample = (a+(pos&65535)*(1.f/65536.f)*(b-a))*amp;
-            left += sample*g->left;
-            right += sample*g->right;
-            energy += amp*amp;
-            if (phase != g->last_phase) {
-                g->pos = pos + (uint32_t)(int32_t)g->rate;
-                g->rate *= g->multiplier;
-                g->phase = phase + g->increment;
-                ++g;
-            } else {
-                // Fill the gap with the last voice and mix it next.
-                --e->voices;
-                --end;
-                // Explicit moves keep the freestanding PI32 image free of memcpy.
-                g->pos = end->pos;
-                g->rate = end->rate;
-                g->multiplier = end->multiplier;
-                g->phase = end->phase;
-                g->increment = end->increment;
-                g->last_phase = end->last_phase;
-                g->left = end->left;
-                g->right = end->right;
-            }
-        }
+        Cloud mix = render_cloud(e);
+        float left = mix.left, right = mix.right, energy = mix.energy;
         // Equal-power pans distribute the envelope energy across two channels.
         // A unity floor preserves individual grain fades and bounds makeup.
         if (!(e->norm_clock++ & 7u)) {

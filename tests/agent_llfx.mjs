@@ -1,5 +1,6 @@
 // Compare the checked-out distribution with the catalog, entirely offline.
 import {checkInventory,checkPrebuilt,checkUpdate,runStrict} from "../tools/llfx-prebuilt.mjs";
+import {sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {DemoPedal} from "../web/demo-pedal.js";
 import {editorSlot,installedEffects,upload} from "../web/llfx.js";
@@ -43,7 +44,8 @@ async function checkEditor(row,bytes) {
 const files = modules.map(row => row.file);
 assert.equal(new Set(files).size, files.length, "duplicate catalog path");
 assert.equal(new Set(modules.map(row => row.id)).size, modules.length, "duplicate catalog ID");
-const published = (await readdir(root, {recursive: true})).filter(path => path.endsWith(".llfx"));
+const published = (await readdir(root, {recursive: true})).filter(path => path.endsWith(".llfx"))
+  .map(path => path.split(sep).join("/"));
 assert.deepEqual(files.toSorted(), published.sort(), "catalog and distributed LLFX paths differ");
 
 // Archived binaries remain usable as regression fixtures, outside both catalogs.
@@ -63,7 +65,7 @@ const source = new URL("../modules/", import.meta.url);
 const labels = new Map();
 for (const file of await readdir(source, {recursive: true})) {
   if (!file.endsWith(".json")) continue;
-  const spec = JSON.parse(await readFile(new URL(file, source)));
+  const spec = JSON.parse(await readFile(new URL(file.split(sep).join("/"), source)));
   if (spec.id && spec.parameters) {
     assert(!isCommunityId(Number(spec.id)),file+" uses a reserved Community ID");
     labels.set(Number(spec.id), spec);

@@ -1,0 +1,14 @@
+{
+  "modules": ["../../../build/modules/pedal-effects/nebelmaschine.llfx"],
+  "dma": 8,
+  "parameters": {
+    "0": {
+      "GRAIN SIZE": 758, "DENSITY": 46, "SHAPE": 50, "SIZE VAR": 30,
+      "POSITION": 300, "GLIDE": 12, "FEEDBACK": 55, "DIVISION": 4, "SYNC": 0
+    }
+  },
+  "slot0_warmup_frames": 72000,
+  "events": [{"frame": 512, "expect": {"fx_live.enabled": 1, "llp_missing": 0}}],
+  "require_execution": ["nebelmaschine.llfx"],
+  "latency_impulse_frame": 64
+}

@@ -3,7 +3,7 @@
 import {readFileSync as file,writeFileSync as save} from "node:fs";
 import {execFileSync as run} from "node:child_process";
 import assert from "node:assert/strict";
-import {loadBuild} from "../web/catalog.js";
+import {loadBuild,defaultVersion,previousVersion} from "../web/catalog.js";
 import {deviceArchive} from "../web/recovery.js";
 import {sha256hex,verifyPackage,ufwEntries} from "../web/pxpkg.js";
 import {checkNativeBackup,readSnapshot,backupPlan,down6,serviceImage,revisionPaths,currentService} from "../web/stock-plan.js";
@@ -42,8 +42,11 @@ for(const modern of [0,1]) {
     console.log("PASS occupied LIB6",name,from.build,"→",current.build);
   }
   const cached=await loadBuild("0.9.5-fix",modern);
-  const recommended=await loadBuild("0.9.6",modern), testing=await loadBuild("0.9.7",modern);
-  for(const [from,to] of [[current,cached],[cached,current],[recommended,testing],[testing,recommended]]) {
+  const named=await loadBuild("0.9.6",modern), archived=await loadBuild("0.9.7",modern);
+  const active=await loadBuild(defaultVersion,modern), second=await loadBuild(previousVersion,modern);
+  const routes=[[current,cached],[cached,current],[named,archived],[archived,named]];
+  if(active.version!==archived.version) routes.push([named,active],[second,active],[active,second]);
+  for(const [from,to] of routes) {
     save(base+".nor",withApplication(from,wide));
     save(base+".image",to.image);
     exec(base+".nor",base+".image","bridge",base+".result");

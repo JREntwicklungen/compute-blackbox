@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
-import { loadBuild, defaultVersion } from "../web/catalog.js";
+import { loadBuild, defaultVersion, previousVersion, installerVersion, recoveryVersions } from "../web/catalog.js";
 import { Link, Updater, TIMING, UPGRADE, pack7, unpack7 } from "../web/pxota.js?v=identity-1";
 import { pinnedUpdater } from "../web/stock-midi.js?v=background-ota-1";
 import { crc16, ufwEntries } from "../web/pxpkg.js?v=lib5-1";
@@ -56,26 +56,38 @@ const defaultBuild=defaultVersion, previousBuild="0.4.5";
 const hardwareDspBuild="0.5.0-alpha.hwdsp.1", rollbackVersion="0.5.0-blefix";
 const previousRelease="0.8.0-alpha", previousPublic="0.5.2-dma3";
 const header=await readFile(new URL("../firmware/core/version.h", root),"utf8");
-const candidate=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
-// The current release is the default, with an explicit rollback to 0.9.4.
+const development=header.match(/#define COMPUTE_VERSION "([^"]+)"/)[1];
+// Both the source checkout and the staged release must verify offline.
+const releases=await readdir(new URL("firmware/",root));
+const published=["0.9.9","0.9.9-alpha","0.9.7","0.9.6"].filter(version=>releases.includes(version));
 const rollback="0.9.4";
-assert.equal(defaultBuild,"0.9.6");
-assert.equal(candidate,"0.9.7");
+assert.deepEqual([defaultBuild,previousVersion],published.slice(0,2));
+assert.equal(installerVersion(development),releases.includes(development) ? development : defaultBuild);
+for (const version of [defaultBuild,previousVersion,"0.9.6",rollback]) {
+  assert.equal(installerVersion(version),version);
+  assert(recoveryVersions.includes(version));
+}
+assert(!recoveryVersions.includes("0.9.5"));
 for (const modern of [false,true,null]) for (const previous of [0,1])
   await assert.rejects(loadBuild("0.9.5",modern,previous),/Withdrawn/);
 for(const modern of [false,true]) {
   const active=await loadBuild(defaultBuild,modern);
-  const testing=await loadBuild(candidate,modern);
-  assert.equal(testing.product,active.product);
-  assert.equal(testing.layout,"LIB6");
-  assert.equal(testing.llfxAbi,active.llfxAbi);
+  const second=await loadBuild(previousVersion,modern);
+  assert.equal(second.product,active.product);
+  assert.equal(second.layout,"LIB6");
+  assert.equal(second.llfxAbi,active.llfxAbi);
   const prior=await loadBuild(rollback,modern);
   assert.equal(prior.build,"e15353f4ad16");
   assert.equal((await (await loadBuild(rollback,null)).packageFor(modern)).sha256,prior.sha256);
-  assert.equal(active.build,"3e565ae0a852");
-  const original=await loadBuild(defaultBuild,modern,1);
+  assert.equal((await loadBuild("0.9.7",modern)).build,"f58d71c80fea");
+  const named=await loadBuild("0.9.6",modern);
+  assert.equal(named.build,"3e565ae0a852");
+  const original=await loadBuild("0.9.6",modern,1);
   assert.equal(original.build,"f6224d7764ba");
-  assert.notEqual(active.sha256,original.sha256);
+  assert.notEqual(named.sha256,original.sha256);
+  await assert.rejects(loadBuild("0.9.6",null,1),/factory release/);
+  await assert.rejects(loadBuild("0.9.6",modern,2),/archived build/);
+  assert.equal((await (await loadBuild("0.9.6",null)).packageFor(modern)).sha256,named.sha256);
   assert.equal((await loadBuild("0.9.5-fix",modern)).build,"d3de6d7ed4eb");
   assert.equal((await loadBuild("0.9.3",modern)).build,"d73a80a405f0");
   assert.equal((await loadBuild("0.9.3",modern,1)).build,"b7e06875a5f1");
@@ -91,9 +103,9 @@ assert.equal((await loadBuild("0.7.6")).layout,"LIB5");
 assert.equal((await loadBuild("0.6.1-parallel")).layout,"LIB5");
 assert(!(await readdir(new URL("firmware/",root))).includes("0.6.0-parallel"));
 for (const modern of [false,true]) await assert.rejects(loadBuild("0.6.0-parallel",modern),/Unknown COMPUTE build/);
-const recommended=defaultBuild, previous="0.8.6-lib6";
+const previous="0.8.6-lib6";
 const experimental="0.8.7-switching";
-for (const version of [recommended,previous,experimental]) for (const modern of [false,true]) {
+for (const version of [defaultBuild,previous,experimental]) for (const modern of [false,true]) {
   const lib6=await loadBuild(version,modern);
   assert.equal(lib6.layout,"LIB6");
   if (version===experimental) assert.equal(lib6.build,"d3ae06b6b235");
@@ -218,19 +230,21 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
 assert.equal(elements.has("select-latest"), false);
 assert(!elements.has("version-options"));
 assert.equal(el("version-control").hidden,false);
-assert.equal(el("version-recommended").checked,true);
-assert.equal(el("version-recommended").value,defaultBuild);
-assert.equal(el("version-latest").value,candidate);
+assert.equal(el("version-current").checked,true);
+assert.equal(el("version-current").value,defaultBuild);
+assert.equal(el("version-previous").value,previousVersion);
+assert.doesNotMatch(html,/\b(?:Latest|Recommended|Stable)\b/);
 async function choose(channel) {
   const button=el("version-"+channel);
   assert(!button.disabled);
   button.checked=true;
   await button.onchange();
 }
-await choose("latest");
-assert.equal(el("pkgver").textContent,"COMPUTE "+candidate);
-assert.equal(el("recommended").textContent,"Latest");
-await choose("recommended");
+await choose("previous");
+assert.equal(el("pkgver").textContent,"COMPUTE "+previousVersion);
+assert.equal(el("version-channel").textContent,"Previous");
+await choose("current");
+assert.equal(el("version-channel").textContent,"Current");
 assert.deepEqual(packages,[]);
 assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
 const sequenceBuild = "m12-sequence-editor-01";
@@ -267,10 +281,15 @@ assert.equal(el("clean-install").disabled,true);
 assert.equal(el("mode-label").hidden,true);
 // Direct stock install with USB loss after the transaction is bound.
 // Leave the default installer loaded for the ordinary update checks below.
-for (const current of [await loadBuild(rollback),await loadBuild(candidate),await loadBuild(candidate,true),await loadBuild(defaultBuild)]) {
+for (const current of [await loadBuild(rollback),await loadBuild(previousVersion),await loadBuild(previousVersion,true),
+    await loadBuild(defaultBuild,true),await loadBuild(defaultBuild)]) {
   const isModern=current.profile==="Modern", stock=isModern?23:20;
   window.location.search="?version="+current.version;
   await (await import(new URL(entry+"&factory="+current.file,root))).ready;
+  assert.equal(el("version-control").hidden,current.version===rollback);
+  assert.equal(el("version-channel").textContent,current.version===rollback ? "Rollback" :
+    current.version===previousVersion ? "Previous" : "Current");
+  assert.equal(el("pkgver").textContent,"COMPUTE "+current.version);
   identified.id={text:"BlackBox_0"+stock,model:"BlackBox",version:stock};
   identity=null;
   packages.length=0;
@@ -613,18 +632,21 @@ for (const query of ["?version=0.7.8","?version=m5-dma16-01",
   "?version=0.9.5&recovery=advanced&restore=experimental&previous=1","?archive=0.9.5&build=0.9.5"]) {
   window.location.search=query;
   await (await import(new URL(entry+"&scenario="+encodeURIComponent(query),root))).ready;
-  assert.equal(el("pkgver").textContent,"COMPUTE "+recommended);
-  assert.equal(el("recommended").hidden,false);
+  assert.equal(el("pkgver").textContent,"COMPUTE "+defaultBuild);
+  assert.equal(el("version-channel").hidden,false);
   identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket",version:902}};
   await el("connect").onclick();
   assert(el("resume").disabled);
 }
 globalThis.fetch=trackPackage;
 for (const modern of [false,true]) {
-  const prior=await loadBuild(rollback,modern), recommended=await loadBuild(defaultBuild,modern);
-  const original=await loadBuild(defaultBuild,modern,1);
-  const testing=await loadBuild(candidate,modern);
-  for (const [from,to] of [[recommended,testing],[testing,recommended],[original,recommended],[prior,recommended],[recommended,prior]]) {
+  const prior=await loadBuild(rollback,modern), active=await loadBuild(defaultBuild,modern);
+  const original=await loadBuild("0.9.6",modern,1), named=await loadBuild("0.9.6",modern);
+  const second=await loadBuild(previousVersion,modern);
+  const local={version:"0.9.8i",profile:active.profile,build:"0123456789ab"};
+  const routes=[[active,second],[second,active],[original,active],[prior,active],[active,prior],[local,active]];
+  if (named.version!==previousVersion) routes.push([named,active],[active,named]);
+  for (const [from,to] of routes) {
     window.location.search="?version="+to.version;
     await (await import(new URL(entry+"&test="+to.file+"&from="+from.build,root))).ready;
     const info=b=>`COMPUTE|${b.version}|${b.profile}|LIB6|1.6|${b.build}`;
@@ -633,27 +655,29 @@ for (const modern of [false,true]) {
     packages.length=0;
     await el("connect").onclick();
     assert.equal(el("clean-install").checked,false);
-    assert.equal(el("recommended").textContent,to===prior ? "Rollback" : to===testing ? "Latest" : "Recommended");
+    assert.equal(el("basic-modules").checked,false);
+    assert.equal(el("version-channel").textContent,to===prior ? "Rollback" : to===second ? "Previous" :
+      to===named ? "Earlier version" : "Current");
     assert.equal(el("pkgver").textContent,to.label);
     assert.equal(el("install").disabled,false);
     assert.deepEqual(packages,["./firmware/"+to.version+"/"+to.file]);
-    assert.equal(el("version-control").hidden,to===prior);
-    if (to===testing) {
+    assert.equal(el("version-control").hidden,to===prior || to===named);
+    if (to===second) {
       el("clean-install").checked=true;
       el("clean-install").onchange();
       el("basic-modules").checked=true;
-      await choose("recommended");
+      await choose("current");
       assert(!el("clean-install").checked && !el("basic-modules").checked);
-      assert.equal(packages.at(-1),"./firmware/"+recommended.version+"/"+recommended.file);
-      const pending=choose("latest");
-      assert(el("install").disabled && el("version-recommended").disabled);
+      assert.equal(packages.at(-1),"./firmware/"+active.version+"/"+active.file);
+      const pending=choose("previous");
+      assert(el("install").disabled && el("version-current").disabled);
       await pending;
-      assert.equal(packages.at(-1),"./firmware/"+testing.version+"/"+testing.file);
+      assert.equal(packages.at(-1),"./firmware/"+second.version+"/"+second.file);
       assert(!el("install").disabled);
     }
     Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
     Updater.prototype.installOn=async(_,image,product)=>{
-      assert(el("version-recommended").disabled && el("version-latest").disabled);
+      assert(el("version-current").disabled && el("version-previous").disabled);
       assert.equal(product,to.product);
       assert.deepEqual(image,to.image);
       identity=info(to);
@@ -677,7 +701,7 @@ for (const modern of [false,true]) {
 window.location.search="?recovery=advanced&restore=experimental&version=m12-dma-live-04";
 await (await import(new URL(entry+"&scenario=legacy",root))).ready;
 assert.equal(el("pkgver").textContent,"Resume interrupted update");
-assert.equal(el("recommended").hidden,true);
+assert.equal(el("version-channel").hidden,true);
 assert.equal(el("version-control").hidden,true);
 assert(el("basic-modules").disabled && !el("basic-modules").checked);
 identified={...rebooted,id:{text:"BlackBox_972",model:"BlackBox",version:972}};

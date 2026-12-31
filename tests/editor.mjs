@@ -24,7 +24,8 @@ async function identify(version, caps=[16,255,1,255,255,255,255], product="COMPU
   return selected;
 }
 
-for (const version of ["0.9.7","0.9.8","0.9.8b","0.9.8c","0.9.8d","0.9.8e","1.0.0","1.0.0-rc1","2.11.34Exp42.1+local"]) {
+for (const version of ["0.9.7","0.9.8","0.9.8b","0.9.8c","0.9.8d","0.9.8e","0.9.8i","0.9.9-alpha","0.9.9",
+    "1.0.0","1.0.0-rc1","2.11.34Exp42.1+local"]) {
   assert.equal((await identify(version)).firmwareInfo.version,version);
   assert.deepEqual(firmwareVersion(version),version.match(/^\d+\.\d+\.\d+/)[0].split(".").map(Number));
 }
@@ -262,6 +263,8 @@ assert.deepEqual(unordered.map(row=>row.id),[4,3,2,1]);
 assert.deepEqual(["COMP","CMP","Dynamics","PITCH","PIT","Glitch","Cabinet"].map(categoryName),
                  ["Comp","Comp","Comp","Pitch","Pitch","SFX","Cab"]);
 assert.equal(categoryColor("COMP"),categoryColor("CMP"));
+assert.equal(categoryColor("CMP"),"rgb(82 125 239)");
+assert.equal(categoryColor("MOD"),"rgb(0 239 255)");
 const sorted=orderedModules(rows);
 assert.deepEqual([...new Set(sorted.map(row=>row.category))],
                  ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX","Other"]);
@@ -481,14 +484,14 @@ const [pitch,harmony,octave]=["POLYPITCH","POLYHARM","POLYOCTAVE"].map(name=>row
 const local={id:1,version:99};
 const directory=[{...pitch,version:pitch.version-1},{...harmony,version:harmony.version-1},
   {...octave,version:octave.version+1},local];
-let commitError=8, buffer, response;
+let commitError=8, buffer, response, identity="0.8.8|Legacy|LIB6|1.5";
 const written=[];
 const store={
   send(frame) {
     const d=unpack7(frame.slice(1,-1)), op=d[6], offset=d[11]+256*d[12];
     let data=[], code=0;
     if (op===9 && offset===0) data=[0,0,0,0,0,0,128];
-    else if (op===9 && offset===1) data=encode.encode("COMPUTE|0.8.8|Legacy|LIB6|1.5|abcdef123456");
+    else if (op===9 && offset===1) data=encode.encode("COMPUTE|"+identity+"|abcdef123456");
     else if (op===9 && offset===2) data=[1,15];
     else if (op===5) {
       data=new Uint8Array(33*Math.min(4,directory.length-offset));
@@ -551,6 +554,17 @@ for (const code of [24,25]) {
 }
 directory.length=0;
 assert.match(await batch(),/No modules installed/);
+// The same installed ID is updated in place on both supported release channels.
+assert(nebel.version>=19);
+for (const version of ["0.9.7","0.9.9-alpha"]) {
+  identity=version+"|Legacy|LIB6|1.6";
+  directory.splice(0,directory.length,{...nebel,version:18});
+  const start=written.length;
+  assert.match(await updateInstalled(store,rows,()=>{},undefined,true),/Updated 1 of 1/);
+  assert.equal(directory[0].version,nebel.version);
+  assert.equal(await batch(),"All installed modules are up to date.");
+  assert.deepEqual(written.slice(start),[nebel.id]);
+}
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");
 
 await import("./dev-preset.mjs");

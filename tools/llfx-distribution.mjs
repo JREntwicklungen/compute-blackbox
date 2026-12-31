@@ -20,7 +20,7 @@ const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
 checkPrebuilt(catalog.modules);
 assert.equal(selection.format, 1);
-assert.equal(selection.modules.length, 47, "Basic Pack requires 47 approved IDs");
+assert.equal(selection.modules.length, 48, "Basic Pack requires 48 approved IDs");
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
 assert.equal(byId.size, catalog.modules.length);
 assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.modules.length);

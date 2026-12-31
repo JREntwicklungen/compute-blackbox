@@ -66,7 +66,7 @@ def compare(model, host):
             counter.value = 0
             y = call(model.process,target,p,pcm)
             reference = call(host.llfx_process,ref,p,pcm)
-            assert max(abs(a-b) for a,b in zip(y,reference)) <= 1, (t,block,y,reference)
+            assert y == reference, (t,block,y,reference)
             assert min(y) >= -(8<<23) and max(y) < (8<<23)
             kind = "cold" if t == 0 else "edit" if edit else "steady"
             peaks[kind] = max(peaks[kind],counter.value)
@@ -308,7 +308,8 @@ def music(host):
             output = call(run,muted,mute,[0]*32)
             if index>=64:
                 assert output==[0]*32
-        assert bytes(state)[-65536:]==bytes(muted)[-65536:]
+        assert host.same_history(state, muted)
+        assert host.recorded(state, 32768) == host.recorded(state, 0)
         final_levels[feedback] = tail_power(tail[-1500:])
         peak = max(abs(x) for block in tail for x in block)
         assert peak < 8*(1<<23)-1, (feedback,peak)  # No graph rail at maximum regeneration.
@@ -325,11 +326,14 @@ if __name__ == "__main__":
         (work/"probe.c").write_text('#include "gx_engine.h"\n'
             'unsigned voice_count(Nebel *e) {return e->voices;}\n'
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
+            'int same_history(Nebel *a, Nebel *b) {return !__builtin_memcmp('
+            'a->history,b->history,sizeof a->history);}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
             'float wet_gain(Nebel *e) {return e->wet;}\n'
             'float grain_jitter(Nebel *e) {return e->jitter;}\n'
             'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
-            'float voice_rate(Nebel *e,unsigned i) {return i < e->voices ? e->grains[i].rate/65536.f : 0.f;}\n')
+            'float voice_rate(Nebel *e,unsigned i) {Grain *g=e->grains+i; '
+            'return i < e->voices ? (g->multiplier ? g->rate : (float)g->step)/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
                         "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_SNAPSHOT_BYTES=32",
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)

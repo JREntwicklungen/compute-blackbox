@@ -54,6 +54,12 @@ def test(browser, path, mobile):
             widget.select_option(value)
             wait_for_write(widget,revision)
 
+        if Path(path).stem == "poly24":
+            expect(block.get_by_role("heading", name="SYNFORMER24", exact=True)).to_be_visible()
+            title = page.locator("#live-chain article .tl").first
+            expect(title).to_have_text("SYNFORMER24")
+            assert title.evaluate("el=>el.scrollWidth<=el.clientWidth")
+
         if Path(path).stem.startswith("graph"):
             count=int(Path(path).stem[5:])
             eq=count in (5,7,10)

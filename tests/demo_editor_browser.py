@@ -6,6 +6,43 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.sync_api import expect, sync_playwright
 from copilot_browser import ORIGIN, WEB, serve
 
+def check_dsp_limit(page):
+    latency, limit = page.locator("#live-latency"), page.locator("#live-limit")
+    override, apply = page.locator("#latency-override"), page.locator("#live-set-latency")
+
+    def set_override(value):
+        page.locator("#tab-settings").click()
+        override.select_option(value)
+        expect(override).to_have_value(value)
+        page.locator("#tab-sound").click()
+
+    page.locator("summary", has_text="BASE LATENCY").click()
+    expect(latency).to_have_value("0")
+    expect(limit).to_be_disabled()
+    latency.select_option("1")
+    expect(limit).to_be_enabled()
+    limit.fill("73")
+    apply.click()
+    expect(apply).to_be_enabled()
+    set_override("1")  # AUTO SAFE overrides a fixed preset.
+    expect(limit).to_be_disabled()
+    expect(limit).to_have_value("73")
+    latency.select_option("2")
+    expect(limit).to_be_disabled()
+    set_override("0")
+    expect(limit).to_be_enabled()
+    limit.fill("95")  # An invalid pending FIXED edit must not block MINIMAL.
+    latency.select_option("0")
+    expect(limit).to_be_disabled()
+    expect(limit).to_have_value("73")
+    apply.click()
+    expect(apply).to_be_enabled()
+    set_override("2")  # Global FIXED overrides MINIMAL.
+    expect(latency).to_have_value("0")
+    expect(limit).to_be_enabled()
+    expect(limit).to_have_value("73")
+
+
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
@@ -22,10 +59,14 @@ def run():
             if path == "oauth/authorize":
                 query = parse_qs(url.query)
                 assert query["format"] == ["nam"] and query["architecture"] == ["2"]
+                assert query["redirect_uri"] == [ORIGIN + "/tone3000-callback.html"]
                 tone_id += 1
                 callback = query["redirect_uri"][0] + "?" + urlencode({
                     "state": query["state"][0], "code": "demo-code", "tone_id": tone_id})
-                return route.fulfill(status=302, headers={**headers, "Location": callback})
+                # A redirect can skip the test route for the next URL. Start a
+                # fresh navigation so the popup loads the real local callback.
+                return route.fulfill(content_type="text/html",
+                                     body=f"<script>location.replace({json.dumps(callback)})</script>")
             name = "Demo A" if tone_id == 1 else "Demo B"
             if path == "oauth/token":
                 data = {"access_token": "demo-token"}
@@ -71,6 +112,17 @@ def run():
         expect(page.locator("#state")).to_have_text("DEMO · Virtual pedal connected")
         expect(page.locator(".tile.on")).to_have_count(3)
         expect(page.locator("#connect")).to_be_hidden()
+        status=page.locator("#live-status")
+        expect(status).to_contain_text("DEMO")
+        assert " ms" not in status.inner_text() and "DMA" not in status.inner_text()
+        assert page.locator("#live-latency option").all_text_contents()==[
+            "MINIMAL","0.8 ms","1.1 ms","1.8 ms","3.1 ms","5.8 ms"]
+        assert page.locator("#latency-override option").all_text_contents()==[
+            "PRESET","AUTO SAFE","1.8 ms","3.1 ms","5.8 ms"]
+        expect(page.get_by_text("Additional effect latency may apply.")).to_have_count(1)
+        check_dsp_limit(page)
+        page.reload()
+        expect(page.locator(".tile.on")).to_have_count(3)
         page.locator("#tab-settings").click()
         send, ret = page.locator("#usb-send"), page.locator("#usb-return")
         expect(send).to_be_visible()

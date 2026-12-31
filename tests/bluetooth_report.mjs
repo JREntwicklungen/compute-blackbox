@@ -259,6 +259,27 @@ for (const term of ["Current · DMA8","0xabcdef10","Saved DMA rise #7","0x765432
   "no measured peak","temporary floor","no valid window","NAM miss","measured over budget","passed","trial rejected (see rows)"])
   assert(text082.includes(term),term);
 assert(!text082.includes("Last RF operation") && !text082.includes("trial measured over budget"));
+assert.match(text082,/Preset DSP limit 80% \(inactive\) · running threshold unavailable/);
+function limits(size,setting,services=0,pending=0,firmwareVersion="0.9.8h") {
+  const page=report082.adaptive.slice();
+  page.set([size,0,pending,0,setting],122);
+  page[118]=services;
+  const chain={firmwareVersion,ids:[],scene:0};
+  return formatBluetoothReport({...report082,adaptive:page,chain},device,"dma");
+}
+assert.match(limits(32,0,0,0,"0.9.8i"),/0\.9\.8i inferred base forecast 90% · running 98%/);
+assert.match(limits(32,0,0,0,"0.9.9-alpha"),/0\.9\.9-alpha inferred base forecast 90% · running 98%/);
+assert.match(limits(32,1,0,0,"0.9.9-alpha"),/AUTO SAFE.*\n.*running 90%/);
+assert.match(limits(16,0,4,0,"0.9.9-alpha"),/running 90%/);
+assert.match(limits(32,0,0,0,"0.9.7"),/running threshold unavailable/);
+assert.match(limits(64,0),/MINIMAL.*\nPreset DSP limit 80% \(inactive\).*inferred base forecast 90% · running 98%/);
+assert.match(limits(16,1),/AUTO SAFE.*\n.*running 98%/);
+assert.match(limits(32,1),/AUTO SAFE.*\n.*running 90%/);
+for (const service of [4,8,12]) assert.match(limits(16,0,service),/running 90%/);
+assert.match(limits(32,0,16),/running 90%/);
+assert.match(limits(32,0,0,4),/running threshold unavailable/);
+assert.match(limits(0,0),/running threshold unavailable/);
+for (const setting of [0x50,0x52]) assert.match(limits(32,setting),/FIXED 32.*\nPreset DSP limit 80% · FIXED budget 80%/);
 assert.match(formatBluetoothReport({},device,"dma"),/unavailable/);
 view.setUint32(92,400,true);
 assert.match(formatBluetoothReport(await bluetoothDiagnostic(adaptive(136)),device,"dma"),/rounded to 0%/);

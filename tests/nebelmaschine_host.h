@@ -158,6 +158,11 @@ static int test_nebelmaschine_host(char **files)
     unsigned settings[32]={0};
     unsigned visited=0, edit_time=400;
     nebel_panel_edits(inst,settings,&visited,&edit_time);
+    // The setup pass switches from free density to tempo sync. Revisit
+    // the main controls to exercise the newly visible division too.
+    assert(inst->free_rate_field && fx_get(inst,inst->free_rate_field-1));
+    panel_effect_open(0);
+    nebel_panel_edits(inst,settings,&visited,&edit_time);
     assert((visited&((1u<<foot_source)-1))==((1u<<foot_source)-1));
     assert(visited & (1u<<foot_source));
     assert(visited & (1u<<foot_cc));
@@ -177,7 +182,7 @@ static int test_nebelmaschine_host(char **files)
         if (visited & (1u<<i)) assert(fx_get(inst,i)==settings[i]);
     assert(llfx_master_bpm(inst->value)==73);
 
-    // A claimed switch keeps the preset. Only a short Live release advances a scene.
+    // Both CHAIN and LIVE defer local contact until the hold threshold.
     live_mode=1;
     unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
     unsigned now=6000;
@@ -191,7 +196,8 @@ static int test_nebelmaschine_host(char **files)
             for (unsigned tap=0; tap<3; ++tap) {
                 live_mode=tap!=0; // exercise both preset and scene navigation
                 keys_at(key,now);
-                keys_at(key,now+=tap==2 ? 1200 : 30);
+                assert(!llfx_foot_held(inst->value,foot));
+                keys_at(key,now+=tap==1 ? 30 : 1200);
                 assert(llfx_foot_held(inst->value,foot)==(tap!=1));
                 keys_at(0,++now);
                 assert(!llfx_foot_held(inst->value,foot));

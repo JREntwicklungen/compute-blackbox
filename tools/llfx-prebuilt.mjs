@@ -23,6 +23,24 @@ export function checkInventory(modules) {
   });
 }
 
+// Match stage_firmware.py. Each LLFX minimum is a stable X.Y.Z release.
+// A prerelease of that exact version falls below the floor. Build metadata
+// has no effect on ordering.
+const number="(?:0|[1-9][0-9]*)";
+const identifier="(?:"+number+"|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";
+const release=new RegExp("^("+number+")[.]("+number+")[.]("+number+")"+
+  "(?:-("+identifier+"(?:[.]"+identifier+")*))?(?:[+][0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*)?$");
+export function meetsFirmwareMinimum(version,minimum) {
+  const match=release.exec(version);
+  if (!match) return false;
+  const floor=minimum.split(".").map(BigInt);
+  for (let i=0;i<3;i++) {
+    const current=BigInt(match[i+1]);
+    if (current!==floor[i]) return current>floor[i];
+  }
+  return !match[4];
+}
+
 function releaseRow(bytes,{license,licenseText,addedAt}) {
   const {id,version,name,category,params,layout,developer}=describeModule(bytes); // includes checkModule and CRC
   assert(id && version,"LLFX ID and version must be positive");
@@ -44,7 +62,7 @@ function releaseRow(bytes,{license,licenseText,addedAt}) {
          "Alternate GRAPH labels need the updated 0.9.6 firmware");
   const compare=new Intl.Collator("en",{numeric:true});
   const abi=bytes[5]+"."+bytes[6];
-  assert(/^\d+\.\d+\.\d+$/.test(defaultVersion) && firmware.version===defaultVersion && compare.compare(defaultVersion,minFirmware)>=0 &&
+  assert(firmware.version===defaultVersion && meetsFirmwareMinimum(defaultVersion,minFirmware) &&
          /^1\.\d+$/.test(firmware.llfxAbi) && compare.compare(firmware.llfxAbi,abi)>=0,
          "Incompatible Recommended firmware");
   return {id,version,name:libraryName(name),category:group.name,origin:"COMPUTE",panelButton:group.button,

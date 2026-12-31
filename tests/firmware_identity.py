@@ -2,18 +2,13 @@
 """Read the running firmware over fake USB and fragmented BLE in Chromium."""
 import sys
 import shutil
-import subprocess
 from playwright.sync_api import expect, sync_playwright
 from copilot_browser import EDITOR_CAPS, ORIGIN, PORTS, packed, serve
 from editor_events_browser import EventPedal
 from wireless_editor_browser import GATT
+from lib6_connection import CURRENT as default_version, PREVIOUS as previous_version, Pedal, same_lib6_update
 
 identity = b"BlackBox_975"
-default_version = subprocess.check_output(
-    ["node", "--input-type=module", "-e",
-     'import {defaultVersion} from "./web/catalog.js"; console.log(defaultVersion)'],
-    text=True,
-).strip()
 
 
 class ModernPedal(EventPedal):
@@ -38,7 +33,7 @@ class ModernPedal(EventPedal):
         return super().usb(frame)
 
 def check(browser, editor, wireless=False, version=default_version, layout="LIB5", reject=False):
-    model = ModernPedal(version, layout)
+    model = Pedal(True, True, version) if layout == "LIB6" else ModernPedal(version, layout)
     page = browser.new_page(viewport={"width": 390, "height": 850})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -49,7 +44,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         setup = GATT.replace("COMPUTE-0123", "COMPUTE").replace(
             'options.filters[0].namePrefix!=="COMPUTE-"', '!options.filters.some(f=>f.name==="COMPUTE")')
     else:
-        page.expose_function("modelWire", model.wire)
+        page.expose_function("modelWire", model.usb if layout == "LIB6" else model.wire)
         setup = PORTS.replace('name:"COMPUTE"', 'name:"Studio A"', 1).replace('name:"COMPUTE"', 'name:"Port B"')
         setup = setup.replace("window.unplug=", """
           access.inputs.set("controller",{...input,id:"controller",name:"Keys"});
@@ -77,11 +72,15 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
         page.locator("#tab-settings").click()
         assert page.locator("#diag-hwdsp").evaluate("option=>option.disabled && option.hidden")
         expect(page.locator("#firmware-details")).to_contain_text("Profile: Modern")
-        expect(page.locator("#firmware-details")).to_contain_text("Protocol ID: BlackBox_975")
+        expect(page.locator("#firmware-details")).to_contain_text(
+            "Protocol ID: BlackBox_977" if layout == "LIB6" else "Protocol ID: BlackBox_975")
+        if layout == "LIB6" and version != "0.9.6":
+            expect(page.locator("#usb-send")).to_have_value("2")
+            expect(page.locator("#usb-return")).to_have_value("1")
     else:
         expect(page.locator("#pkgver")).to_have_text("COMPUTE " + default_version)
         expect(page.locator("#firmware-details")).to_have_count(0)
-        expect(page.locator("#version-recommended")).to_be_checked()
+        expect(page.locator("#version-current")).to_be_checked()
         expect(page.locator("#advanced-options #nam-backup")).to_have_count(0)
         expect(page.locator("#basic-modules")).not_to_be_checked()
         expect(page.locator("#clean-install")).not_to_be_checked()
@@ -101,7 +100,7 @@ def check(browser, editor, wireless=False, version=default_version, layout="LIB5
 def installer_choices(browser, origin=ORIGIN, local=True):
     page_url = origin + ("/index.html" if local else "/")
     for previous in ("", "0.8.8", "0.8.6-lib6", default_version, "0.8.7-switching", "0.8.3-fix",
-                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown", "0.9.4", "0.9.5", "0.9.7"):
+                     "0.8.4-dma", "0.8.5-lib6-proxy", "unknown", "0.9.4", "0.9.5", "0.9.6", previous_version):
         query = "?version=" + previous if previous else ""
         page = browser.new_page(viewport={"width": 390 if previous else 1280, "height": 850})
         errors = []
@@ -113,24 +112,25 @@ def installer_choices(browser, origin=ORIGIN, local=True):
         basic = page.locator("#basic-modules")
         clean = page.locator("#clean-install")
         status = page.locator("#pkgver")
-        rollback = previous == "0.9.4"
-        expect(status).to_have_text("COMPUTE " + (previous if rollback or previous=="0.9.7" else default_version))
-        expect(page.locator("#recommended")).to_have_text("Rollback" if rollback else "Latest" if previous=="0.9.7" else "Recommended")
-        if rollback:
+        labels = {"0.9.4": "Rollback", "0.9.6": "Earlier version", previous_version: "Previous", default_version: "Current"}
+        expected = previous if previous in labels else default_version
+        expect(status).to_have_text("COMPUTE " + expected)
+        expect(page.locator("#version-channel")).to_have_text(labels[expected])
+        if expected not in (default_version, previous_version):
             expect(picker).to_be_hidden()
         else:
             expect(picker).to_be_visible()
             expect(picker.get_by_role("radio")).to_have_count(2)
-            expect(page.locator("#version-latest" if previous=="0.9.7" else "#version-recommended")).to_be_checked()
-            if previous in ("", "0.9.7"):
-                picker.get_by_role("radio", name="0.9.6 Recommended").check()
-                picker.get_by_role("radio", name="0.9.7 Latest").check()
-                expect(status).to_have_text("COMPUTE 0.9.7")
-                assert "version=0.9.7" in page.url
+            expect(page.locator("#version-previous" if expected==previous_version else "#version-current")).to_be_checked()
+            if previous in ("", previous_version):
+                picker.get_by_role("radio", name=default_version + " Current", exact=True).check()
+                picker.get_by_role("radio", name=previous_version + " Previous", exact=True).check()
+                expect(status).to_have_text("COMPUTE " + previous_version)
+                assert "version=" + previous_version in page.url
                 page.reload()
-                expect(page.locator("#version-latest")).to_be_checked()
-                page.locator("#version-recommended").check()
-                expect(status).to_have_text("COMPUTE 0.9.6")
+                expect(page.locator("#version-previous")).to_be_checked()
+                page.locator("#version-current").check()
+                expect(status).to_have_text("COMPUTE " + default_version)
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.endsWith('.fwsc'))")
         if not query:
             page.locator("#advanced-options summary").first.click()
@@ -158,7 +158,6 @@ if __name__ == "__main__":
         check(browser, False, version="0.8.4-dma")
         check(browser, False, version="0.8.5-lib6-proxy")
         if "--installer-only" in sys.argv:
-            from lib6_connection import same_lib6_update
             for modern in (False, True):
                 same_lib6_update(browser, modern)
             print("PASS Chromium version picker, old links, native profiles and update options")
@@ -171,5 +170,6 @@ if __name__ == "__main__":
             check(browser, True, wireless, version="0.8.3")
             check(browser, True, wireless, version="0.8.4-dma")
             check(browser, True, wireless, version="0.8.5-lib6-proxy")
-            check(browser, True, wireless, version=default_version)
+            check(browser, True, wireless, version=default_version, layout="LIB6")
+            check(browser, True, wireless, version=previous_version, layout="LIB6")
         print("PASS Chromium installer, renamed MIDI ports, editor USB and BLE firmware identity")

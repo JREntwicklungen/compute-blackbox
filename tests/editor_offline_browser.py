@@ -51,7 +51,26 @@ def run(pw, folder):
         return pw.chromium.launch_persistent_context(folder / profile, executable_path=shutil.which("chromium"),
                                                      offline=offline, viewport={"width": 390, "height": 844})
 
+    offline_sessions = []
+
     def status(page, text):
+        if text == "Offline":
+            # Chromium can reset the network state reported by the renderer
+            # on navigation, even with an offline persistent context. Keep all
+            # HTTP requests blocked and reapply the browser's network state.
+            if page.evaluate("navigator.onLine"):
+                # Wait until this navigation's worker check releases the
+                # update lock before switching the renderer offline.
+                page.wait_for_function("""states => states.includes(
+                    document.getElementById("offline-state")?.textContent)""",
+                    arg=[READY, PENDING, "Offline"])
+                page.evaluate("""() => navigator.locks.request(
+                    "compute-editors-v1:/compute-blackbox/update",()=>{})""")
+                session = page.context.new_cdp_session(page)
+                session.send("Network.overrideNetworkState", dict(
+                    offline=True, latency=0, downloadThroughput=-1, uploadThroughput=-1))
+                offline_sessions.append(session)
+            assert not page.evaluate("navigator.onLine")
         expect(page.locator("#offline-state")).to_have_text(text, timeout=30000)
 
     publish()
@@ -175,6 +194,8 @@ def run(pw, folder):
     page.locator("#tab-library").click()
     result = page.locator("#library-online").get_by_text("OFFLINE TEST", exact=True)
     expect(result).to_have_count(0)
+    for session in offline_sessions:
+        session.detach()
     blocked.clear()
     browser.set_offline(False)
     expect(result).to_have_count(1, timeout=15000)

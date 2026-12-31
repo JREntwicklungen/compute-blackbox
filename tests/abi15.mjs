@@ -64,6 +64,29 @@ for (const row of previous) {
       labels+=p.choices.length;
     }
   }
+  if (row.name==="NEBELMASCHINE") {
+    const v18=read("archive/llfx/nebelmaschine/nebelmaschine-v18.llfx");
+    const old=describeModule(v18), next=describeModule(image);
+    assert.deepEqual([old.version,next.version,next.id],[18,19,0x4e45424c]);
+    assert.deepEqual(next.params,old.params);
+    assert.deepEqual(next.layout,old.layout);
+    const pedal=new DemoPedal();
+    pedal.seed([pedal.install(v18)]);
+    const p=pedal.working, slot=p.slots[0];
+    slot.values[0]=758;
+    slot.values[1]=46; // Free DENSITY shares a knob with the stored tempo division.
+    slot.values[23]=87; // SIZE VAR crosses the first 128 bits.
+    slot.enabled=[true,false,true,false];
+    p.maps[0]=[0,1,55,0,0,0,0,0];
+    const preset=pedal.encode(p);
+    assert.deepEqual([...preset.slice(0,4)],[2,55,0,10]); // CC 55, stable bit 10
+    pedal.install(image);
+    assert.deepEqual(pedal.encode(p),preset);
+    const restored=pedal.decode(preset);
+    assert.deepEqual(restored.slots[0].values,slot.values);
+    assert.deepEqual(restored.slots[0].enabled,slot.enabled);
+    assert.deepEqual(restored.maps[0],p.maps[0]);
+  }
   if (row.name==="MIC PRE") {
     assert.equal(image[6],b[6]);
     assert.deepEqual(describeModule(image).params,describeModule(b).params);

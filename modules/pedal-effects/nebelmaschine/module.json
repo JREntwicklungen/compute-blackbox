@@ -2,7 +2,7 @@
   "audio_headroom": true,
   "id": "0x4e45424c",
   "foot_midi": true,
-  "version": 18,
+  "version": 19,
   "snapshot_bytes": 32,
   "name": "NEBELMASCHINE",
   "category": "REV",
@@ -10,7 +10,7 @@
   "sync_target": "DENSITY",
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 67596,
+  "state_bytes": 67584,
   "latency_frames": 0,
   "parameters": [
     {
