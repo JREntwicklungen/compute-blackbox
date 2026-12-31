@@ -1,0 +1,3 @@
+# EP4 early-send experiment
+Base: 64eec96f86d1d6d8bb8e6f556eba93e1d2f3c4c0 (minimal upstream NAM unlock plus opt-in diagnostics). This branch builds normal stereo audio, without DI_PROBE by default.
+Hypothesis: ready capture packets are delayed behind synchronous CPU0 ASRC, especially with NAM. Send an already-ready packet before ASRC, then run ASRC once; preserve the old path if not ready, pending, disabled or recovering. No buffer size, FIR, clock controller, DMA or NAM changes. No claim that this fixes real latency or analog noise. Readiness test checks both rates, cadence and cursor wrap, priming and recovery. Existing dry drift/replay tests unchanged. Need actual service-order tests and physical A/B before qualification. No Pages deployment.

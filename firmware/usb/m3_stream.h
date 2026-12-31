@@ -86,6 +86,18 @@ static void usb_pump_asrc(void)
 }
 #endif
 
+static void uac_send_ready_packet(void)
+{
+    unsigned n = usb_capture_packet(&usb_audio, ep4tx);
+#if defined(COMPUTE_DI_PROBE)
+    usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
+                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
+#endif
+    fm1_usb_ep4_send(ep4tx, n * 4);
+    sie_wr(S_TXCSR1, 1);
+    ++usb_audio.capture.packets;
+}
+
 static void uac_service(void)
 {
     static unsigned online, waiting;
@@ -144,6 +156,22 @@ static void uac_service(void)
         }
     }
 #if COMPUTE_WET
+    // Do not defer a ready IN packet behind the CPU0 FIR when NAM owns CPU1.
+    // Leave initial admission, re-prime, stall and insufficient-data paths
+    // unchanged. A poll can hand off at most one packet.
+    if (uac.alt && usb_capture_ready(&usb_audio)) {
+        unsigned txcsr=sie_rd(S_TXCSR1);
+        if (!(txcsr&1u)) {
+#if defined(COMPUTE_DI_PROBE)
+            usb_probe_poll(&di_probe.timing,fm1_ticks(),0);
+#endif
+            waiting=0;
+            if (txcsr&4u) ++usb_missed_in;
+            uac_send_ready_packet();
+            usb_pump_asrc();
+            return;
+        }
+    }
     usb_pump_asrc();
 #endif
     if (!uac.alt) return;
@@ -166,12 +194,5 @@ static void uac_service(void)
         usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 1);
     waiting = 0;
     if (csr & 4) ++usb_missed_in;
-    unsigned n = usb_capture_packet(&usb_audio, ep4tx);
-#if defined(COMPUTE_DI_PROBE)
-    usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
-                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
-#endif
-    fm1_usb_ep4_send(ep4tx, n * 4);
-    sie_wr(S_TXCSR1, 1);
-    ++usb_audio.capture.packets;
+    uac_send_ready_packet();
 }

@@ -34,6 +34,9 @@ void usb_clock_sample(UsbClock *c, unsigned sof, uint32_t audio_frames);
 void usb_push(UsbStream *s, const uint32_t *samples, unsigned n);
 void usb_convert(UsbStream *s, uint32_t *out, unsigned n, float ratio);
 unsigned usb_capture_packet(UsbAudio *a, uint32_t *out);
+#if COMPUTE_WET
+int usb_capture_ready(const UsbAudio *a);
+#endif
 
 #if COMPUTE_WET
 typedef struct {

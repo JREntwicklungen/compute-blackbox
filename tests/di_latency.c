@@ -60,8 +60,38 @@ static void run(int ppm, unsigned interval, int worker, int emit)
     else assert(c->overruns && high>460);
 }
 
+static void ready_peek_test(void)
+{
+    for (unsigned rate=44100;rate<=48000;rate+=3900) {
+        UsbAudio a={0};
+        UsbStream *s=&a.capture;
+        usb_stream_set(s,rate,1);
+        s->ready_prime=64;
+        for (unsigned phase=0;phase<1000;phase+=100) {
+            unsigned n=(phase+rate)/1000;
+            a.cadence=phase;
+            s->consumed=UINT32_MAX-10;
+            s->produced=s->consumed+n;
+            s->playing=1;
+            assert(usb_capture_ready(&a));
+            assert(a.cadence==phase && s->consumed==UINT32_MAX-10);
+            s->recover=1; assert(!usb_capture_ready(&a)); s->recover=0;
+            s->enabled=0; assert(!usb_capture_ready(&a)); s->enabled=1;
+            s->playing=0; assert(!usb_capture_ready(&a));
+            s->produced=s->consumed+64;
+            assert(usb_capture_ready(&a));
+            s->playing=1;
+            s->produced=s->consumed+n-1; assert(!usb_capture_ready(&a));
+            s->produced=s->consumed+n;
+            uint32_t out[USB_MAX_FRAMES];
+            assert(usb_capture_packet(&a,out)==n);
+            assert(s->produced==s->consumed && a.cadence==(phase+rate)%1000);
+        }
+    }
+}
 int main(void)
 {
+    ready_peek_test();
     DiProbe p={0};
     UsbAudio a={0};
     usb_probe_poll(&p.timing,0,0);

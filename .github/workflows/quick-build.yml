@@ -5,6 +5,7 @@ on:
     branches:
       - 'feature/nam-usb-unlock-only'
       - 'feature/usb-latency-fix'
+      - 'feature/usb-ep4-early-send'
     paths:
       - 'firmware/**'
       - 'sdk/**'
@@ -34,10 +35,10 @@ jobs:
           JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - name: Verify dry capture timing, drift and replay detection
-        if: github.ref == 'refs/heads/feature/usb-latency-fix'
+        if: github.ref == 'refs/heads/feature/usb-latency-fix' || github.ref == 'refs/heads/feature/usb-ep4-early-send'
         run: |
           sh tests/di_latency.sh
-          echo "COMPUTE_DI_PROBE=1" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF" = refs/heads/feature/usb-latency-fix ]; then echo "COMPUTE_DI_PROBE=1" >> "$GITHUB_ENV"; fi
       - name: Build both Black Box hardware profiles
         run: sh tools/build.sh m12-pair
       - name: Verify package integrity and layout

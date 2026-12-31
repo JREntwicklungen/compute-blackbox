@@ -128,6 +128,16 @@ unsigned usb_capture_packet(UsbAudio *a, uint32_t *out)
 }
 
 #if COMPUTE_WET
+// A peek only: cadence is consumed exclusively by usb_capture_packet.
+// Capture cursors are owned by TIMER5; ALNK only produces raw input.
+int usb_capture_ready(const UsbAudio *a)
+{
+    const UsbStream *s=&a->capture;
+    unsigned n=(a->cadence+s->rate)/1000;
+    unsigned fill=s->produced-s->consumed;
+    return s->enabled && !s->recover && n && fill>=n &&
+           (s->playing || fill>=s->ready_prime);
+}
 // TIMER5 owns ASRC phase in both directions. Copy just the FIR window so
 // endpoint resets and producer wraparound cannot change an in-flight job.
 void usb_prepare(UsbStream *s, UsbAsrcBlock *b, float ratio, int offload, unsigned quantum)
