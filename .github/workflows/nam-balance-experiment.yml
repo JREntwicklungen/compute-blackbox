@@ -37,6 +37,17 @@ jobs:
           for p in m12-unified m12-modern; do
             python3 tests/nam.py "$(python3 tools/build_artifacts.py build/$p)" --gain-only
           done
+      - name: Build original unlock reference
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/nam-baseline" ed86f34316ba736f79df386ae347f3c34d625a78
+          (cd "$RUNNER_TEMP/nam-baseline" && sh tools/build.sh m12-pair)
+      - name: Compare native USB workloads on both hardware profiles
+        run: |
+          status=0
+          for p in m12-unified m12-modern; do
+            python3 tests/nam_usb_balance_ab.py "$(python3 tools/build_artifacts.py "$RUNNER_TEMP/nam-baseline/build/$p")" "$(python3 tools/build_artifacts.py build/$p)" "build/nam-usb-$p" || status=1
+          done
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,5 +55,9 @@ jobs:
           path: |
             build/nam-*/**/report.json
             build/nam-*/**/output.wav
+            build/nam-usb-*/summary.json
+            build/nam-usb-*/*.log
+            build/m12-*/*.fwsc
+            build/m12-*/manifest.json
             web/modules/pedal-effects-v1/NAM-DUAL.llfx
           if-no-files-found: warn
