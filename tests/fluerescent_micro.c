@@ -22,7 +22,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *audio, unsigned frames
     Stress *s = state;
     if (s->countdown < frames) {
         const MicroTables *tables = micro_tables();
-        transport_control(&s->module, p, p[LEVEL] * (LLFX_FS * .008f));
+        transport_control(&s->module, p, level_gain(p[LEVEL]));
         sound_controls(tables, &s->module, p);
         // Hit closed before open to measure all eight voices through the tail.
         for (unsigned i = 0; i < VOICES; ++i)
@@ -149,14 +149,15 @@ static void timing(void)
     for (unsigned index = 0; index < COUNT(tables->factory_patterns); ++index) {
         const Meter *m = &tables->factory_patterns[index].meter;
         Micro s = {.transport = {.active = index, .selected = index, .swing = 100}};
-        unsigned bar_ticks = m->steps_per_bar * STEP_PHASE;
-        assert(m->steps_per_bar == m->numerator * 16u / m->denominator);
+        unsigned ticks = m->grid == THIRTY_SECOND ? STEP_PHASE / 2 : STEP_PHASE;
+        unsigned bar_ticks = m->steps_per_bar * ticks;
+        assert(bar_ticks == m->numerator * 16u * STEP_PHASE / m->denominator);
         unsigned grouped = 0;
         for (unsigned i = 0; i < COUNT(m->groups); ++i) {
-            assert(step_phase(m, grouped, 100) == grouped * STEP_PHASE);
+            assert(step_phase(m, grouped, 100) == grouped * ticks);
             grouped += m->groups[i];
         }
-        assert(grouped == m->steps_per_bar && grouped * m->bars <= MAX_STEPS);
+        assert(grouped == m->steps_per_bar && grouped <= MAX_STEPS);
         for (unsigned k = 1; k <= grouped; ++k)
             assert(step_phase(m, k, 100) > step_phase(m, k - 1, 100));
         uint64_t frames = 0;
@@ -282,7 +283,8 @@ static void library(void)
         p[BD_DECAY] = p[SD_DECAY] = 200;
         Micro a = {0}, b = {0};
         unsigned peak = 0;
-        for (unsigned i = 0; i < 2u * f->meter.steps_per_bar * f->meter.bars * 2880u; i += 16) {
+        unsigned bar_frames = f->meter.numerator * 4u * 11520u / f->meter.denominator;
+        for (unsigned i = 0; i < 2u * bar_frames * f->meter.bars; i += 16) {
             int32_t x[32] = {0}, y[32] = {0};
             llfx_process(&a, p, x, 16);
             llfx_process(&b, p, y, 8);
@@ -307,6 +309,73 @@ static void library(void)
     }
 }
 
+static void bleep(void)
+{
+    const MicroTables *tables = micro_tables();
+    const Meter *m = &tables->factory_patterns[BLEEP].meter;
+    assert(m->bars == 4 && m->steps_per_bar == 32);
+    Micro s = {.transport = {.active = BLEEP, .selected = BLEEP}};
+    unsigned kicks = 0, hats = 0, snares = 0;
+    for (unsigned i = 0; i < 128; ++i) {
+        assert(s.transport.next == s.transport.step * (STEP_PHASE / 2));
+        s.transport.phase = s.transport.next;
+        s.active = 0;
+        schedule(tables, &s);
+        // From the supplied MIDI. The close doubles repeat every six
+        // thirty-seconds and run across the bar lines.
+        assert(s.transport.bar == i / 32);
+        assert(!!(s.active & (1u << KICK)) == (!(i & 1) || i % 6 == 1));
+        assert(!!(s.active & (1u << OPEN_HAT)) == (i % 4 == 0));
+        assert(!!(s.active & (1u << SNARE)) == (i % 32 == 16));
+        if (s.active & (1u << KICK)) {
+            unsigned v = (i & 1) ? 70 : i % 8 == 4 ? 63 : 76;
+            assert(s.voice[KICK].velocity == (v + (i >= 64 ? 9 : 0)) * (1.f / 85));
+            ++kicks;
+        }
+        if (s.active & (1u << SNARE)) {
+            assert(s.voice[SNARE].velocity == (i >= 64 ? 99 : 85) * (1.f / 99));
+            ++snares;
+        }
+        if (s.active & (1u << OPEN_HAT)) {
+            assert(s.voice[OPEN_HAT].velocity == (i % 8 ? 49.f / 102 : 1.f));
+            ++hats;
+        }
+    }
+    assert(kicks == 86 && hats == 32 && snares == 4);
+    s.transport.phase = s.transport.next;
+    schedule(tables, &s);
+    assert(!s.transport.bar && s.transport.step == 1);
+}
+
+static void kick_and_level(void)
+{
+    const MicroTables *tables = micro_tables();
+    assert(level_gain(0) == 0.f && level_gain(50) == LLFX_FS * .008f * 75);
+    assert(level_gain(100) == 2 * level_gain(50));
+    for (unsigned i = 0; i < 25; ++i) {
+        float pitch = tables->semitone_ratio[i];
+        Micro s = {.kick_pitch = pitch, .kick_speed = 1.f};
+        trigger(tables, &s, KICK, 3);
+        float energy = 0.f, previous = 0.f;
+        unsigned crossings = 0;
+        for (unsigned j = 0; j < 104; ++j) {
+            float x = clave(tables, pitch, j);
+            float y = mix_voice(tables, &s, KICK);
+            // During the initial LOW ramp its phase is zero, so the
+            // difference directly measures the pitched strike in the mix.
+            if (j < 48) {
+                float error = 2 * y - tables->kick_start * (j / 48.f) - x;
+                assert(error > -.00001f && error < .00001f);
+            }
+            if (previous < 0.f && x >= 0.f) ++crossings;
+            energy += x * x;
+            previous = x;
+        }
+        assert(energy > .25f && energy < .45f && clave(tables, pitch, 104) == 0.f);
+        assert(crossings >= 9.f * pitch - 1.f && crossings <= 9.f * pitch + 1.f);
+    }
+}
+
 static void choke_and_retrigger(void)
 {
     const MicroTables *tables = micro_tables();
@@ -320,8 +389,8 @@ static void choke_and_retrigger(void)
             trigger(tables, &s, voice, 2 + i%2);
             assert(s.voice[voice].carry == before);
             assert(!s.voice[voice].age);
-            // 250 BPM, sixteenths, 200% decay. The prior tail is still live.
-            for (unsigned j = 0; j < 1440; ++j) mix_voice(tables, &s, voice);
+            // 250 BPM, thirty-seconds, 200% decay. The prior tail is still live.
+            for (unsigned j = 0; j < 720; ++j) mix_voice(tables, &s, voice);
             assert(s.active & (1u << voice));
         }
         s.active = 0;
@@ -379,7 +448,7 @@ static void render(FILE *f, Micro *s, uint8_t *p, unsigned duration)
 static void hit(FILE *f, uint8_t *p, unsigned voice, unsigned velocity, unsigned frames)
 {
     const MicroTables *tables = micro_tables();
-    Micro s = {.initialized = 1, .rng = 0xa5295ba7u, .gain = LLFX_FS * .8f};
+    Micro s = {.initialized = 1, .rng = 0xa5295ba7u, .gain = level_gain(p[LEVEL])};
     sound_controls(tables, &s, p);
     trigger(tables, &s, voice, velocity);
     render(f, &s, p, frames);
@@ -443,6 +512,8 @@ int main(int argc, char **argv)
     timing();
     autostart();
     library();
+    bleep();
+    kick_and_level();
     choke_and_retrigger();
     if (argc == 4) demos(argv + 1);
     printf("FLUERESCENT MICRO host checks passed, state %zu bytes\n", sizeof(Micro));

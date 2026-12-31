@@ -57,18 +57,18 @@ function migration(entries) {
     ...positions.map((p,i)=>({kind:"preset",version:5,id:i+1,bytes:presetFile(p)}))
   ]},true);
 }
-// The current 48-module Basic Pack uses 78 packed resource pages.
+// The current 47-module Basic Pack uses 74 packed resource pages.
 const preview=migration(files);
-assert.equal(preview.required,92);
+assert.equal(preview.required,88);
 for (let i=0;i<40;i++) assert.equal(preview.banks[0].positions[i][432],positions[i][432]);
 const old=encodeLibrary(initial,source,"LIB5").target;
 const {target,free}=convertLibrary(old,"LIB5");
-assert.equal(free,61);
+assert.equal(free,65);
 const current=readLibrary(target,"LIB6");
 assert.equal(current.banks[0].selected,35);
 assert.deepEqual(current.banks[0].positions,positions);
 assert.deepEqual(current.work.preset,positions[6]);
-assert.equal(current.files.size,48);
+assert.equal(current.files.size,47);
 for(const s of [0,1,2,3,154,163,165,186,187,188,189,190,223,230,238,239,253,254,255])
   assert.deepEqual(initial.subarray(s*4096,s*4096+4096),target.subarray(s*4096,s*4096+4096));
 const checkC=(image)=>{
@@ -114,16 +114,16 @@ for(const [off,v] of [[429,255],[425,255],[430,7],[435,2]]) {
 }
 const other={name:"LIVE 2",uid:3,index:4,selected:5,positions:positions.map((p,i)=>i%5===0?p:null)};
 const more=encodeLibrary(target,{...current,banks:[...current.banks,other]},"LIB6");
-assert.equal(more.free,59);checkC(more.target);
+assert.equal(more.free,63);checkC(more.target);
 const chosen=readLibrary(convertLibrary(more.target,"LIB6",3).target,"LIB5");
 assert.deepEqual(chosen.banks[0].positions,other.positions);assert.equal(chosen.work,null);
 assert.equal(chosen.banks[0].selected,5);
 const full={...current,banks:Array.from({length:8},(_,i)=>({...source.banks[0],uid:i+1,index:i,name:i?"BANK"+i:"DEFAULT"}))};
 const all=encodeLibrary(initial,full,"LIB6");
-assert.equal(all.free,5);
+assert.equal(all.free,9);
 assert.throws(()=>checkC(all.target),/Cannot place/);
 const upgraded=encodeLibrary(initial,source,"LIB6",1,true);
-assert.equal(upgraded.free,55);
+assert.equal(upgraded.free,59);
 console.log("ABI 1.6 Basic Pack + 40 positions:",upgraded.free,"free pages");
 checkC(upgraded.target);
 const priorPack=basic("web/compat/abi14/");
@@ -137,4 +137,4 @@ assert.throws(()=>readLibrary(broken,"LIB6"));
 const damaged=target.slice();damaged[4096*pages6[current.owners.indexOf(254)]+170]^=1;
 assert.throws(()=>readLibrary(damaged,"LIB6"));
 write("build/host/lib6.nor",target);
-console.log("PASS LIB5 ↔ LIB6, 48 Basic, 40 presets, working, protected, sparse, full, selected bank, bad CRC");
+console.log("PASS LIB5 ↔ LIB6, 47 Basic, 40 presets, working, protected, sparse, full, selected bank, bad CRC");

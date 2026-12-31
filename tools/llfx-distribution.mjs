@@ -20,7 +20,7 @@ const selection = json("tools/basic-pack.json");
 assert.equal(catalog.format, 1);
 checkPrebuilt(catalog.modules);
 assert.equal(selection.format, 1);
-assert.equal(selection.modules.length, 48, "Basic Pack requires 48 approved IDs");
+assert.equal(selection.modules.length, 47, "Basic Pack requires 47 approved IDs");
 const byId = new Map(catalog.modules.map(row => [row.id, row]));
 assert.equal(byId.size, catalog.modules.length);
 assert.deepEqual(new Set(selection.modules.map(row => row.id)).size, selection.modules.length);
@@ -92,6 +92,10 @@ const stockRevision = "stock-" + sha256(expected.get("web/stock.js")).slice(0,12
 versionImport("web/installer.js", "stock.js", stockRevision);
 const installerRevision = "installer-" + sha256(expected.get("web/installer.js")).slice(0,12);
 versionImport("web/index.html", "installer.js", installerRevision);
+const countLabel = /(?<=Install Basic Pack <small>\()\d+(?= native effects,)/;
+const installer = expected.get("web/index.html");
+assert.match(installer, countLabel);
+expected.set("web/index.html", installer.replace(countLabel, String(modules.length)));
 
 const prefix = "pedal-effects-v1/";
 const sums = catalog.modules.filter(row => row.file.startsWith(prefix))

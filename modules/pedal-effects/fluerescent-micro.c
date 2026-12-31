@@ -13,12 +13,13 @@ static inline uint16_t llfx_recall_seq(const uint8_t *p)
 
 enum { KICK, SNARE, PERC, LOW_TOM, HIGH_TOM, CLOSED_HAT, OPEN_HAT, CRASH, VOICES };
 enum { DRUM_RATE = 24000, STEP_PHASE = LLFX_SAMPLE_RATE * 60 / 4, MAX_STEPS = 40 };
+enum { STRAIGHT, TRIPLET, THIRTY_SECOND };
 enum { KICK_MODES = 6, SNARE_MODES = 4, SNARE_BANDS = 4, PULSES = 4, RETRIGGER = 24 };
 enum { SNARE_NOISE_END = DRUM_RATE * 75 / 1000 };
 enum { PATTERN, START_STOP, SWING, LEVEL, BD_PITCH, BD_DECAY, SD_PITCH, SD_DECAY, BUTTON, PREV_BEAT, NEXT_BEAT, AUTOSTART };
 
 typedef struct {
-    uint8_t numerator, denominator, bars, triplet, steps_per_bar, groups[5];
+    uint8_t numerator, denominator, bars, grid, steps_per_bar, groups[5];
 } Meter;
 
 typedef struct {
@@ -67,7 +68,7 @@ static inline const MicroTables *micro_tables(void) { return &micro_data; }
 enum { PERC_START = 42 };
 
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
-enum { PATTERNS = COUNT(((const MicroTables *)0)->factory_patterns), JAZZ_SWING = 14 - 1 };
+enum { PATTERNS = COUNT(((const MicroTables *)0)->factory_patterns), BLEEP = 11 - 1, JAZZ_SWING = 14 - 1 };
 _Static_assert(PATTERNS == 30, "factory selector size");
 
 typedef struct {
@@ -87,7 +88,7 @@ typedef struct {
 
 typedef struct {
     Envelope envelope;
-    float phase, bend1, bend2;
+    float phase, bend1, bend2, low;
 } Kick;
 
 typedef struct {
@@ -130,7 +131,7 @@ typedef struct {
     Tom tom[2];
     Cymbal cymbal[3];
     uint32_t rng;
-    unsigned active, half;
+    uint16_t active, half;
     uint8_t initialized, running, contacts, presses, cancel, button, pattern_value;
     uint8_t kick_decay, snare_decay, snare_pitch;
     float kick_speed, snare_speed, kick_pitch, gain, previous;
@@ -187,29 +188,30 @@ INLINE float envelope_value(const float *a, const float *b, unsigned i, float t)
     return a[i] + (b[i] - a[i]) * t;
 }
 
+// HIGH is the short pitched strike from KICK V2. Only the integrated bend
+// is transposed. Its envelope always runs at wall-clock speed, even at long BD DECAY.
+INLINE float clave(const MicroTables *tables, float pitch, unsigned age)
+{
+    if (age >= 104) return 0.f;
+    const float *a = tables->clave[age >> 2];
+    const float *b = tables->clave[(age >> 2) + 1];
+    float t = (age & 3) * .25f;
+    // Q27 cycles leaves space for the full bend at +12 st before wrapping.
+    uint32_t phase = ((uint32_t)(envelope_value(a, b, 0, t) * pitch) << 5) + 667138000u;
+    float gain = envelope_value(a, b, 1, t);
+    return gain * (sine(tables, phase) - .1024f * sine(tables, 2u * phase + 1796330000u));
+}
+
 static float kick_sample(const MicroTables *tables, Micro *s, unsigned age)
 {
     Kick *k = &s->kick;
-    const float *a = tables->kick_gain[k->envelope.segment];
-    const float *b = tables->kick_gain[k->envelope.segment + 1];
-    uint32_t phase = phase_word(k->phase);
-    float sin_prev = 0.f, cos_prev = 1.f;
-    float sin_n = sine(tables, phase), cos_n = sine(tables, phase + 0x40000000u);
-    float twice_cos = 2.f * cos_n;
-    float y = 0.f;
-    for (unsigned i = 0; i < KICK_MODES * 2; i += 2) {
-        float re = envelope_value(a, b, i, k->envelope.fraction);
-        float im = envelope_value(a, b, i + 1, k->envelope.fraction);
-        y += re * sin_n + im * cos_n;
-        // All six partials share the same phase trajectory.
-        float sin_next = twice_cos * sin_n - sin_prev;
-        float cos_next = twice_cos * cos_n - cos_prev;
-        sin_prev = sin_n;
-        cos_prev = cos_n;
-        sin_n = sin_next;
-        cos_n = cos_next;
-    }
-    if (age >= 48) {
+    // LOW has no partial above 2.21 kHz even at +12 st. Compute its
+    // quadrature sum at 12 kHz and interpolate, keeping the bend and
+    // envelope clocks at 24 kHz. HIGH always runs at the full drum rate.
+    float y = k->low;
+    if (age < 48)
+        y = tables->kick_start * k->envelope.fraction;
+    else {
         k->phase = wrap1(k->phase + s->kick_pitch * (38.f + k->bend1 + k->bend2) / DRUM_RATE);
         k->bend1 *= .99638486f;
         k->bend2 *= .93278202f;
@@ -217,21 +219,40 @@ static float kick_sample(const MicroTables *tables, Micro *s, unsigned age)
     if (!envelope_advance(&k->envelope, tables->kick_points, COUNT(tables->kick_points),
                           age < 144 ? 1.f : s->kick_speed))
         s->active &= ~(1u << KICK);
-    return y * .50f;
+    if (age >= 48 && (age & 1) && (s->active & (1u << KICK))) {
+        const float *a = tables->kick_gain[k->envelope.segment];
+        const float *b = tables->kick_gain[k->envelope.segment + 1];
+        uint32_t phase = phase_word(k->phase);
+        float sn = sine(tables, phase), cs = sine(tables, phase + 0x40000000u);
+        // Clenshaw evaluation shares the recurrence across all six partials.
+        float r1 = 0.f, r2 = 0.f, i1 = 0.f, i2 = 0.f;
+        for (int j = 2 * KICK_MODES - 2; j >= 0; j -= 2) {
+            float r = envelope_value(a, b, j, k->envelope.fraction) + 2.f * cs * r1 - r2;
+            float im = envelope_value(a, b, j + 1, k->envelope.fraction) + 2.f * cs * i1 - i2;
+            r2 = r1;
+            r1 = r;
+            i2 = i1;
+            i1 = im;
+        }
+        k->low = sn * r1 + cs * i1 - i2;
+        y = .5f * (y + k->low);
+    }
+    return (y + clave(tables, s->kick_pitch, age)) * .50f;
 }
 
-INLINE float pulse_sample(const MicroTables *tables, PulseState *state, const Pulse *pulse, unsigned age)
+// Snare pulses have zero frequency. Only the percussion model needs a carrier.
+INLINE float pulse_sample(const MicroTables *tables, PulseState *state, const Pulse *pulse, unsigned age, unsigned tonal)
 {
     if (age < pulse->start || age >= pulse->end) return 0.f;
     if (age == pulse->start) {
         state->gain = pulse->gain;
         state->ratio = pulse->ratio;
-        state->phase = pulse->phase;
+        if (tonal) state->phase = pulse->phase;
     }
     float gain = state->gain;
     state->gain *= state->ratio;
     state->ratio *= pulse->acceleration;
-    if (!pulse->increment) return gain * pulse->cosine;
+    if (!tonal || !pulse->increment) return gain * pulse->cosine;
     uint32_t phase = state->phase;
     state->phase += pulse->increment;
     return gain * (pulse->cosine * sine(tables, phase + 0x40000000u) + pulse->sine * sine(tables, phase));
@@ -257,7 +278,7 @@ static float snare_sample(const MicroTables *tables, Micro *s, unsigned age)
     if (age < 128) {
         float attack = 0.f;
         for (unsigned i = 0; i < PULSES; ++i)
-            attack += pulse_sample(tables, &sd->pulse[i], &tables->snare_pulses[i], age);
+            attack += pulse_sample(tables, &sd->pulse[i], &tables->snare_pulses[i], age, 0);
         y += attack * (age < 5 ? (float)age * .2f : 1.f);
     }
     if (!envelope_advance(&sd->envelope, tables->snare_points, COUNT(tables->snare_points),
@@ -287,7 +308,7 @@ static float perc_sample(const MicroTables *tables, Micro *s, unsigned age)
     if (age < 104) {
         float attack = 0.f;
         for (unsigned i = 0; i < PULSES; ++i)
-            attack += pulse_sample(tables, &p->pulse[i], &tables->perc_pulses[i], age);
+            attack += pulse_sample(tables, &p->pulse[i], &tables->perc_pulses[i], age, 1);
         y += attack * (age < 15 ? (float)age * (1.f / 15) : 1.f);
     }
     if (!envelope_advance(&p->envelope, tables->perc_points, COUNT(tables->perc_points), 1.f))
@@ -300,7 +321,7 @@ INLINE float fade_in(unsigned age)
     return age < RETRIGGER ? (float)age * (1.f / RETRIGGER) : 1.f;
 }
 
-static float tom_sample(const MicroTables *tables, Micro *s, unsigned voice, unsigned age)
+static __attribute__((noinline)) float tom_sample(const MicroTables *tables, Micro *s, unsigned voice, unsigned age)
 {
     Tom *t = &s->tom[voice - LOW_TOM];
     float y = sine(tables, t->phase) * t->energy;
@@ -329,16 +350,27 @@ static float cymbal_sample(const MicroTables *tables, Micro *s, unsigned voice, 
     return noise * amp * fade_in(age);
 }
 
-static void trigger(const MicroTables *tables, Micro *s, unsigned voice, unsigned velocity)
+static __attribute__((noinline)) void trigger(const MicroTables *tables, Micro *s, unsigned voice, unsigned velocity)
 {
     Voice *v = &s->voice[voice];
     v->carry = s->active & (1u << voice) ? v->last : 0.f;
     v->velocity = tables->velocities[velocity];
+    // Retain the MIDI dynamics across the two halves of Bleep.
+    if (s->transport.active == BLEEP) {
+        unsigned half = s->transport.bar >> 1;
+        if (voice == KICK)
+            v->velocity = (tables->bleep_bd[velocity] + 9 * half) * (1.f / 85);
+        else if (voice == SNARE)
+            v->velocity = (85 + 14 * half) * (1.f / 99);
+        else if (voice == OPEN_HAT)
+            v->velocity = velocity == 3 ? 1.f : 49.f / 102;
+    }
     v->age = 0;
     s->active |= 1u << voice;
     switch (voice) {
     case KICK:
         s->kick.envelope = (Envelope){0};
+        s->kick.low = tables->kick_start;
         s->kick.phase = 0;
         s->kick.bend1 = 66.075012f;
         s->kick.bend2 = 80.f;
@@ -382,18 +414,23 @@ static void trigger(const MicroTables *tables, Micro *s, unsigned voice, unsigne
 
 static uint32_t step_phase(const Meter *m, unsigned step, unsigned swing)
 {
+    if (m->grid == THIRTY_SECOND) {
+        // Interpolate the new subdivisions between swung sixteenths.
+        unsigned delay = (step & 1) ? 1 : (step & 2);
+        return step * (STEP_PHASE / 2) + delay * swing * (STEP_PHASE / 400);
+    }
     if (step == m->steps_per_bar) return step * STEP_PHASE;
     unsigned offset = step, i = 0;
     while (m->groups[i] && offset >= m->groups[i]) offset -= m->groups[i++];
     unsigned group = m->groups[i];
     uint32_t phase = step * STEP_PHASE;
-    if (m->triplet) {
+    if (m->grid == TRIPLET) {
         unsigned part = offset & 3;
         phase += (part == 3 ? 1 : part) * (STEP_PHASE / 3);
     }
     // Delay only the second sixteenth of a complete pair within a grouping.
     if ((offset & 1) && offset < group)
-        phase += swing * (m->triplet ? STEP_PHASE / 800 : STEP_PHASE / 200);
+        phase += swing * (m->grid == TRIPLET ? STEP_PHASE / 800 : STEP_PHASE / 200);
     return phase;
 }
 
@@ -443,12 +480,17 @@ static float drum_sample(const MicroTables *tables, Micro *s)
 {
     float sum = mix_voice(tables, s, KICK);
     sum += mix_voice(tables, s, SNARE);
-    sum += mix_voice(tables, s, PERC);
-    sum += mix_voice(tables, s, LOW_TOM);
-    sum += mix_voice(tables, s, HIGH_TOM);
-    sum += mix_voice(tables, s, CLOSED_HAT);
-    sum += mix_voice(tables, s, OPEN_HAT);
-    sum += mix_voice(tables, s, CRASH);
+    if (s->active & ((1u << PERC) | (1u << LOW_TOM) | (1u << HIGH_TOM))) {
+        sum += mix_voice(tables, s, PERC);
+        sum += mix_voice(tables, s, LOW_TOM);
+        sum += mix_voice(tables, s, HIGH_TOM);
+    }
+    // Visit only active cymbals, in voice order. Keep one filter kernel in XIP.
+    unsigned cymbals = s->active >> CLOSED_HAT;
+    while (cymbals) {
+        sum += mix_voice(tables, s, CLOSED_HAT + __builtin_ctz(cymbals));
+        cymbals &= cymbals - 1;
+    }
     return sum;
 }
 
@@ -515,10 +557,16 @@ static void sound_controls(const MicroTables *tables, Micro *s, const uint8_t *p
     }
 }
 
+INLINE float level_gain(unsigned level)
+{
+    // LEVEL 50 = 0.6 FS (previously 75), with another 6 dB above it.
+    return level * (LLFX_FS * .012f);
+}
+
 void llfx_process(void *state, const uint8_t *p, int32_t *stereo, unsigned frames)
 {
     Micro *s = state;
-    float level = p[LEVEL] * (LLFX_FS * .008f);
+    float level = level_gain(p[LEVEL]);
     transport_control(s, p, level);
     if (!s->running && !s->active && s->previous == 0.f) {
         s->gain = level;

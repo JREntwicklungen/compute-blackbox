@@ -24,7 +24,7 @@ Install COMPUTE, move between supported firmware versions, return to the origina
 
 ### Install COMPUTE
 
-Click **Install COMPUTE**. Installing from stock erases factory sounds and settings. Select a private backup folder, confirm once and keep power and USB connected. The installer creates LIB6 with the DEFAULT bank. **Install Basic Pack** adds 48 effects after restart.
+Click **Install COMPUTE**. Installing from stock erases factory sounds and settings. Select a private backup folder, confirm once and keep power and USB connected. The installer creates LIB6 with the DEFAULT bank. **Install Basic Pack** adds 47 effects after restart.
 
 Leave Basic Pack and Clean install off to keep data during a compatible update. An existing [LIB5 library](PRESET-BANK.md) is backed up and converted separately.
 
