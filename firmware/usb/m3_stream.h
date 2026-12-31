@@ -2,11 +2,24 @@
 // EP4 handling adapted from felucca-bsp usb.c, copyright (C) 2026
 // Leo Kuroshita (@kurogedelic), Hügelton Instruments, and Kerem Kilic.
 // EP4 DMA buffers and CSR handshakes follow the pinned Black Box BSP.
-#if COMPUTE_WET
 #if defined(COMPUTE_DI_PROBE)
 #include "replay_probe.h"
 static DiProbe di_probe;
 #endif
+static void usb_submit_capture(unsigned csr)
+{
+    if (csr & 4) ++usb_missed_in;
+    unsigned n = usb_capture_packet(&usb_audio, ep4tx);
+#if defined(COMPUTE_DI_PROBE)
+    usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
+                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
+#endif
+    fm1_usb_ep4_send(ep4tx, n * 4);
+    sie_wr(S_TXCSR1, 1);
+    ++usb_audio.capture.packets;
+}
+
+#if COMPUTE_WET
 // TIMER5 owns ASRC input and publishes results. CPU1 never touches a stream, an
 // endpoint register, or ALNK memory. Each bank carries its own stream epoch.
 static struct {
@@ -40,7 +53,7 @@ static int usb_worker_available(void)
     return !wet.owner && !wet.inflight && worker_online() && !worker_busy();
 }
 
-static void usb_pump_asrc(void)
+static int usb_service_asrc(int allow_tx)
 {
     // Discard queued samples and any old worker result after a real XRUN.
     if (usb_audio.capture.recover)
@@ -49,7 +62,7 @@ static void usb_pump_asrc(void)
         usb_stream_set(&usb_audio.playback, usb_audio.playback.rate, usb_audio.playback.enabled);
     if (usb_batch.inflight) {
         worker_sync();
-        if (!usb_batch.done && worker_busy()) return;
+        if (!usb_batch.done && worker_busy()) return 0;
         worker_sync();
         // If the worker was retired mid-job, its immutable window can be retried.
         if (!usb_batch.done) usb_render_batch(0);
@@ -57,20 +70,35 @@ static void usb_pump_asrc(void)
         usb_batch.inflight = 0;
     }
 
-    if (adaptive_busy || !m3_available()) return;
-    if (!usb_audio.capture.enabled && !usb_audio.playback.enabled) return;
+    if (adaptive_busy || !m3_available()) return 0;
+    if (!usb_audio.capture.enabled && !usb_audio.playback.enabled) return 0;
+    // A full capture queue would make usb_prepare a no-op this poll.
+    // Arm IN before playback filtering, without pulling a refill forward.
+    UsbStream *c=&usb_audio.capture;
+    int sent=0;
+    if (allow_tx && usb_audio.playback.enabled && c->enabled && c->playing && !c->recover &&
+        c->produced-c->consumed>=USB_READY_TARGET) {
+        unsigned csr=sie_rd(S_TXCSR1);
+        if (!(csr&1u)) {
+#if defined(COMPUTE_DI_PROBE)
+            usb_probe_poll(&di_probe.timing,fm1_ticks(),0);
+#endif
+            usb_submit_capture(csr);
+            sent=1;
+        }
+    }
     int offload = usb_worker_available();
     usb_batch.capture.count = usb_batch.playback.count = 0;
-    if (usb_audio.capture.enabled)
+    if (!sent && usb_audio.capture.enabled)
         usb_prepare(&usb_audio.capture, &usb_batch.capture, usb_audio.clock.core_hz / usb_audio.capture.rate,
                     offload, 48);
     if (usb_audio.playback.enabled)
         usb_prepare(&usb_audio.playback, &usb_batch.playback, usb_audio.playback.rate / usb_audio.clock.core_hz,
                     offload, dma.mode->frames);
-    if (!(usb_batch.capture.count || usb_batch.playback.count)) return;
+    if (!(usb_batch.capture.count || usb_batch.playback.count)) return sent;
     if (!offload) {
         usb_finish_batch();
-        return;
+        return sent;
     }
     usb_batch.done = 0;
     // Serialize mailbox submission with the higher-priority ALNK dispatcher.
@@ -83,6 +111,12 @@ static void usb_pump_asrc(void)
         usb_render_batch(0);
         usb_finish_batch();
     }
+    return sent;
+}
+
+static inline void usb_pump_asrc(void)
+{
+    (void)usb_service_asrc(0);
 }
 #endif
 
@@ -144,7 +178,10 @@ static void uac_service(void)
         }
     }
 #if COMPUTE_WET
-    usb_pump_asrc();
+    if (usb_service_asrc(uac.alt)) {
+        waiting=0;
+        return;
+    }
 #endif
     if (!uac.alt) return;
     unsigned csr = sie_rd(S_TXCSR1);
@@ -165,13 +202,5 @@ static void uac_service(void)
     if (!usb_audio.capture.enabled)
         usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 1);
     waiting = 0;
-    if (csr & 4) ++usb_missed_in;
-    unsigned n = usb_capture_packet(&usb_audio, ep4tx);
-#if defined(COMPUTE_DI_PROBE)
-    usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
-                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
-#endif
-    fm1_usb_ep4_send(ep4tx, n * 4);
-    sie_wr(S_TXCSR1, 1);
-    ++usb_audio.capture.packets;
+    usb_submit_capture(csr);
 }
