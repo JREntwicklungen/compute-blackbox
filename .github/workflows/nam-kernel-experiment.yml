@@ -33,6 +33,17 @@ jobs:
           mkdir -p build/nam-reference
           git show ed86f34316ba736f79df386ae347f3c34d625a78:web/modules/pedal-effects-v1/NAM-DUAL.llfx > build/nam-reference/NAM-DUAL.llfx
           make -B nam
+          # Pin the freshly built candidate inside this isolated CI checkout.
+          # The production SHA guard remains active and is not changed in git.
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          p=pathlib.Path("web/nam.js")
+          digest=hashlib.sha256(pathlib.Path("web/modules/pedal-effects-v1/NAM-DUAL.llfx").read_bytes()).hexdigest()
+          s,n=re.subn(r'const FACTORY_HASH="[0-9a-f]{64}";', 'const FACTORY_HASH="'+digest+'";',p.read_text())
+          assert n==1
+          p.write_text(s)
+          print("Candidate NAM SHA256:",digest)
+          PY
           for p in m12-unified m12-modern; do
             python3 tests/nam_ab.py "$(python3 tools/build_artifacts.py build/$p)" build/nam-reference/NAM-DUAL.llfx
             python3 tests/nam.py "$(python3 tools/build_artifacts.py build/$p)" --gain-only

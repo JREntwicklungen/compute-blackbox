@@ -32,7 +32,7 @@ def render(folder, firmware, image, dma, label):
     start = len(samples) - 8*report["after"]["nam_lane.jobs"]
     assert 512 <= start < 1024 and start % dma == 0, start
     # The scene transition includes the host crossfade from the dry route.
-    return samples[start:]
+    return samples[start:], report
 
 
 def main():
@@ -49,12 +49,24 @@ def main():
         block = (57813, -22316, 817390, -330095, 0, 83042, -580238, 38146)
         w.writeframes(b"".join(v.to_bytes(3, "little", signed=True) for v in block)*768)
     for dma in (8, 16):
-        old = render(folder, args.firmware.resolve(), args.previous.resolve(), dma, "old")
-        new = render(folder, args.firmware.resolve(), args.current.resolve(), dma, "new")
+        old, old_report = render(folder, args.firmware.resolve(), args.previous.resolve(), dma, "old")
+        new, new_report = render(folder, args.firmware.resolve(), args.current.resolve(), dma, "new")
         count = min(len(old), len(new))
         assert count >= 5120 and any(old[2*dma:2*dma+128])
         assert new[:count] == old[:count], next(i for i in range(count) if old[i] != new[i])
         print(f"PASS DMA{dma}, {count} identical frames from activation", flush=True)
+        for label, r in (("baseline", old_report), ("candidate", new_report)):
+            jobs=r["after"]["nam_lane.jobs"]-r["before"]["nam_lane.jobs"]
+            assert jobs>0
+            print("NAM PERFORMANCE",json.dumps({
+                "dma":dma, "image":label, "jobs":jobs,
+                "cpu0_irq":r["cpu0_irq_percent"],
+                "cpu1_active":r.get("cpu1_outside_dispatcher_percent"),
+                "irq_peak":r["irq_peak_us"], "slack":r["minimum_slack_us"],
+                "llfx_sampled_us_per_job":sum(
+                    f["sampled_us"] for core in r["profile"] for f in core
+                    if f["function"]=="LLFX/"+args.current.name)/jobs
+            }),flush=True)
 
 
 if __name__ == "__main__":
