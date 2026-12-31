@@ -1,0 +1,118 @@
+name: Publish package-checked EP4 early-send hardware-test installer
+on:
+  push:
+    branches: ['feature/usb-ep4-early-send']
+    paths: ['.github/workflows/usb-ep4-early-send-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: custom-pages
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/feature/usb-ep4-early-send'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 474c3d9ff6ab0335e418f94d6bb4f0915844264f
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned native toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build and verify exact package-checked EP4 early-send revision
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "474c3d9ff6ab0335e418f94d6bb4f0915844264f"
+          unset COMPUTE_DI_PROBE
+          sh tests/di_latency.sh
+          sh tools/build.sh m12-pair
+          python3 tests/package.py build/m12-unified
+          python3 tests/package.py build/m12-modern
+          python3 - <<'PY'
+          import hashlib, json, os, re, shutil
+          from pathlib import Path
+          web = Path("web")
+          version = re.search(r'#define COMPUTE_VERSION "([^"]+)"', Path("firmware/core/version.h").read_text())[1]
+          assert version == "0.9.7", "Update the custom channel configuration for a new firmware version"
+          packages = []
+          common = None
+          dest = web / "firmware" / version
+          for target, profile in (("m12-unified", "Legacy"), ("m12-modern", "Modern")):
+              folder = Path("build") / target
+              meta = json.loads((folder / "manifest.json").read_bytes())
+              entry, = meta.pop("packages")
+              assert entry["profile"] == profile and meta["version"] == version
+              assert re.fullmatch(r"[0-9a-f]{12,40}", meta["build"])
+              assert common is None or common == meta
+              common = meta
+              data = (folder / entry["file"]).read_bytes()
+              assert len(data) == entry["size"] and hashlib.sha256(data).hexdigest() == entry["sha256"]
+              entry["file"] = Path(entry["file"]).stem + "-" + common["build"] + ".fwsc"
+              (dest / entry["file"]).write_bytes(data)
+              packages.append(entry)
+          common["label"] = "COMPUTE " + version + " - JRE Custom Experimental EP4 Early Send " + common["build"]
+          manifest = (json.dumps(dict(common, packages=packages), indent=2) + "\n").encode()
+          (dest / "manifest.json").write_bytes(manifest)
+          digest = hashlib.sha256(manifest).hexdigest()
+          catalog = web / "catalog.js"
+          source = catalog.read_text()
+          source, n = re.subn(r'  release\("0\.9\.7", "[0-9a-f]{64}"\),', '  release("0.9.7", "' + digest + '"),', source)
+          assert n == 1
+          catalog.write_text(source)
+          page = web / "index.html"
+          html = page.read_text().replace(" Latest</span>", " EP4 Early Send (Experimental)</span>")
+          html = html.replace('<body class="installer-page"><main class="wrap">', '<body class="installer-page"><main class="wrap"><p style="padding:12px;border:1px solid currentColor">JRE Custom experimental firmware: EP4 Early Send: original NAM unlock plus early handoff of ready USB capture packets before ASRC. Normal stereo, no diagnostic signal on right. Regression and package checks passed; hardware stability is unverified. No DI/WET or Flex changes. Back up presets before flashing. Recommended is original COMPUTE 0.9.6. <a href="./editor.html">Custom Sound Editor</a> | <a href="https://alexknip-volgastimme.github.io/compute-blackbox/">Original installer</a></p>')
+          page.write_text(html)
+          # Custom builds must not send installation events to upstream.
+          telemetry = web / "telemetry.js"
+          code = telemetry.read_text()
+          code, n = re.subn(r'function enabled\(\) \{.*?\n\}', 'function enabled() { return false; }', code, count=1, flags=re.S)
+          assert n == 1
+          telemetry.write_text(code)
+          # Keep the upstream's withdrawn image out of the public distribution.
+          shutil.rmtree(web / "firmware" / "0.9.5", ignore_errors=True)
+          PY
+          node tools/llfx-distribution.mjs --refresh
+          node tools/llfx-distribution.mjs
+          node tools/editor-offline.mjs web
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readFile} from "node:fs/promises";
+          import {loadBuild, defaultVersion} from "./web/catalog.js";
+          globalThis.fetch = async path => new Response(await readFile(new URL(path, new URL("./web/", import.meta.url))));
+          assert.equal(defaultVersion, "0.9.6");
+          for (const modern of [false,true]) {
+            const custom = await loadBuild("0.9.7", modern);
+            assert.match(custom.label, /JRE Custom Experimental/);
+            await loadBuild(defaultVersion, modern);
+            await loadBuild("0.9.4", modern);
+            const factory = await loadBuild("0.9.7", null);
+            assert.equal((await factory.packageFor(modern)).sha256, custom.sha256);
+          }
+          JS
+          touch web/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    needs: stage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish explicitly experimental hardware-test installer
+        id: deployment
+        uses: actions/deploy-pages@v4
