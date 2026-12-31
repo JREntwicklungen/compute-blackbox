@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - 'feature/nam-usb-unlock-only'
+      - 'feature/usb-latency-fix'
     paths:
       - 'firmware/**'
       - 'sdk/**'
       - 'third_party/**'
       - 'tools/**'
+      - 'tests/di_*'
       - '.github/workflows/quick-build.yml'
 
 permissions:
@@ -31,6 +33,11 @@ jobs:
         run: |
           JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Verify dry capture timing, drift and replay detection
+        if: github.ref == 'refs/heads/feature/usb-latency-fix'
+        run: |
+          sh tests/di_latency.sh
+          echo "COMPUTE_DI_PROBE=1" >> "$GITHUB_ENV"
       - name: Build both Black Box hardware profiles
         run: sh tools/build.sh m12-pair
       - name: Verify package integrity and layout
@@ -45,10 +52,17 @@ jobs:
             cp build/"$profile"/*.fwsc build/"$profile"/manifest.json quick-build/"$board"/
           done
           printf 'Diagnostic NAM USB unlock only. Commit: %s\nOriginal upstream firmware with NAM USB hard refusal removed. No DI/WET or Flex changes. Experimental; risk of audio dropout. Lower monitoring volume and retain rollback firmware.\n' "$GITHUB_SHA" > quick-build/README.txt
+          if [ "${COMPUTE_DI_PROBE:-0}" = 1 ]; then
+            for profile in m12-unified m12-modern; do
+              grep -q '^#define COMPUTE_DI_PROBE 1' "build/$profile/build_id.h"
+              python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["build"]==sys.argv[2]' "build/$profile/manifest.json" "da17${GITHUB_SHA:0:8}"
+            done
+            echo "DI timing da17${GITHUB_SHA:0:8}. Experimental. Never monitor, return or reamp USB R. Original DI on L. Back up before installing." > quick-build/README.txt
+          fi
           (cd quick-build && sha256sum */*.fwsc */manifest.json > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: experimental-firmware-${{ github.sha }}
+          name: ${{ github.ref == 'refs/heads/feature/usb-latency-fix' && 'DI-PROBE-NO-RIGHT-MONITOR' || 'experimental-firmware' }}-${{ github.sha }}
           path: quick-build/
           if-no-files-found: error
           retention-days: 14

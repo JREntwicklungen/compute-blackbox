@@ -3,6 +3,10 @@
 // Leo Kuroshita (@kurogedelic), Hügelton Instruments, and Kerem Kilic.
 // EP4 DMA buffers and CSR handshakes follow the pinned Black Box BSP.
 #if COMPUTE_WET
+#if defined(COMPUTE_DI_PROBE)
+#include "replay_probe.h"
+static DiProbe di_probe;
+#endif
 // TIMER5 owns ASRC input and publishes results. CPU1 never touches a stream, an
 // endpoint register, or ALNK memory. Each bank carries its own stream epoch.
 static struct {
@@ -116,6 +120,9 @@ static void uac_service(void)
         usb_audio.clock.anchored = 0;
         waiting = 0;
     }
+#if defined(COMPUTE_DI_PROBE)
+    if (!live || !uac.alt) di_probe=(DiProbe){0};
+#endif
     if (!live || !(uac.alt || uo.alt)) return;
     sie_wr(S_INDEX, 4);
     if (uo.alt) {
@@ -141,6 +148,9 @@ static void uac_service(void)
 #endif
     if (!uac.alt) return;
     unsigned csr = sie_rd(S_TXCSR1);
+#if defined(COMPUTE_DI_PROBE)
+    usb_probe_poll(&di_probe.timing,fm1_ticks(),csr&1u);
+#endif
     if (csr & 1) {
         if (waiting < 40 && ++waiting == 40) {
             usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 0);
@@ -157,6 +167,10 @@ static void uac_service(void)
     waiting = 0;
     if (csr & 4) ++usb_missed_in;
     unsigned n = usb_capture_packet(&usb_audio, ep4tx);
+#if defined(COMPUTE_DI_PROBE)
+    usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
+                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
+#endif
     fm1_usb_ep4_send(ep4tx, n * 4);
     sie_wr(S_TXCSR1, 1);
     ++usb_audio.capture.packets;
