@@ -45,6 +45,8 @@ In a preliminary hardware test with three effects active and an eight-frame buff
 
 Start with the optional [Basic Pack](https://alexknip-volgastimme.github.io/compute.html#basic-pack) or install individual effects from the [Library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library). Each LLFX effect installs and updates independently of the firmware.
 
+**[Community Library α](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html?source=community#library)** opens the independent developer catalog. Official stays selected on a normal launch. Try FRAMESYNTH v3 by Alex Knip under SFX. Open Details for the developer, file size, state memory and source link. Community effects may be experimental. Use compatible firmware and the same USB or supported Bluetooth transfers as Official. No account is needed to browse or install. [Submit an effect](https://github.com/alexknip-volgastimme/COMPUTE-community/blob/main/CONTRIBUTING.md) or [suggest one](https://github.com/alexknip-volgastimme/COMPUTE-community/issues/new?template=suggest-an-effect.yml).
+
 For bass, put **MUFF PRO** on one branch and leave the other clean. Blend both at **MERGE** to keep the attack and low end alongside the fuzz. A chain holds up to 16 effects in series or 14 with **SPLIT** and **MERGE**, depending on processing power and memory. [Parallel routing](docs/LLP.md#splitmerge)
 
 ## Sound Editor
