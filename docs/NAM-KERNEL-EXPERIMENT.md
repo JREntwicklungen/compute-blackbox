@@ -1,0 +1,2 @@
+# NAM kernel experiment
+Base ed86f34316ba736f79df386ae347f3c34d625a78. Last residual uses leaky branch only for negative activations, algebraically identical for all int32 values; remove dead load/rewind after final head MAC. No weights, layout, state or precision changes. Native A/B and NAMCore reference tests on both profiles; must measure cycles before claiming improvement. Existing imported banks embed their own engine and are not changed by firmware alone. No Pages deployment.

@@ -1,0 +1,48 @@
+name: NAM kernel experiment
+on:
+  push:
+    branches: ['feature/nam-kernel-optimization']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build and verify both firmware packages
+        run: |
+          sh tools/build.sh m12-pair
+          python3 tests/package.py build/m12-unified
+          python3 tests/package.py build/m12-modern
+      - name: Build candidate NAM and compare exact PCM
+        run: |
+          mkdir -p build/nam-reference
+          git show ed86f34316ba736f79df386ae347f3c34d625a78:web/modules/pedal-effects-v1/NAM-DUAL.llfx > build/nam-reference/NAM-DUAL.llfx
+          make -B nam
+          for p in m12-unified m12-modern; do
+            python3 tests/nam_ab.py "$(python3 tools/build_artifacts.py build/$p)" build/nam-reference/NAM-DUAL.llfx
+            python3 tests/nam.py "$(python3 tools/build_artifacts.py build/$p)" --gain-only
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nam-kernel-evidence
+          path: |
+            build/nam-*/**/report.json
+            build/nam-*/**/output.wav
+            web/modules/pedal-effects-v1/NAM-DUAL.llfx
+          if-no-files-found: warn

@@ -156,8 +156,9 @@ residual:
                 // Only the accumulated head feeds the output convolution.
                 for (unsigned i=0; i<3*frames; ++i) {
                     int32_t z=job->z[i];
-                    int32_t leak=(int32_t)(((int64_t)z*42949673)>>32);
-                    int32_t a=z<leak ? leak : z;
+                    // For nonnegative z the leaky branch cannot win.
+                    // For negative z its Q32 arithmetic shift is >= z.
+                    int32_t a=z<0 ? (int32_t)(((int64_t)z*42949673)>>32) : z;
                     out[i]=(uint32_t)job->sum[i]+(uint32_t)a;
                 }
             } else {
