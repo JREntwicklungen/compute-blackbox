@@ -238,6 +238,7 @@ static void flex_fallback_test(void)
 }
 static int test_aux_resources(const char *file)
 {
+    usb_filter_test();
     UsbStream stream={0};
     uint32_t samples[8];
     usb_stream_set(&stream,48000,1);

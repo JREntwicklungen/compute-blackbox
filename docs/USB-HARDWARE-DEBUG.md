@@ -190,3 +190,23 @@ CPU1 scheduled 39.24%, minimum slack 74.95 µs over one second. TIMER5
 excludes nested ALNK time. All 2000 ASRC batches ran on CPU0 in that
 window. This does not measure pedal UI latency, DAC output or USB host
 buffering. Physical acceptance remains open. See USB-PRAXISTEST.md.
+
+### USBMASCHINE v4 diagnostic (module only)
+
+User report with app open: direct stereo remains clean with no active
+insert or Send. Loop and Return stutter even without software monitoring.
+PC capture stutters, beeps and lags regardless of insert or 44.1/48 kHz.
+The v3 full-output crossfade held local audio on packet availability
+edges. Moving stereo with interrupted silent returns reproduces that on
+the host. v4 fades the return separately and uses complementary dry gain
+for Loop. Matched Loop signals, interrupted ramps and moving dry audio
+pass in the host DSP test. Same ID, controls, ABI and 48-byte state.
+The native package grew from 1182 to 1344 bytes. No change to device
+firmware or public distribution. A valid silent return at 100% Loop
+mix is intentionally silent. Physical return stability is unverified.
+
+An isolated capture host model injects a delayed worker completion every
+100 ms for ten seconds. Additional delay through 1 ms produced no missing
+samples. 1.5 ms produced 99 underruns at each rate, with about 5 ms of
+zeros per event. This models a scheduling failure, not a measured cause.
+In particular the NAM path normally runs ASRC synchronously on CPU0.

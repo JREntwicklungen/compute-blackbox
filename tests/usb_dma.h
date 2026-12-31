@@ -291,8 +291,50 @@ static void usb_epoch_test(void)
     assert(completed == before);
 }
 
+// Host-only capture model. Producer and packet cadence stay regular,
+// but the worker result can arrive late. No insert or playback involved.
+static void capture_jitter_test(unsigned rate,unsigned delay)
+{
+    UsbAudio a={0};
+    UsbStream *c=&a.capture;
+    UsbAsrcBlock b={0};
+    uint32_t src[24],out[USB_MAX_FRAMES];
+    for (unsigned i=0;i<24;++i) src[i]=0x90001777;
+    usb_stream_set(c,rate,1);
+    unsigned wait=0, gaps=0;
+    for (unsigned t=0;t<20000;++t) {
+        usb_push(c,src,24);
+        if (c->recover) usb_stream_set(c,rate,1);
+        if (wait && !--wait) usb_publish_block(c,&b);
+        if (!wait) {
+            usb_prepare(c,&b,48000.f/rate,1,48);
+            if (b.count) {
+                usb_filter_block(&b);
+                wait=1+(t%200<2 ? delay : 0);
+            }
+        }
+        if (t%2==0) {
+            unsigned n=usb_capture_packet(&a,out);
+            if (t<=100) continue;
+            for (unsigned j=0;j<n;++j) {
+                if (!out[j]) {
+                    ++gaps;
+                    assert(delay>2 && t%200<20);
+                } else assert(out[j]==src[0]);
+            }
+        }
+    }
+    assert(!c->overruns && (delay>2 || !c->underruns));
+    printf("Capture %u Hz additional worker ticks %u underruns %u silent frames %u\n",
+           rate,delay,c->underruns,gaps);
+}
+
 static void usb_filter_test(void)
 {
+    for (unsigned delay=0;delay<=3;++delay) {
+        capture_jitter_test(44100,delay);
+        capture_jitter_test(48000,delay);
+    }
     // Both execution paths must preserve stereo FIR output and fractional
     // phase over a wrap of the input ring.
     uint32_t input[192], expected[USB_MAX_FRAMES];
