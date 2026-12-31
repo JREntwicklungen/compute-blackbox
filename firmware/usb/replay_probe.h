@@ -15,3 +15,33 @@ static inline void usb_probe_stamp(uint32_t *packet, unsigned frames,
         if (i&1) bits>>=1;
     }
 }
+
+// Timing probe only. TIMER5 owns this state. Retain both peaks across
+// ASRC recovery until their respective packet slots have reported them.
+typedef struct {
+    uint32_t previous, peak_ticks;
+    unsigned char anchored, busy, peak_busy;
+} UsbProbeTiming;
+
+static inline void usb_probe_poll(UsbProbeTiming *p, uint32_t now, unsigned pending)
+{
+    uint32_t gap=now-p->previous;
+    if (p->anchored && gap>p->peak_ticks) p->peak_ticks=gap;
+    p->previous=now;
+    p->anchored=1;
+    if (!pending) p->busy=0;
+    else if (p->busy<15) ++p->busy;
+    if (p->busy>p->peak_busy) p->peak_busy=p->busy;
+}
+
+static inline unsigned usb_probe_peak(UsbProbeTiming *p, unsigned slot, unsigned ticks_per_us)
+{
+    if (slot==1) {
+        unsigned bins=p->peak_ticks/(125u*ticks_per_us);
+        p->peak_ticks=0;
+        return bins>15 ? 15 : bins;
+    }
+    unsigned count=p->peak_busy;
+    p->peak_busy=0;
+    return count;
+}

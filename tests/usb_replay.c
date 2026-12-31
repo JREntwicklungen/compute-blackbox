@@ -7,6 +7,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void timing_test(void)
+{
+    UsbProbeTiming p={0};
+    uint32_t now=UINT32_MAX-3000;
+    usb_probe_poll(&p,now,0);
+    assert(!usb_probe_peak(&p,1,24));
+    usb_probe_poll(&p,now+=12000,1);
+    usb_probe_poll(&p,now+=12000,0);
+    assert(usb_probe_peak(&p,1,24)==4 && usb_probe_peak(&p,2,24)==1);
+    usb_probe_poll(&p,now+=24000,0);
+    assert(usb_probe_peak(&p,1,24)==8 && !usb_probe_peak(&p,2,24));
+    for (unsigned i=0;i<40;i++) usb_probe_poll(&p,now+=12000,1);
+    assert(usb_probe_peak(&p,2,24)==15 && usb_probe_peak(&p,1,24)==4);
+    usb_probe_poll(&p,now+=192000,0);
+    assert(usb_probe_peak(&p,1,24)==15 && !usb_probe_peak(&p,2,24));
+    assert(!usb_probe_peak(&p,1,24));
+}
+
 static void stale_test(void)
 {
     UsbStream s={0};
@@ -38,6 +56,7 @@ int main(int argc,char **argv)
     assert(argc==3);
     unsigned rate=atoi(argv[1]),worker=atoi(argv[2]);
     assert((rate==44100 || rate==48000) && worker<2);
+    timing_test();
     stale_test();
     UsbAudio a={0};
     UsbStream *c=&a.capture;

@@ -6,6 +6,7 @@
 #if defined(COMPUTE_USB_REPLAY_PROBE)
 #include "replay_probe.h"
 static unsigned usb_probe_stale;
+static UsbProbeTiming usb_probe_timing;
 #endif
 static void usb_render_batch(uint32_t unused)
 {
@@ -130,6 +131,9 @@ static void uac_service(void)
             usb_stream_set(&usb_audio.playback,usb_audio.playback.rate,0);
     }
 #endif
+#if defined(COMPUTE_USB_REPLAY_PROBE)
+    if (!live || !uac.alt) usb_probe_timing=(UsbProbeTiming){0};
+#endif
     if (!live || !(uac.alt || uo.alt)) return;
     sie_wr(S_INDEX, 4);
     if (uo.alt) {
@@ -155,6 +159,9 @@ static void uac_service(void)
 #endif
     if (!uac.alt) return;
     unsigned csr = sie_rd(S_TXCSR1);
+#if defined(COMPUTE_USB_REPLAY_PROBE)
+    usb_probe_poll(&usb_probe_timing, fm1_ticks(), csr & 1u);
+#endif
     if (csr & 1) {
         if (waiting < 40 && ++waiting == 40) {
             usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, 0);
@@ -186,8 +193,9 @@ static void uac_service(void)
         unsigned value;
         switch (c->packets&7u) {
         case 0: value=c->epoch; break;
-        case 1: value=(c->write-c->read)>>5; if (value>15) value=15; break;
-        case 2: value=(c->produced-c->consumed)>>4; if (value>15) value=15; break;
+        case 1: case 2:
+            value=usb_probe_peak(&usb_probe_timing,c->packets&7u,FM1_TICKS_PER_US);
+            break;
         case 3: value=c->underruns; break;
         case 4: value=c->overruns; break;
         case 5: value=usb_capture_stalls; break;

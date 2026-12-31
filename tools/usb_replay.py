@@ -147,7 +147,7 @@ def probe48(data, width):
                 marker_copies=copies,serial_deviations=jumps), rows
 
 
-def analyze(path, trace=None, mono_probe=False):
+def analyze(path, trace=None, mono_probe=False, timing=False):
     with wave.open(str(path),'rb') as f:
         channels, width, rate, count = f.getparams()[:4]
         if channels not in (1,2) or width not in (2,3,4) or rate not in (44100,48000):
@@ -167,11 +167,20 @@ def analyze(path, trace=None, mono_probe=False):
         raise ValueError('Expected mono 48 kHz probe WAV')
     if channels==2 or mono_probe:
         result['probe'], rows = probe48(buf,width) if mono_probe else decode(channel(1),width,rate)
+        fields = FIELDS
+        if timing:
+            fields = ('epoch','poll_gap_125us','pending_polls') + FIELDS[3:]
+            probe = result['probe']
+            if 'last_status' in probe:
+                probe['last_status'] = {fields[FIELDS.index(k)]:v for k,v in probe['last_status'].items()}
+            for slot in (1,2):
+                values = [v for _,seq,_,v in rows if seq%8==slot]
+                probe[fields[slot]] = {k:values.count(k) for k in sorted(set(values))}
         if trace and rows:
             with Path(trace).open('x') as out:
                 print('frame,sequence,playing,field,value',file=out)
                 for pos,seq,playing,value in rows:
-                    print(pos,seq,playing,FIELDS[seq%8],value,sep=',',file=out)
+                    print(pos,seq,playing,fields[seq%8],value,sep=',',file=out)
     return result
 
 
@@ -180,5 +189,6 @@ if __name__=='__main__':
     parser.add_argument('wav',type=Path)
     parser.add_argument('--trace',help='New CSV file for decoded right-channel packets')
     parser.add_argument('--mono-probe',action='store_true',help='Decode isolated EP4 R at 48 kHz')
+    parser.add_argument('--timing',action='store_true',help='EP4 timing image only: peak gaps in 125 us bins and consecutive pending polls, both capped at 15')
     args=parser.parse_args()
-    print(json.dumps(analyze(args.wav,args.trace,args.mono_probe),indent=2))
+    print(json.dumps(analyze(args.wav,args.trace,args.mono_probe,args.timing),indent=2))
