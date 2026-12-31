@@ -33,6 +33,12 @@ jobs:
             JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
           fi
           echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Export pinned module bytes for the branch catalog update
+        if: github.ref == 'refs/heads/feature/usb-hardware-debug'
+        run: |
+          make build/modules/pedal-effects/usbmaschine.llfx
+          sha256sum build/modules/pedal-effects/usbmaschine.llfx
+          echo "USBMASCHINE_LLFX=$(base64 -w0 build/modules/pedal-effects/usbmaschine.llfx)"
       - name: Host AUX and firmware regression suite
         run: make --old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx m8-test
       - name: Record diagnostic USBMASCHINE package size and checksum
