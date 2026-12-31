@@ -68,7 +68,10 @@ def probe48(data, width):
         if t+period >= len(samples):
             break
         word = sum((samples[round(t+(3+2*i)*period/48)]>0)<<i for i in range(22))
-        words.append(word if word&63 in (11,52) else None)
+        words.append(word if word&63 in (11,52,13,50) else None)
+    irq=sum(w is not None and w&63 in (13,50) for w in words)>len(words)//2
+    sync=(13,50) if irq else (11,52)
+    words=[w if w is not None and w&63 in sync else None for w in words]
     def follows(i):
         a,b = words[i-1:i+1]
         return (a is not None and b is not None and abs(centers[i]-centers[i-1]-period)<2
@@ -79,7 +82,7 @@ def probe48(data, width):
     if stretched and sum(follows(i) for i in valid)<.98*len(valid):
         raise ValueError('Unreliable stretched EP4 serials')
     rows = [(round(centers[i]+2*period/48+.5), (words[i]>>6)&4095,
-             int(words[i]&63==52), words[i]>>18) for i in valid]
+             int(words[i]&63==sync[1]), words[i]>>18) for i in valid]
     # Require a full run of matching serials, playing flags and status nibbles.
     last, copies, jumps = {}, [], []
     for i,(frame,seq,playing,status) in enumerate(rows):
@@ -104,7 +107,7 @@ def probe48(data, width):
                                offset_frames=frame-rows[j][0],end=i+n))
     for copy in copies:
         del copy['end']
-    return dict(wav_frames_per_packet=period,valid_packets=len(rows),
+    return dict(irq_attribution=irq,wav_frames_per_packet=period,valid_packets=len(rows),
                 marker_copies=copies,serial_deviations=jumps), rows
 
 
@@ -125,6 +128,8 @@ def analyze(path, trace=None):
     report['pcm_replays']=repeats(channel(0),width,rate)
     fields=['frame','sequence','epoch','input_32','ready_8','underruns','overruns',
             'gap_125us','pending_polls','missed_in','clock_residual','step_q16']
+    if report['irq_attribution']:
+        fields[8]='audio_in_peak_125us'
     def signed(x):
         return (x+32768)%65536-32768
     blocks=[]

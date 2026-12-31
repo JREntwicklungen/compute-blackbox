@@ -43,7 +43,7 @@ static void run(int ppm, unsigned interval, int worker, int emit)
         assert(n==48 && c->packets==seq++);
         memcpy(original,tx,n*4);
         unsigned status=di_status(&probe,&a,miss,24);
-        usb_probe_stamp(tx,n,c->packets++,c->playing,status);
+        usb_probe_stamp(tx,n,c->packets++,c->playing,status,0);
         for (unsigned i=0;i<n;i++) assert((uint16_t)tx[i]==(uint16_t)original[i]);
         if (emit) assert(fwrite(tx,4,n,stdout)==n);
         if (tick>4000) {
@@ -82,6 +82,21 @@ int main(void)
         a.capture.step=0;
     }
     assert(word==0x003ffff0u);
+    // Peak gap crosses both counters' wrap. A shorter gap has more
+    // audio work, and the next window starts before slot 6 is emitted.
+    DiProbe q={0};
+    di_irq_poll(&q,UINT32_MAX-999,UINT32_MAX-999,0);
+    di_irq_poll(&q,32000,17000,0);
+    di_irq_poll(&q,62000,44000,0);
+    a.capture.packets=5;
+    assert(di_irq_status(&q,&a,0,24)==11);
+    di_irq_poll(&q,110000,92000,1);
+    a.capture.packets=6;
+    assert(di_irq_status(&q,&a,0,24)==6);
+    a.capture.packets=21;
+    assert(di_irq_status(&q,&a,0,24)==15);
+    a.capture.packets=22;
+    assert(di_irq_status(&q,&a,0,24)==15);
     for (int worker=0;worker<=1;worker++) {
         run(0,0,worker,worker);
         run(-500,0,worker,0);

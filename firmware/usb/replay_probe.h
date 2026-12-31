@@ -6,9 +6,11 @@
 // Left PCM is unmodified. Two samples per sign bit allow for a fractional
 // host sampling phase. Remaining right samples are zero. Never monitor R.
 static inline void usb_probe_stamp(uint32_t *packet, unsigned frames,
-                                   unsigned serial, unsigned playing, unsigned status)
+                                   unsigned serial, unsigned playing, unsigned status, unsigned irq_format)
 {
-    unsigned bits=(playing ? 0x34u : 0x0bu) | ((serial&4095u)<<6) | ((status&15u)<<18);
+    // Distinct sync pair for the IRQ-attribution format (slot 6).
+    unsigned sync=playing ? 0x34u : 0x0bu;
+    unsigned bits=(sync ^ (irq_format ? 6u : 0u)) | ((serial&4095u)<<6) | ((status&15u)<<18);
     for (unsigned i=0;i<frames;++i) {
         uint32_t tag=i<44 ? ((bits&1u) ? 256u : 0xff00u) : 0;
         packet[i]=(packet[i]&65535u) | (tag<<16);
@@ -51,7 +53,8 @@ static inline unsigned usb_probe_peak(UsbProbeTiming *p, unsigned slot, unsigned
 // core frames vs 48 frames/SOF in the last observation (~520 ms).
 typedef struct {
     UsbProbeTiming timing;
-    uint32_t snapshot;
+    uint32_t snapshot, audio_previous, audio_peak;
+    unsigned char audio_latched;
 } DiProbe;
 
 static inline unsigned di_status(DiProbe *p, const UsbAudio *a, unsigned missed,
@@ -76,4 +79,26 @@ static inline unsigned di_status(DiProbe *p, const UsbAudio *a, unsigned missed,
     value=p->snapshot&15;
     p->snapshot>>=4;
     return value;
+}
+
+// Pair the audio counter with the exact longest poll gap, even if a new
+// peak arrives between sending slots 5 and 6. Both counters wrap naturally.
+static inline void di_irq_poll(DiProbe *p,uint32_t now,uint32_t audio,unsigned pending)
+{
+    if (p->timing.anchored && now-p->timing.previous>p->timing.peak_ticks)
+        p->audio_peak=audio-p->audio_previous;
+    p->audio_previous=audio;
+    usb_probe_poll(&p->timing,now,pending);
+}
+
+static inline unsigned di_irq_status(DiProbe *p,const UsbAudio *a,unsigned missed,unsigned ticks)
+{
+    unsigned slot=a->capture.packets&15u;
+    if (slot==5) {
+        unsigned bins=p->audio_peak/(125u*ticks);
+        p->audio_latched=bins>15 ? 15 : bins;
+        p->audio_peak=0;
+    }
+    unsigned value=di_status(p,a,missed,ticks);
+    return slot==6 ? p->audio_latched : value;
 }

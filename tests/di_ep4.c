@@ -49,6 +49,10 @@ static void observe(UsbStream *s,UsbAsrcBlock *b,float r,int offload,unsigned qu
 }
 #define FM1_TICKS_PER_US 24u
 #define fm1_ticks() (submits*24000u)
+#if defined(COMPUTE_DI_PROBE)
+typedef struct {uint32_t tick,interrupts;} CpuStamp;
+static CpuStamp cpu_audio_stamp(void){return (CpuStamp){fm1_ticks(),submits*12000u};}
+#endif
 #define usb_prepare observe
 #include "../firmware/usb/m3_stream.h"
 #undef usb_prepare

@@ -5,6 +5,11 @@
 #if defined(COMPUTE_DI_PROBE)
 #include "replay_probe.h"
 static DiProbe di_probe;
+static inline void di_poll(unsigned pending)
+{
+    CpuStamp s=cpu_audio_stamp();
+    di_irq_poll(&di_probe,s.tick,s.interrupts,pending);
+}
 #endif
 static void usb_submit_capture(unsigned csr)
 {
@@ -12,7 +17,7 @@ static void usb_submit_capture(unsigned csr)
     unsigned n = usb_capture_packet(&usb_audio, ep4tx);
 #if defined(COMPUTE_DI_PROBE)
     usb_probe_stamp(ep4tx,n,usb_audio.capture.packets,usb_audio.capture.playing,
-                    di_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US));
+                    di_irq_status(&di_probe,&usb_audio,usb_missed_in,FM1_TICKS_PER_US),1);
 #endif
     fm1_usb_ep4_send(ep4tx, n * 4);
     sie_wr(S_TXCSR1, 1);
@@ -81,7 +86,7 @@ static int usb_service_asrc(int allow_tx)
         unsigned csr=sie_rd(S_TXCSR1);
         if (!(csr&1u)) {
 #if defined(COMPUTE_DI_PROBE)
-            usb_probe_poll(&di_probe.timing,fm1_ticks(),0);
+            di_poll(0);
 #endif
             usb_submit_capture(csr);
             sent=1;
@@ -186,7 +191,7 @@ static void uac_service(void)
     if (!uac.alt) return;
     unsigned csr = sie_rd(S_TXCSR1);
 #if defined(COMPUTE_DI_PROBE)
-    usb_probe_poll(&di_probe.timing,fm1_ticks(),csr&1u);
+    di_poll(csr&1u);
 #endif
     if (csr & 1) {
         if (waiting < 40 && ++waiting == 40) {
