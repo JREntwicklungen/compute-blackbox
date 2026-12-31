@@ -113,3 +113,51 @@ Die erste Rückmeldung grenzt den Fehler bereits auf eine geöffnete
 Audio-App ein. Für den nächsten Vergleich sind die beiden Einzelfälle
 „nur Aufnahme“ und „nur Wiedergabe“ am aussagekräftigsten. Falls die
 App immer beide Richtungen öffnet, diesen Fall als Duplex kennzeichnen.
+
+## USB-Wiederholungen gezielt aufnehmen
+
+Nur für die separate EP4-Diagnose auf dem Debug-Branch. Das normale
+Stereo-Paket enthält keine Markierungen. Eine Firmwareinstallation ist
+für den ersten Vergleich nicht erforderlich.
+
+1. Mit der bisherigen Firmware zuerst in Logic und bei 48 kHz, 64 Samples
+   die Blackbox direkt als Ein- und Ausgabegerät wählen. Keine USBMASCHINE,
+   kein Reamp, kein USB-Return, keine Spur-Effekte. Softwaremonitoring aus.
+   30 Sekunden mit wechselnden Anschlägen und Pausen aufnehmen. Danach
+   denselben Ablauf am bisherigen Hauptgerät wiederholen. Die unveränderten
+   WAVs aus dem Aufnahmeordner behalten. Kein Bounce oder Normalisieren.
+2. Beim separaten Diagnosepaket vor der Verwendung Datensicherung und
+   passendes Boardprofil prüfen. Nur die beiden Eingänge der Blackbox
+   als eine Stereospur aufnehmen. Links bleibt der gewählte Capture-Kanal.
+   **Rechts liegen Messsignale. Nicht abhören, zurückführen oder als
+   Reamp verwenden.** Die analoge Referenz separat halten. Erst trocken,
+   danach nach Möglichkeit mit NAM. App vor dem Verbinden öffnen.
+3. Je Aufnahme Board, Build-ID, Rate, Puffer, Taktquelle und Driftkorrektur
+   notieren. Bei einer Störung USB Audio Diagnostics sowie DMA und CPU1
+   sichern. Bei Ausfall abbrechen. Keine Installation für den Livebetrieb.
+
+Auswertung aus dem Projektordner mit Python 3, 16/24/32 Bit Integer-PCM.
+
+```sh
+python3 tools/usb_replay.py "usb audio.wav"
+python3 tools/usb_replay.py "probe.wav" --trace "ep4.csv"
+```
+
+Der Detektor sucht exakte Übereinstimmungen ab 100 ms mit 250–256 ms
+Abstand. Ein periodisches Testsignal kann selbst Wiederholungen enthalten.
+Bei unbekannten oder beschädigten Markierungen bleibt die Zuordnung offen.
+Eine geringe Anzahl decodierter Pakete oder einzelne Nummernsprünge reichen
+für eine Zuordnung nicht aus.
+
+* Wiederholt sich links Audio und laufen rechts die Nummern durch, liegt
+  die Kopie bei gemeinsamem Stereopfad vor der Markierung. Dann Capture,
+  ASRC und deren Warteschlangen prüfen. Eine kanalgetrennte Bearbeitung im
+  Aufnahmeprogramm muss ausgeschlossen sein.
+* Springt auch die rechte Nummernfolge zurück und wiederholt sich passend,
+  liegt die Kopie ab der Markierung. Das trennt EP4-Hardware, Treiber und
+  Aufnahmeprogramm noch nicht. Dafür die direkte Aufnahme mit dem
+  Hauptgerät vergleichen.
+* Ein Sprung nach vorne kann auch verlorene oder nicht decodierbare
+  Markierungen bedeuten. Status, Zeitabstand und beide WAV-Kanäle prüfen.
+* Das konstante Mono-Fiepen getrennt mit identischer analoger Verkabelung
+  und USB ab/an prüfen. Kein gemeinsamer Auslöser nachgewiesen.

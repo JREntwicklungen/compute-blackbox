@@ -93,6 +93,27 @@ jobs:
           done
           printf 'EP4 diagnostic ONLY d1a6%.8s. Capture left audio, right packet markers. Do not monitor, loop back or reamp the right channel. Not a release.\n' "$GITHUB_SHA" > probe/README.txt
           (cd probe && sha256sum */*.fwsc */manifest.json | tee SHA256SUMS)
+      - name: Check marker continuity on the native EP4 path
+        run: |
+          python3 tests/usb_replay_test.py
+          PYTHONPATH=tests:tools python3 - <<'PY'
+          from pathlib import Path
+          from usb_di_wet_compumulator import run
+          from usb_replay import analyze
+          for profile in ('m12-unified','m12-modern'):
+              root = Path('build',profile).resolve()
+              firmware = next(root.glob('*.fwsc'))
+              for rate in (44100,48000):
+                  for graph in ('dry','nam-cab'):
+                      row = run(firmware,root,(graph,16,rate,'duplex',3))
+                      assert row['passed'], row
+                      report = analyze(root/row['case']/'usb.wav')
+                      probe = report['probe']
+                      print(profile,row['case'],probe['valid_packets'],probe.get('last_status'),flush=True)
+                      assert not report['replays']
+                      assert probe['valid_packets'] == row['usb']['packets'] >= 990
+                      assert not probe['events'] and not probe['changes'], probe
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: EP4-PROBE-NO-RIGHT-MONITOR-${{ github.sha }}

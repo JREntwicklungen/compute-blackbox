@@ -210,3 +210,49 @@ An isolated capture host model injects a delayed worker completion every
 samples. 1.5 ms produced 99 underruns at each rate, with about 5 ms of
 zeros per event. This models a scheduling failure, not a measured cause.
 In particular the NAM path normally runs ASRC synchronously on CPU0.
+
+### EP4 replay investigation
+
+Measured on two simultaneous 48 kHz mono 24-bit WAVs in Logic, aggregate
+device, 64 samples. USB positions below are zero-based. The analog track
+had no corresponding exact repetitions. Audio files are not checked in.
+
+| source | replay | offset | matching frames |
+|---:|---:|---:|---:|
+|1694|13865|12171|12169|
+|261817|273988|12171|12169|
+|393040|405211|12171|12121|
+|479114|491285|12171|12120|
+|682508|694671|12163|5887|
+
+12171 frames span 253.5625 ms, not a latency measurement. The last copy
+lasts only 122.65 ms. All low-byte values occur in each matched interval.
+745019 distinct samples before end padding exceed the 65536 possible USB
+PCM16 values. Host processing is present, but that does not identify
+the copy point. Offset 12171 has remainder 27 modulo 48 and 11 modulo 64.
+
+A stereo USB copy of 12171 frames requires 48684 bytes. Each direction
+has 512 packed input frames, 256 ready, one 68-frame worker input and
+49-frame output. EP4 TX holds 49 frames. Even counting overlapping copies
+this is 934 frames for capture. The 48 kHz packet is 48 frames. No single
+ring wrap or retained EP4 packet accounts for this contiguous sequence.
+A stall can still lead to host-side concealment. Input and ready counters
+use unsigned differences and masked indices. Recovery reprimes the rings
+and advances the epoch; publication rejects an earlier epoch. No claim
+that either CPU or the USB controller is exonerated.
+
+The separate COMPUTE_USB_REPLAY_PROBE=1 m12-pair uses build ID d1a6 plus
+eight source commit digits. Only EP4 IN right changes, after capture dequeue.
+Each packet starts with six sync bits (0x34 playing or 0x0b priming), 12
+serial bits and four status bits, LSB first, each repeated twice at ±256.
+The final zero padding follows packet length. Serial wraps at 4096 and
+counts submissions, not bus acknowledgements. Serial modulo eight selects
+epoch, input fill /32, ready fill /16, underruns, overruns, TX stalls,
+discarded capture epochs or missed IN. Fills saturate at 15, counters are
+modulo 16. Samples are independent and may miss short events. Disabled
+or isolated capture stays silent. The diagnostic adds no endpoint, audio
+ring or worker job. It changes timing and is not a production image.
+
+Run python3 tests/usb_replay_test.py for real ASRC, overflow, wrap and
+stale publication checks plus injected left-only and stereo replays.
+The injected cases verify detection, not a spontaneous device reproduction.
