@@ -30,6 +30,28 @@ try:
         else:
             assert not r['marker_copies'] and not r['serial_deviations']
             assert not r['pcm_replays']
+    # Synthetic 63.89-frame spacing with saturated input, a wrapping overrun
+    # counter and a single skipped serial. No hardware WAV enters the repo.
+    import struct
+    tagged=bytearray()
+    for i in range(1600):
+        seq=i+(i>=800)
+        group=seq//16
+        status=(6,14,6,0,15*group,11,1,5*group,0,0,0,0,0,10,0,0)[seq%16]
+        word=52|((seq&4095)<<6)|((status&15)<<18)
+        for j in range(48):
+            tag=(256 if word&(1<<(j//2)) else -256) if j<44 else 0
+            tagged.extend(struct.pack('<hh',0,tag))
+    with wave.open(str(target),'wb') as f:
+        f.setparams((2,2,48000,0,'NONE','NONE'))
+        f.writeframes(b''.join(tagged[k:k+4] for j in range(1600*6389//100)
+                               for k in [4*(j*4800//6389)]))
+    r=analyze(target)
+    assert abs(r['wav_frames_per_packet']-63.89)<.04 and not r['marker_copies']
+    assert [v['delta'] for v in r['serial_deviations']]==[1]
+    assert r['ranges']['gap_125us']==[11,11] and r['ranges']['input_32']==[14,14]
+    for name,delta in [('missed_in',5),('overruns',15)]:
+        assert r[name+'_intervals']==98 and r[name+'_mod16_sum']==98*delta
 finally:
     target.unlink(missing_ok=True)
 print('PASS clean DI, unchanged L, 250-packet replay across serial wrap')

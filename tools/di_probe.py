@@ -54,6 +54,12 @@ def probe48(data, width):
     centers = [(m.start()+m.end()-1)/2 for m in re.finditer(b'\x01+', quiet)
                if 3 <= len(m.group()) <= 6]
     spans = [(b-a)/32 for a,b in zip(centers,centers[32:]) if 46*32 <= b-a <= 62*32]
+    # A host-resampled 48-frame packet occupied 63.89 WAV frames in the
+    # NAM recording. Keep the original search first and verify this extra
+    # range against serial continuity below, never the WAV clock alone.
+    stretched = not spans
+    if stretched:
+        spans = [(b-a)/32 for a,b in zip(centers,centers[32:]) if 62*32 < b-a <= 65*32]
     if not spans:
         raise ValueError('No sustained 48-frame EP4 cadence')
     period = median(spans)
@@ -70,6 +76,8 @@ def probe48(data, width):
     valid = [i for i in range(1,len(words)-1) if follows(i) or follows(i+1)]
     if len(valid)<max(64,len(words)*.8):
         raise ValueError('No reliable EP4 marker train')
+    if stretched and sum(follows(i) for i in valid)<.98*len(valid):
+        raise ValueError('Unreliable stretched EP4 serials')
     rows = [(round(centers[i]+2*period/48+.5), (words[i]>>6)&4095,
              int(words[i]&63==52), words[i]>>18) for i in valid]
     # Require a full run of matching serials, playing flags and status nibbles.
@@ -138,6 +146,15 @@ def analyze(path, trace=None):
             writer=csv.writer(f)
             writer.writerow(fields)
             writer.writerows(blocks)
+    # These are 4-bit residues, not totals. Only count consecutive snapshots
+    # in the recorded sequence, omitting transitions across jumps or copies.
+    if not report['marker_copies']:
+        for slot,name in ((4,'overruns'),(7,'missed_in')):
+            samples=[(f,s,v) for f,s,_,v in rows if s%16==slot]
+            deltas=[(v-old)%16 for (t,prev,old),(f,s,v) in zip(samples,samples[1:])
+                    if (s-prev)%4096==16 and abs(f-t-16*report['wav_frames_per_packet'])<=2]
+            report[name+'_mod16_sum']=sum(deltas)
+            report[name+'_intervals']=len(deltas)
     report['windows']=len(blocks)
     report['ranges']={name:[min(col),max(col)] for name,col in zip(fields,zip(*blocks))}
     return report
