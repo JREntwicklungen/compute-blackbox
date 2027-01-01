@@ -115,8 +115,15 @@ static __attribute__((noinline)) int ep4_io(unsigned reg, int value)
     if (fm1_usb_sie_on()) {
         if (value < 0) fm1_usb_sie_rd_start(reg);
         else fm1_usb_sie_wr_start(reg, value);
-        for (unsigned i=0; i<128; ++i)
-            if (fm1_usb_sie_done()) return value < 0 ? (int)fm1_usb_sie_data() : 0;
+        // CPU frequency and cache state change the number of polls per
+        // microsecond. Check TIMER4 in small groups, with a second bound
+        // even if the counter stops. Abort the IRQ at the first timeout.
+        unsigned start = fm1_ticks();
+        for (unsigned group=0; group<32; ++group) {
+            for (unsigned i=0; i<16; ++i)
+                if (fm1_usb_sie_done()) return value < 0 ? (int)fm1_usb_sie_data() : 0;
+            if (fm1_ticks() - start >= 6 * FM1_TICKS_PER_US) break;
+        }
     }
     ep4_pause();
     ++ep4.timeouts;

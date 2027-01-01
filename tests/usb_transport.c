@@ -38,11 +38,12 @@ static uint32_t ep4rx[USB_MAX_FRAMES],ep4tx[USB_MAX_FRAMES];
 enum { RX, S_INTRUSB,S_INTRTX1,S_INTRRX1,S_FRAME1,S_FRAME2,S_INDEX,
        S_TXCSR1,S_RXCSR1,S_RXCSR2,S_RXCOUNT1,S_RXCOUNT2,REG_COUNT };
 static unsigned regs[REG_COUNT],ticks,irq_enabled,fail_write,stuck,reads,data,submits;
-static unsigned fm1_ticks(void) { return ticks; }
+static unsigned tick_step;
+static unsigned fm1_ticks(void) { unsigned now=ticks; ticks+=tick_step; return now; }
 static int fm1_usb_sie_on(void) { return 1; }
 static void fm1_usb_sie_irq(unsigned on) { irq_enabled=on; }
 static int fm1_usb_sie_pending(void) { return regs[S_INTRUSB] || regs[S_INTRTX1] || regs[S_INTRRX1]; }
-static int fm1_usb_sie_done(void) { assert(++reads<=128); return !stuck; }
+static int fm1_usb_sie_done(void) { assert(++reads<=512); return !stuck; }
 static unsigned fm1_usb_sie_data(void) { return data; }
 static void fm1_usb_sie_rd_start(unsigned r)
 {
@@ -114,12 +115,21 @@ static void faults(void)
     receive(192,0);
     fail_write=S_RXCSR1;
     interrupt();
-    assert(!irq_enabled && reads==128 && ep4.timeouts==1 && regs[S_RXCSR1]==1);
+    assert(!irq_enabled && reads==512 && ep4.timeouts==1 && regs[S_RXCSR1]==1);
     assert(!p->packets && !p->write);
     fail_write=0;
     timer();
     assert(irq_enabled && p->packets==1 && p->write==48);
     for (unsigned i=0;i<48;i++) assert(p->samples[i]==0x1234abcd);
+
+    // A running 24 MHz TIMER4 shortens the hard stop even over wrap.
+    ticks=UINT32_MAX-40;
+    tick_step=FM1_TICKS_PER_US;
+    fail_write=S_TXCSR1;
+    assert(ep4_io(S_TXCSR1,1)<0 && reads==6*16 && !irq_enabled);
+    tick_step=fail_write=0;
+    timer();
+    assert(irq_enabled);
 
     // Lost IRQ9 at 1 ms, while *both* watchdog timestamps are still fresh.
     ticks=1000*FM1_TICKS_PER_US;

@@ -39,10 +39,11 @@ jobs:
           sh tests/usb_transport.sh
           python3 tests/usb_deadline.py build/m12-unified
           python3 tests/usb_deadline.py build/m12-modern
+          FM1_USB_SIE_NS=3000 python3 tests/usb_deadline.py build/m12-unified --diagnostics
           node tests/usb_audio.mjs
           node tests/installer.mjs
           node tests/agent_packages.mjs
-          if test -f web/firmware/0.9.9-alpha.usb.1/manifest.json; then
+          if test -f web/firmware/0.9.9-alpha.usb.2/manifest.json; then
             python3 tools/stage_firmware.py --check --testing
           fi
       - uses: actions/upload-artifact@v4
