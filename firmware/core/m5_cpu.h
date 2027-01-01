@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// CPU0 has two sources: audio can preempt TIMER5. Charge nested time once.
+// Charge nested time once: EP4 > ALNK > TIMER5 > radio.
+#if COMPUTE_DUAL
+static volatile unsigned cpu_in_alnk, cpu_in_timer;
+#endif
 #if COMPUTE_BLE
 // Shared with the lower-priority radio IRQ. Keep counters in reserved BLE RAM.
 volatile uint32_t cpu_audio_ticks __attribute__((section(".ble.report")));

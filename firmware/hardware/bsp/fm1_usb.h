@@ -19,7 +19,7 @@
  *   fm1_usb_ep_enable(m)   CON0 &= ~(m << 19), m = bit per endpoint
  *   fm1_usb_sof_take()     SOF pending -> clear, 1
  *   fm1_usb_host_attach(ep0) / fm1_usb_line()   host PHY setup / D+ and D- levels
- * No IRQ: everything is polled (usb_poll from the TIMER5 ISR). */
+ * COMPUTE_DUAL enables the SIE interrupt during audio transfers. */
 #pragma once
 #include <stdint.h>
 #include "fm1_cc.h"
@@ -136,6 +136,16 @@ FM1_INLINE void fm1_usb_ep4_send(void *p, uint32_t n)
 FM1_INLINE void fm1_usb_rx_sync(void) { __asm__ volatile("ssync" ::: "memory"); }
 
 FM1_INLINE void fm1_usb_ep_enable(uint32_t eps) { FM1_USB_CON0 &= ~(eps << 19); }
+
+/* USB0 SIEIE, separate from the SOF interrupt. One CPU0 owner at a
+ * time. Do not write CON1 or change INDEX until the mask takes effect. */
+FM1_INLINE unsigned fm1_usb_sie_pending(void) { return FM1_USB_CON0 & (1u << 14); }
+FM1_INLINE void fm1_usb_sie_irq(unsigned on)
+{
+    if (on) FM1_USB_CON0 |= 1u << 11;
+    else FM1_USB_CON0 &= ~(1u << 11);
+    __asm__ volatile("csync" ::: "memory");
+}
 
 FM1_INLINE uint32_t fm1_usb_sof_take(void)
 {

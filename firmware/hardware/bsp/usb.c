@@ -3,9 +3,9 @@
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio) — USB host integration
  * MIDI clock and transport sync: keremimo (Felucca 019e2ad), under MPL-2.0 by agreement: https://github.com/hugelton/felucca-bsp/pull/3 */
 /* USB full-speed device on USB0: a
- * class-compliant USB-MIDI interface. All SIE traffic happens in one place,
- * usb_poll(), called from the TIMER5 ISR at 2 kHz, so INDEX is never shared
- * and no USB IRQ is needed. MIDI in goes to a ring the audio ISR drains;
+ * class-compliant USB-MIDI interface. TIMER5 owns control and MIDI at
+ * 2 kHz. During audio streaming COMPUTE_DUAL lends INDEX to IRQ9 between
+ * control polls and during ASRC. MIDI in goes to a ring the audio ISR drains;
  * MIDI out (the panel keys) comes from a ring the audio ISR fills.
  * SysEx F0 22 24 35 7D F7 (the stock soft key, tools/fm1_softkey.py) asks
  * the main loop to enter UBOOT. VID 0x1209 / PID 0x0001 is the pid.codes
@@ -14,8 +14,8 @@
  * EP3 bulk data) for the console in console.c; FELUCCA_USB_LAYOUT picks how
  * the composite presents itself, usb_cdc_switch / FELUCCA_CDC_DEFAULT=0 leave
  * the console out (descriptors, below).
- * COMPUTE M3 uses UAC1 stereo EP4 IN/OUT at 44.1/48 kHz. TIMER5 owns the
- * controller index and audio DMA buffers; ALNK and TIMER5 exchange PCM
+ * COMPUTE M3 uses UAC1 stereo EP4 IN/OUT at 44.1/48 kHz.
+ * ALNK and the USB interrupts exchange PCM
  * through the static ASRC rings. The update loader presents MIDI only. */
 #include <fm1_usb.h>   /* registers (chip/) */
 /* Host is opt-in and excluded from update loaders, even with a global build flag. */
@@ -124,7 +124,9 @@ static struct {
 #define UAC_RATE 44100u
 #define UAC_MAXP (USB_MAX_FRAMES * 4u)
 #define UO_MAXP UAC_MAXP
-static uint32_t ep4tx[USB_MAX_FRAMES], ep4rx[USB_MAX_FRAMES + 1];
+/* RXCOUNT is checked *after* DMA. Allow one full-speed isochronous
+ * transaction plus the BSP guard word, independently of advertised MAXP. */
+static uint32_t ep4tx[USB_MAX_FRAMES], ep4rx[256 + 1];
 static struct { uint8_t alt, e0_rx; } uac, uo;
 static unsigned usb_bad_packets, usb_missed_in, usb_capture_stalls;
 #endif
@@ -723,6 +725,11 @@ no_cdc:;
 #if FELUCCA_UAC
     if (!USB_UAC_ON)
         goto no_uac;                                    /* presented without the audio streams: EP4 unused */
+#if COMPUTE_DUAL
+    /* Read-to-clear status for the other endpoints is forwarded to TIMER5. */
+    sie_wr(S_INTRTX1E, 0x11);
+    sie_wr(S_INTRRX1E, 0x12);
+#endif
     fm1_usb_ep4_txbuf(ep4tx);
     sie_wr(S_INDEX, 4);
     sie_wr(S_TXMAXP, 0xFF);
@@ -1396,6 +1403,11 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
         return;
     }
 #endif
+#if COMPUTE_DUAL
+    if (ep4_streaming()) return;
+    ep4_pause();
+    ep4.sampled = 0;
+#endif
     if (!usb.up) {
 #if FELUCCA_UAC
         if (uac.alt || uo.alt) { uac_stream(0, 0); uo_stream(0, 0); }
@@ -1449,6 +1461,12 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 #else
     it = sie_rd(S_INTRTX1);                             /* EP0..7 only: skipping INTR*2 saves */
     ir = sie_rd(S_INTRRX1);                             /* 2 SIE round trips per poll */
+#endif
+#if COMPUTE_DUAL
+    iu |= ep4.bus;
+    it |= ep4.tx;
+    ir |= ep4.rx;
+    ep4.bus = ep4.tx = ep4.rx = 0;
 #endif
     if (iu & 0x01u) {                                   /* suspend: the bus went idle */
         usb.suspends++;
@@ -1521,6 +1539,9 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 
 static void usb_start(void)                             /* boot, or main-loop retry while usb.up == 0 */
 {
+#if COMPUTE_DUAL
+    ep4.bus = ep4.tx = ep4.rx = 0;
+#endif
     usb.timeouts = 0;
     fm1_usb_reset();                                    /* reset whatever the ROM left */
     fm1_delay_ms(25);
@@ -1553,6 +1574,9 @@ static void usb_retry(uint32_t now_ms)
 
 static void usb_detach(void)
 {
+#if COMPUTE_DUAL
+    ep4_pause();
+#endif
 #if FELUCCA_UAC
     uac_stream(0, 0);
     uo_stream(0, 0);

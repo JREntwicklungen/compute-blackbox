@@ -33,6 +33,29 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         return 8+size;
     }
 
+#if COMPUTE_DUAL
+    // Read-only USB clock and transport counters. Freeze the two rings
+    // together, then restore interrupts before encoding the SysEx reply.
+    if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && fx_u16(p+5)==2) {
+        fm1_irq_off();
+#define USB_STATS(s) (s).packets, (s).enabled | ((s).playing<<1) | ((s).recover<<2), \
+                     (s).rate, (s).epoch, (s).write-(s).read, (s).produced-(s).consumed, \
+                     (s).underruns, (s).overruns
+        uint32_t stats[]={
+            2,active_mode>=0 ? dma.mode->frames : 0,FM1_TICKS_PER_US,fm1_ticks(),
+            dma_meter.peak,active_mode>=0 ? dma.stats->faults : 0,nam_lane.jobs,nam_lane.misses,
+            ep4.interrupts,ep4.max_ticks,ep4.timeouts,usb_capture_stalls,usb_missed_in,usb_bad_packets,
+            usb_audio.clock.observed_frames,usb_audio.clock.observed_ms,amp_state,
+            USB_STATS(usb_audio.capture),USB_STATS(usb_audio.playback)
+        };
+#undef USB_STATS
+        fm1_irq_on();
+        _Static_assert(sizeof stats+8==STORE_REPLY_BYTES,"USB stats wire size");
+        reply[7]=FX_OK;
+        for (unsigned i=0;i<sizeof stats/sizeof stats[0];++i,n+=4) ota_wr32(reply+n,stats[i]);
+        return n;
+    }
+#endif
 #if FX_SPL2
     if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && fx_u16(p+5)==1) {
         DmaMinimum min=dma_minimum(&fx_live,adaptive_services);

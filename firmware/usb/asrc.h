@@ -13,7 +13,8 @@ typedef struct {
 #if COMPUTE_WET
     uint32_t ready[USB_READY_FRAMES]; // converted USB audio, independent of the ALNK half size
     volatile uint32_t produced, consumed;
-    unsigned epoch, playing, ready_prime;
+    unsigned epoch;
+    volatile unsigned playing, ready_prime;
     volatile unsigned recover;
 #endif
     unsigned rate, phase, primed, underruns, overruns, packets, step;

@@ -68,6 +68,10 @@ static uint8_t usb_return;
 #endif
 static Tuner tuner;
 static UsbAudio usb_audio;
+#if COMPUTE_WET
+// TIMER5 publishes this with interrupts masked, before ALNK can start NAM.
+static volatile unsigned usb_asrc_inflight;
+#endif
 // Audio callback owns the fade. Its 0..128 level fits signed 24-bit PCM
 // multiplication in int32_t and reaches both endpoints exactly.
 static int tuner_level = RAMP_FRAMES;

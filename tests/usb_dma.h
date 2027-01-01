@@ -44,7 +44,7 @@ static void usb_dma_trial(unsigned frames, unsigned rate, unsigned directions, i
     uint32_t pc_sample = 0x2100f100u;
     unsigned in_frames = 0, cpu1_batches = 0, calls_before = calls8+calls16, passes = 0;
     unsigned missed = wet.misses, waits = foreground_waits;
-    int cpu1_reserved = with_wet;
+    int cpu1_reserved = with_wet || frames > 48;
 #if COMPUTE_M7
     int long_ir = spl.long_on;
     unsigned split_misses = spl.misses, drops = spl.drops, overruns = spl.overruns;

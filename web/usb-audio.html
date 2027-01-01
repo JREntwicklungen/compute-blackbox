@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; base-uri 'none'">
+  <title>COMPUTE · USB-Audio messen</title>
+  <link rel="stylesheet" href="./compute.css">
+  <link rel="stylesheet" href="./installer.css">
+  <script type="module" src="./usb-audio.js"></script>
+</head>
+<body class="installer-page">
+  <main class="wrap">
+    <header><h1>COMPUTE · USB-Audio</h1></header>
+    <section class="card">
+      <h2>Transport prüfen</h2>
+      <div>Starte in der DAW die Aufnahme oder Wiedergabe über das Pedal. Lass sie während der Messung laufen und erlaube Chrome den MIDI-Zugriff mit SysEx.</div>
+      <div class="row">
+        <button class="go" id="measure">6 Sekunden messen</button>
+        <button class="alt" id="copy" hidden>Bericht kopieren</button>
+      </div>
+      <p class="msg" id="status" role="status"></p>
+      <div class="dev"><pre id="report" hidden tabindex="0"></pre></div>
+      <p class="note">Pro aktiver Richtung sind etwa 1.000 Pakete/s zu erwarten. Die Zähler im Pedal geben Hinweise auf Aussetzer. Die hörbare Latenz und Klangqualität lassen sich damit allein nicht beurteilen.</p>
+    </section>
+    <footer>Die Seite liest nur die Firmwarekennung und Zähler aus. Alle Messdaten bleiben lokal.</footer>
+  </main>
+</body>
+</html>

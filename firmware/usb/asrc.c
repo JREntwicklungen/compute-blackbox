@@ -47,7 +47,14 @@ void usb_push(UsbStream *s, const uint32_t *input, unsigned n)
 {
     if (!s->enabled) return;
     uint32_t w = s->write;
-    if (n > USB_RING - (w - s->read)) { ++s->overruns; return; }
+    if (n > USB_RING - (w - s->read)) {
+        ++s->overruns;
+#if COMPUTE_WET
+        // Do not keep playing a full queue of stale audio after a gap.
+        s->recover = 1;
+#endif
+        return;
+    }
     if (!s->enabled) return;
     for (unsigned i = 0; i < n; ++i) s->samples[(w+i) & (USB_RING-1)] = input[i];
     FENCE();
@@ -78,11 +85,27 @@ static unsigned filter_stereo(const uint32_t *samples, unsigned mask, unsigned r
     return pos;
 }
 
-static unsigned usb_step(unsigned fill, float ratio)
+#if COMPUTE_WET
+// Short ALNK periods leave enough service opportunities to run one
+// 32-frame block closer to the live input. Keep the coarse burst margin.
+enum { USB_FINE_PRIME = 112 };
+#else
+enum { USB_FINE_PRIME = USB_PRIME };
+#endif
+
+static unsigned usb_step(unsigned fill, float ratio, int coarse)
 {
+#if COMPUTE_WET
+    int error = (int)fill - (coarse ? USB_PRIME : USB_FINE_PRIME);
+#else
+    (void)coarse;
     int error = (int)fill - USB_PRIME;
+#endif
     if (error < -64) error = -64;
     if (error > 64) error = 64;
+#if COMPUTE_WET
+    if (!coarse) error *= 2;  // Faster residual drift correction with less reserve.
+#endif
     return (unsigned)((int)(65536.f * ratio + .5f) + error);
 }
 
@@ -93,9 +116,9 @@ void usb_convert(UsbStream *s, uint32_t *out, unsigned n, float ratio)
     FENCE();
     // Measured clocks supply the feed-forward ratio. A small fill correction
     // removes residual phase error and tolerates variation in packet arrival.
-    unsigned step = usb_step(fill, ratio);
+    unsigned step = usb_step(fill, ratio, 0);
     unsigned pos = s->phase;
-    if (s->enabled && (s->primed || fill >= USB_PRIME) &&
+    if (s->enabled && (s->primed || fill >= USB_FINE_PRIME) &&
         fill >= ((pos + (n-1) * step) >> 16) + 12) {
         s->primed = 1;
         s->step = step;
@@ -135,17 +158,18 @@ void usb_prepare(UsbStream *s, UsbAsrcBlock *b, float ratio, int offload, unsign
     b->count = 0;
     unsigned queued = s->produced - s->consumed;
     // Coarse I2S halves consume a whole burst between TIMER5 services.
-    // Only the USB return needs a deeper queue for DMA64/128.
-    unsigned target = quantum > 48 ? quantum + 48 : USB_READY_TARGET;
-    s->ready_prime = quantum > 48 ? quantum + 24 : USB_READY_PRIME;
+    // A burst can straddle two or three host tokens in either direction.
+    unsigned target = quantum > 48 ? quantum + 80 : USB_READY_TARGET;
+    s->ready_prime = quantum > 48 ? quantum + 48 : USB_READY_PRIME;
+    if (target > USB_READY_FRAMES) return;
     if (!s->enabled || queued >= target) return;
     unsigned n = target - queued;
     if (n < 16) return;
     if (n > USB_MAX_FRAMES) n = USB_MAX_FRAMES;
     uint32_t r = s->read, fill = s->write - r;
-    if (!s->primed && fill < USB_PRIME) return;
+    if (!s->primed && fill < (quantum > 48 ? USB_PRIME + 64 : USB_FINE_PRIME)) return;
     FENCE();
-    unsigned step = usb_step(fill, ratio), pos = s->phase;
+    unsigned step = usb_step(fill, ratio, quantum > 48), pos = s->phase;
     unsigned need = ((pos + (n-1)*step) >> 16) + 12;
     if (fill < need || need > sizeof b->input / sizeof b->input[0]) return;
     if (offload) {
@@ -171,7 +195,7 @@ void usb_filter_block(UsbAsrcBlock *b)
 
 void usb_publish_block(UsbStream *s, const UsbAsrcBlock *b)
 {
-    if (!b->count || s->epoch != b->epoch || !s->enabled) return;
+    if (!b->count || s->epoch != b->epoch || !s->enabled || s->recover) return;
     unsigned w = s->produced;
     for (unsigned i = 0; i < b->count; ++i) s->ready[(w+i) & (USB_READY_FRAMES-1)] = b->output[i];
     FENCE();

@@ -1,7 +1,7 @@
 name: 0.9.9 USB integration build
 on:
   push:
-    branches: ['feature/0.9.9-usb-integration']
+    branches: ['feature/0.9.9-usb-integration', 'feature/usb-clock-transport']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,17 @@ jobs:
           sh tools/build.sh m12-pair
           python3 tests/package.py build/m12-unified
           python3 tests/package.py build/m12-modern
+      - name: USB clock, EP4 deadline and installer regressions
+        if: github.ref == 'refs/heads/feature/usb-clock-transport'
+        run: |
+          sh tests/usb_transport.sh
+          python3 tests/usb_deadline.py build/m12-unified
+          python3 tests/usb_deadline.py build/m12-modern
+          node tests/usb_audio.mjs
+          node tests/installer.mjs
+          if test -f web/firmware/0.9.9-alpha.usb.1/manifest.json; then
+            python3 tools/stage_firmware.py --check --testing
+          fi
       - uses: actions/upload-artifact@v4
         if: success()
         with:

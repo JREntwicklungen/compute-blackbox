@@ -1886,6 +1886,7 @@ static __attribute__((minsize)) unsigned commit_latency_floor(const FxSetup *nex
     }
 #if COMPUTE_M7
     if (nam_lane.owner!=nam) nam_detach();
+    nam_lane.reserved=nam!=NULL;
     if (FX_SPL2 && (candidates || spl.candidates)) {
         // Revoke the old loan before any descriptor can leave the graph.
         for (unsigned bits=spl.candidates; bits; bits&=bits-1) {
@@ -2059,7 +2060,11 @@ rollback:
     // The driver is stopped and masked here. Restore the old graph before
     // its first callback. A failed rollback leaves the amp muted.
 #if COMPUTE_M7
-    if (nam_lane.owner!=nam_requested(&fx_live)) nam_detach();
+    {
+        FxInstance *restored_nam=nam_requested(&fx_live);
+        if (nam_lane.owner!=restored_nam) nam_detach();
+        nam_lane.reserved=restored_nam!=NULL;
+    }
 #endif
     guitar_route = old_route;
 #if COMPUTE_M7

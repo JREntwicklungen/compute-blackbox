@@ -84,6 +84,9 @@ enum { USB_POLL_DIV = COMPUTE_M7 ? 1 : 5, TIMER5_PERIOD = 3000 / USB_POLL_DIV };
 
 void fm1_timer5_irq(void)
 {
+#if COMPUTE_DUAL
+    cpu_in_timer = 1;
+#endif
 #if COMPUTE_M5
     CpuStamp begin = cpu_audio_stamp();
 #elif COMPUTE_TRACE || COMPUTE_M3
@@ -112,6 +115,9 @@ void fm1_timer5_irq(void)
     ++usb_irq_count;
     usb_irq_ticks += elapsed;
     if (elapsed > usb_irq_max) usb_irq_max = elapsed;
+#endif
+#if COMPUTE_DUAL
+    cpu_in_timer = 0;
 #endif
 }
 extern void isr_timer5(void);
@@ -460,6 +466,10 @@ static void update_init(void)
 #endif
     fm1_irq_off();
     usb_start();
+#if COMPUTE_DUAL
+    extern void isr_usb_ctrl(void);
+    fm1_irq_attach(FM1_IRQ_USB_CTRL, isr_usb_ctrl, 4);
+#endif
     fm1_timer5_start(isr_timer5, 2, TIMER5_PERIOD);
 }
 static void update_service(void)

@@ -175,6 +175,9 @@ void fm1_alnk0_irq(void)
 #if COMPUTE_TRACE
     PC_OUT &= ~PC7; // button-light enable, visible alongside LRCK on the analyzer
 #endif
+#if COMPUTE_DUAL
+    cpu_in_alnk = 1;
+#endif
     uint32_t begin = fm1_ticks();
     AudioStats *s = dma.stats;
 #if COMPUTE_M5
@@ -234,6 +237,9 @@ void fm1_alnk0_irq(void)
         adaptive_observe(demand, paired, s->faults != faults);
 #endif
     cpu_audio_ticks += fm1_ticks() - begin;
+#if COMPUTE_DUAL
+    cpu_in_alnk = 0;
+#endif
 #endif
 #if COMPUTE_TRACE
     PC_OUT |= PC7;

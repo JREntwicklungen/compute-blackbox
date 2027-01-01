@@ -142,17 +142,22 @@ static void test_nam_lane(const char *file)
     DmaDecision denied=plan_graph(&g,0,-1,90);
     assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1 offline"));
     online=1;
-    denied=plan_graph(&g,LOAD_IN,-1,90);
-    assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1: USB audio"));
-    assert(plan_graph(&g,LOAD_OUT,DMA48_16,90).mode<0);
-    // Even an acknowledged stream cannot override a hard resource conflict.
-    active_mode=DMA48_16;
-    adaptive_usb_request=LOAD_IN;
-    usb_audio.capture.enabled=1;
-    assert(commit_latency(&g,&guitar_route,-1,90,DMA_SERVICES)==FX_MODE);
-    assert(!fx_live.enabled && !strcmp(adaptive_reason,"CPU1: USB audio"));
-    usb_audio.capture.enabled=adaptive_usb_request=0;
-    active_mode=-1;
+    // The integration branch allows USB with NAM, subject to normal
+    // budget checks. An existing CPU1 owner must still veto admission.
+    for (unsigned io=LOAD_IN;io<=(LOAD_IN|LOAD_OUT);io+=LOAD_IN) {
+        DmaDecision d=plan_graph(&g,io,DMA48_16,90);
+        assert(d.mode==DMA48_16 && !d.hard_refusal);
+    }
+    nam_lane.reserved=1;
+    assert(!usb_worker_available());
+    assert(worker_submit(generic_job,42));
+    usb_asrc_inflight=1;
+    int32_t first[16]={42};
+    nam_process(inst,first,8);
+    assert(!nam_lane.owner && !nam_lane.jobs && first[0]==42 && !nam_lane.failed);
+    run_job();
+    usb_asrc_inflight=0;
+    nam_detach();
     wet.owner=inst;
     assert(!strcmp(plan_graph(&g,0,-1,90).reason,"CPU1: wet tail"));
     wet.owner=0;
