@@ -1,0 +1,2 @@
+# Combined hardware candidate
+USB stability 169a7fbe80c9d980a371df173db2dcb57e2312b2 + exact tested DMA8 balancing production files from de8ae1845ec8b553a09d399b9f1ac028fcabef0b. No NAM kernel changes, no Flex routing, no probe channel, no overclock changes. Build/package plus short strict native smoke on both profiles; physical verification outstanding. Prior individual tests are not evidence of combined behavior. Existing Pages deployment unchanged.

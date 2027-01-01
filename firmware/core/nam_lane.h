@@ -57,6 +57,7 @@ static void nam_detach(void)
 }
 
 enum { NAM_DMA8_SPLIT=12, NAM_LARGE_SPLIT=14 };
+#include "nam_balance_policy.h"
 
 static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
 {
@@ -90,8 +91,9 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             unsigned quanta=dma.mode ? dma.mode->frames/8 : 1;
             unsigned total=dma_meter.last_service/(quanta ? quanta : 1);
             if (total>nam_lane.quantum_ticks) a+=total-nam_lane.quantum_ticks;
-            if (a>b+b/8 && nam_lane.split>floor) --nam_lane.split;
-            else if (b>a+a/8 && nam_lane.split<22 && !worker_busy()) ++nam_lane.split;
+            unsigned window=dma.mode && dma.mode->frames==8 && frames==8 ? 4000 : 0;
+            unsigned usb=(usb_audio.capture.enabled || usb_audio.playback.enabled);
+            nam_lane.split=nam_balance_split(nam_lane.split,floor,a,b,window,usb,worker_busy());
             nam_lane.balance=0;
         }
         if (nam_lane.split<floor && !worker_busy()) nam_lane.split=floor;

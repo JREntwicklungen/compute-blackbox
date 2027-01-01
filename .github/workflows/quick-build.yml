@@ -39,6 +39,11 @@ jobs:
         run: |
           sh tests/di_latency.sh
           if [ "$GITHUB_REF" = refs/heads/feature/usb-latency-fix ]; then echo "COMPUTE_DI_PROBE=1" >> "$GITHUB_ENV"; fi
+      - name: Verify combined balancing policy
+        if: github.ref == 'refs/heads/feature/usb-stability-first'
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/nam_balance_policy.c -o /tmp/nam-balance
+          /tmp/nam-balance
       - name: Build both Black Box hardware profiles
         run: sh tools/build.sh m12-pair
       - name: Verify package integrity and layout
@@ -53,6 +58,9 @@ jobs:
             cp build/"$profile"/*.fwsc build/"$profile"/manifest.json quick-build/"$board"/
           done
           printf 'Diagnostic NAM USB unlock only. Commit: %s\nOriginal upstream firmware with NAM USB hard refusal removed. No DI/WET or Flex changes. Experimental; risk of audio dropout. Lower monitoring volume and retain rollback firmware.\n' "$GITHUB_SHA" > quick-build/README.txt
+          if [ "$GITHUB_REF" = refs/heads/feature/usb-stability-first ]; then
+            printf 'Combined stability-first and DMA8 NAM balancing. Commit: %s\nNormal stereo, no probe signal. Hardware stability unverified; retain rollback and lower monitoring volume.\n' "$GITHUB_SHA" > quick-build/README.txt
+          fi
           if [ "${COMPUTE_DI_PROBE:-0}" = 1 ]; then
             for profile in m12-unified m12-modern; do
               grep -q '^#define COMPUTE_DI_PROBE 1' "build/$profile/build_id.h"

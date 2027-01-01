@@ -1,0 +1,30 @@
+name: Combined USB NAM native smoke
+on:
+  push:
+    branches: ['feature/usb-stability-first']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pinned toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Build both profiles
+        run: sh tools/build.sh m12-pair
+      - name: Native USB smoke
+        run: |
+          mkdir -p build/combined
+          python3 tests/usb_combined_smoke.py build/combined
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: combined-usb-evidence
+          path: build/combined
