@@ -1545,7 +1545,8 @@ static uint32_t panel_raster(const op_font *face)
 static void check_settings_order(void)
 {
     static const char *const preset[]={"Panel buttons","Color","MIDI Assignments","Smart Gate",
-        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return","BASE LATENCY","Overclock","DSP limit","Back"};
+        "Master BPM","MIDI BPM","LONG TAP MUTE","USB send","USB return",
+        "Flex mode","USB L source","USB R source","Flex return","Fallback","BASE LATENCY","Overclock","DSP limit","Back"};
     static const char *const global[]={
 #if COMPUTE_LIB6
         "PRESET BANK",

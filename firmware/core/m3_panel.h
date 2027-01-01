@@ -21,7 +21,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 };
 enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, FLEX_MODE, FLEX_L, FLEX_R, FLEX_RETURN, FLEX_POSITION, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Flex mode", "USB L source", "USB R source", "Flex return", "Send position", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Flex mode", "USB L source", "USB R source", "Flex return", "Fallback", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -128,7 +128,7 @@ static const SetupItem preset_items[]={
     {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
     {USB_SERVICE,FLEX_MODE,"Flex mode"},{USB_SERVICE,FLEX_L,"USB L source"},
     {USB_SERVICE,FLEX_R,"USB R source"},{USB_SERVICE,FLEX_RETURN,"Flex return"},
-    {USB_SERVICE,FLEX_POSITION,"Send position"},
+    {USB_SERVICE,FLEX_POSITION,"Fallback"},
     {LATENCY_SERVICE,LATENCY_MODE,"BASE LATENCY"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
