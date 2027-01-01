@@ -15,6 +15,11 @@ enum { LOAD_EFFECTS = 0 };
 #include "llfx.h"
 #include "master_eq.h"
 #include "aux_audio.h"
+#include "usb_flex_routing.h"
+// Zero preserves legacy behavior; foreground publication is a later increment.
+static uint8_t usb_flex_global;
+static int32_t usb_flex_gate[2*EFFECT_FRAMES];
+static UsbFlexFade usb_flex_fade_state[2];
 static LlfxAuxAudio aux_slice;
 static int32_t aux_pcm[2][2*EFFECT_FRAMES];
 static unsigned fx_aux_routes(void);
@@ -82,15 +87,25 @@ static int32_t tuner_scale(int32_t sample, int level)
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
 enum { LOAD_INPUT_MIX=64, LOAD_OUTPUT_MIX=128, LOAD_SEND_OUTPUT=256,
-       LOAD_USB_ROUTES=LOAD_INPUT_MIX|LOAD_OUTPUT_MIX|LOAD_SEND_OUTPUT };
+       LOAD_FLEX_CAPTURE=512, LOAD_FLEX_RETURN=1024,
+       LOAD_USB_ROUTES=LOAD_INPUT_MIX|LOAD_OUTPUT_MIX|LOAD_SEND_OUTPUT|LOAD_FLEX_CAPTURE|LOAD_FLEX_RETURN };
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
+static unsigned usb_services_config(unsigned load,unsigned send,unsigned ret,uint8_t config)
+{
+    if (load&LOAD_IN) {
+        if (usb_flex_global_enabled(config)) load|=LOAD_FLEX_CAPTURE;
+        else if (send==SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
+    }
+    if (load&LOAD_OUT) {
+        if (usb_flex_global_enabled(config)) load|=LOAD_FLEX_RETURN;
+        else load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
+    }
+    return load;
+}
 static unsigned usb_services_for(unsigned load,unsigned send,unsigned ret)
 {
-    if ((load&LOAD_IN) && send==SEND_OUTPUT) load|=LOAD_SEND_OUTPUT;
-    if (load&LOAD_OUT)
-        load|=ret==RETURN_INPUT ? LOAD_INPUT_MIX : ret==RETURN_OUTPUT ? LOAD_OUTPUT_MIX : 0;
-    return load;
+    return usb_services_config(load,send,ret,usb_flex_global);
 }
 static unsigned usb_services(unsigned load) { return usb_services_for(load,send_gated,usb_return); }
 #else
@@ -390,7 +405,41 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     unsigned routes=0;
     if (guitar_route.aux[0] || guitar_route.aux[1] || previous[0] || previous[1])
         routes=update_aux(previous);
-    if (!(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
+    unsigned flex=(processed_load&(LOAD_IN|LOAD_FLEX_CAPTURE))==(LOAD_IN|LOAD_FLEX_CAPTURE) &&
+                  usb_flex_global_enabled(usb_flex_global);
+    unsigned flex_ret=(processed_load&(LOAD_OUT|LOAD_FLEX_RETURN))==(LOAD_OUT|LOAD_FLEX_RETURN) &&
+        usb_flex_global_enabled(usb_flex_global) && !(processed_load&LOAD_REAMP);
+    unsigned ret_mode=usb_flex_global_return(usb_flex_global);
+    unsigned post=usb_flex_global_post(usb_flex_global);
+    unsigned selected_send=0;
+    const int32_t *gate_tap=raw;
+    unsigned flex_native=1u<<USB_FLEX_CH_DI;
+    if (flex) {
+        unsigned l=usb_flex_global_channel(usb_flex_global,0);
+        unsigned r=usb_flex_global_channel(usb_flex_global,1);
+        unsigned send=l==USB_FLEX_CH_SEND || r==USB_FLEX_CH_SEND;
+        selected_send=send;
+        unsigned gate_needed=l==USB_FLEX_CH_GATE || r==USB_FLEX_CH_GATE ||
+            (send && !(routes&1) && !usb_flex_global_post(usb_flex_global));
+        if (gate_needed && rx!=raw) {
+            for (unsigned i=0;i<words;++i) usb_flex_gate[i]=rx[i];
+            gate_tap=usb_flex_gate;
+        } else flex_native|=1u<<USB_FLEX_CH_GATE;
+        if (!send) { aux_slice.send=NULL; aux_slice.send_valid=0; }
+    }
+    // The automatic loop is recording-safe: a selected, running Send
+    // and an actual return packet are required to replace local audio.
+    unsigned fallback=flex_ret && !routes && selected_send &&
+        usb_audio.capture.playing && !usb_audio.capture.recover &&
+        ret_mode!=USB_FLEX_RETURN_OFF && !(processed_load&LOAD_TUNER);
+    // Never leave an old boundary fading into an active explicit insert,
+    // a different boundary, legacy mode, reamp or tuner.
+    if (!usb_flex_global_enabled(usb_flex_global) || routes ||
+        (processed_load&(LOAD_REAMP|LOAD_TUNER))) {
+        usb_flex_fade_state[0].blend=usb_flex_fade_state[1].blend=0;
+    } else usb_flex_fade_state[!post].blend=0;
+    unsigned fallback_ready=0;
+    if (!flex && !(routes&1) && !(processed_load&LOAD_SEND_OUTPUT))
 #endif
     if (processed_load & LOAD_IN)
         usb_send_pcm(send_gated ? rx : raw,packet,frames,0);
@@ -398,17 +447,28 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_WET
         {
 #if COMPUTE_M7
-            if (routes&2) {
+            if (flex_ret && !(routes&2)) {
+                if (!fallback || !post) {
+                    fallback_ready=usb_take_ready(&usb_audio.playback, fallback ? packet : NULL,frames) && fallback;
+                }
+            } else if (routes&2) {
                 if (usb_take_ready(&usb_audio.playback,packet,frames)) {
-                    for (unsigned i=0;i<frames;++i) {
-                        aux_pcm[1][2*i]=(int16_t)packet[i]*256;
-                        aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                    if ((processed_load&LOAD_FLEX_RETURN) &&
+                        usb_flex_global_enabled(usb_flex_global)) {
+                        if (usb_flex_unpack_return(aux_pcm[1],packet,frames,
+                                                   usb_flex_global_return(usb_flex_global)))
+                            aux_slice.input=aux_pcm[1];
+                    } else {
+                        for (unsigned i=0;i<frames;++i) {
+                            aux_pcm[1][2*i]=(int16_t)packet[i]*256;
+                            aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                        }
+                        aux_slice.input=aux_pcm[1];
                     }
-                    aux_slice.input=aux_pcm[1];
                 }
             } else if (processed_load&LOAD_INPUT_MIX)
                 rx=usb_mix_pcm(rx,tx,packet,frames,1);
-            else if (!(processed_load&LOAD_OUTPUT_MIX))
+            else if ((processed_load&LOAD_REAMP) || !(processed_load&LOAD_OUTPUT_MIX))
                 usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : NULL,frames);
 #else
             usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
@@ -419,6 +479,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
                     usb_audio.playback.rate / usb_audio.clock.core_hz);
 #endif
 #if COMPUTE_M7
+    if (!post && (fallback_ready || usb_flex_fade_state[0].blend)) {
+        usb_flex_fade(&usb_flex_fade_state[0],rx,tx,fallback_ready ? packet : NULL,
+                      frames,ret_mode,rx==raw);
+        rx=tx;
+    }
     if ((auto_mode & AUTO_RAMP) && !(processed_load & LOAD_REAMP)) {
         auto_tap_fade(rx,tx,frames);
         rx=tx;
@@ -456,13 +521,37 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
-    if (aux_slice.send) usb_send_pcm(aux_pcm[0],packet,frames,0);
+    if (!flex && aux_slice.send) usb_send_pcm(aux_pcm[0],packet,frames,0);
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
     if ((master_eq_request != master_eq_applied || eq_active(&master_eq)) && !admission_frame)
         rx=master_eq_process(rx,tx,frames,rx==raw);
     // Tap before monitoring and analog volume. Reuse packet only after
     // capture has copied it, so duplex never loops the monitor into SEND.
+    if (flex) {
+        const int32_t *send=NULL;
+        if (routes&1) send=aux_slice.send;
+        else if (usb_flex_global_post(usb_flex_global)) {
+            send=rx;
+            if (rx==raw) flex_native|=1u<<USB_FLEX_CH_SEND;
+        } else {
+            send=gate_tap;
+            if (gate_tap==raw) flex_native|=1u<<USB_FLEX_CH_SEND;
+        }
+        if (rx==raw) flex_native|=1u<<USB_FLEX_CH_OUTPUT;
+        usb_flex_global_pack(packet,frames,usb_flex_global,raw,send,rx,gate_tap,flex_native);
+        usb_push(&usb_audio.capture,packet,frames);
+    }
+    // Post loop must capture before consuming its return, never feed
+    // the returned sample straight back into the same USB Send.
+    if (post) {
+        unsigned ready=fallback && usb_take_ready(&usb_audio.playback,packet,frames);
+        if (ready || usb_flex_fade_state[1].blend) {
+            usb_flex_fade(&usb_flex_fade_state[1],rx,tx,ready ? packet : NULL,
+                          frames,ret_mode,rx==raw);
+            rx=tx;
+        }
+    }
     if (processed_load&(LOAD_SEND_OUTPUT|LOAD_OUTPUT_MIX)) {
         rx=usb_output(rx,tx,packet,frames,routes);
     }

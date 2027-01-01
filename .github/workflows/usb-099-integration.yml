@@ -1,7 +1,7 @@
 name: 0.9.9 USB integration build
 on:
   push:
-    branches: ['feature/0.9.9-usb-integration', 'feature/usb-clock-transport']
+    branches: ['feature/0.9.9-usb-integration', 'feature/usb-clock-transport', 'feature/usb2-flex-routing']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,11 +31,15 @@ jobs:
           python3 tests/package.py build/m12-unified
           python3 tests/package.py build/m12-modern
       - name: USB clock, EP4 deadline and installer regressions
-        if: github.ref == 'refs/heads/feature/usb-clock-transport'
+        if: github.ref == 'refs/heads/feature/usb-clock-transport' || github.ref == 'refs/heads/feature/usb2-flex-routing'
         run: |
           make test m7-test CC=clang
           build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
           make m9-ble-test CC=gcc
+          if test -f tests/usb_flex_routing.c; then
+            clang -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/usb_flex_routing.c -o /tmp/flex
+            /tmp/flex
+          fi
           sh tests/usb_transport.sh
           python3 tests/usb_deadline.py build/m12-unified
           python3 tests/usb_deadline.py build/m12-modern

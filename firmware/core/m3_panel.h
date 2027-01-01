@@ -19,9 +19,9 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        SERVICE_COUNT
 #endif
 };
-enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
+enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, FLEX_MODE, FLEX_L, FLEX_R, FLEX_RETURN, FLEX_POSITION, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Flex mode", "USB L source", "USB R source", "Flex return", "Send position", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -126,6 +126,9 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {USB_SERVICE,USB_SEND,"USB send"},{USB_SERVICE,OUTPUT,"USB return"},
+    {USB_SERVICE,FLEX_MODE,"Flex mode"},{USB_SERVICE,FLEX_L,"USB L source"},
+    {USB_SERVICE,FLEX_R,"USB R source"},{USB_SERVICE,FLEX_RETURN,"Flex return"},
+    {USB_SERVICE,FLEX_POSITION,"Send position"},
     {LATENCY_SERVICE,LATENCY_MODE,"BASE LATENCY"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
@@ -544,6 +547,50 @@ static unsigned set_usb_routes(unsigned send,unsigned ret)
     fm1_irq_on();
     return valid ? FX_OK : FX_ORDER;
 }
+
+// Foreground proposes service bits without exposing a half-committed config.
+// Streaming changes are published under the same IRQ lock as the old routes.
+static unsigned set_usb_flex(uint8_t next)
+{
+    if (next && !usb_flex_global_enabled(next)) return FX_BOUNDS;
+    if (next==usb_flex_global) return FX_OK;
+    unsigned io=adaptive_usb_request;
+    if (io) {
+        unsigned load=usb_services_config(io | (gate.enabled ? LOAD_GATE : 0),
+                                         send_gated,usb_return,next);
+        DmaDecision d=plan_graph(&fx_live,load,fixed_mode,dsp_limit);
+        if (d.mode<0) {adaptive_notice(d.reason); return FX_MODE;}
+    }
+    fm1_irq_off();
+    int valid=io==adaptive_usb_request;
+    if (valid) {
+        usb_flex_global=next;
+        // A changed capture tap or return mapping must not inherit stale
+        // samples or a partly active automatic loop from the previous route.
+        if (usb_audio.capture.enabled) usb_audio.capture.recover=1;
+        if (usb_audio.playback.enabled) usb_audio.playback.recover=1;
+        usb_flex_fade_state[0].blend=usb_flex_fade_state[1].blend=0;
+    }
+    fm1_irq_on();
+    return valid ? FX_OK : FX_ORDER;
+}
+static unsigned usb_flex_edit(unsigned item,int step)
+{
+    unsigned v=usb_flex_global;
+    if (item==FLEX_MODE && v) return set_usb_flex(0);
+    if (!v) {
+        unsigned tap=send_gated==SEND_OUTPUT ? USB_FLEX_CH_OUTPUT :
+                     send_gated==SEND_GATE ? USB_FLEX_CH_GATE : USB_FLEX_CH_DI;
+        v=usb_flex_global_encode(tap,tap,USB_FLEX_RETURN_OFF,0);
+    }
+    unsigned l=usb_flex_global_channel(v,0),r=usb_flex_global_channel(v,1);
+    unsigned ret=usb_flex_global_return(v),post=usb_flex_global_post(v);
+    if (item==FLEX_L) l=wrapped(l,step,4);
+    if (item==FLEX_R) r=wrapped(r,step,4);
+    if (item==FLEX_RETURN) ret=wrapped(ret,step,4);
+    if (item==FLEX_POSITION) post=wrapped(post,step,2);
+    return set_usb_flex(usb_flex_global_encode(l,r,ret,post));
+}
 #endif
 static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifiers)
 {
@@ -629,9 +676,16 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #endif
     else if (page == SETTINGS) {
         unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
-        unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
+        unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON :
+#if COMPUTE_M7
+            FLEX_POSITION - USB_SEND + 1;
+#else
+            OUTPUT - USB_SEND + 1;
+#endif
         field = first + wrapped(field-first, step, count);
 #if COMPUTE_M7
+    } else if (field>=FLEX_MODE && field<=FLEX_POSITION) {
+        usb_flex_edit(field,step);
     } else if (field==USB_SEND || field==OUTPUT) {
         unsigned send=field==USB_SEND ? wrapped(send_gated,step,3) : send_gated;
         unsigned ret=field==OUTPUT ? wrapped(usb_return,step,3) : usb_return;
@@ -1220,6 +1274,13 @@ static void panel_pitch(void)
 static const char *usb_setting(unsigned item)
 {
     static const char *const labels[][3]={{"RAW DI","POST GATE","OUTPUT"},{"OFF","INPUT","OUTPUT"}};
+    static const char *const taps[]={"DI","SEND","OUTPUT","POST GATE"};
+    static const char *const returns[]={"STEREO","MONO L","MONO R","OFF"};
+    if (item==FLEX_MODE) return usb_flex_global ? "ON" : "OFF";
+    if (item==FLEX_L || item==FLEX_R)
+        return usb_flex_global ? taps[usb_flex_global_channel(usb_flex_global,item==FLEX_R)] : "LEGACY";
+    if (item==FLEX_RETURN) return usb_flex_global ? returns[usb_flex_global_return(usb_flex_global)] : "LEGACY";
+    if (item==FLEX_POSITION) return usb_flex_global ? (usb_flex_global_post(usb_flex_global) ? "POST FX" : "PRE FX") : "LEGACY";
     return item==USB_SEND ? labels[0][send_gated] : labels[1][usb_return];
 }
 #endif
