@@ -1,0 +1,86 @@
+name: Publish USB.2 hardware-test installer
+on:
+  push:
+    branches: ['feature/usb-clock-transport']
+    paths: ['.github/workflows/usb-clock-transport-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: custom-pages
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/feature/usb-clock-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 89d759a4b2228b035fb0a88324082988ef4504cc
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Stage exact verified revision as link-only test firmware
+        run: |
+          test "$(git rev-parse HEAD)" = "89d759a4b2228b035fb0a88324082988ef4504cc"
+          python3 tools/stage_firmware.py --testing
+          python3 tools/stage_firmware.py --testing --check
+          node tests/installer.mjs
+          node tests/agent_packages.mjs
+          node tests/usb_audio.mjs
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          web=Path("web")
+          p=web/"index.html"
+          s=p.read_text()
+          anchor='<main class="wrap">'
+          assert anchor in s
+          s=s.replace(anchor,anchor+'<p style="padding:12px;border:1px solid currentColor">JRE experimental USB.2: dedicated EP4 interrupt and bounded SIE waits. Hardware stability is unverified. Back up presets and lower monitoring volume. <a href="./?version=0.9.9-alpha.usb.2">Install USB.2</a> | <a href="./usb-audio.html">USB diagnostics</a>. Do not install USB.1 for this experiment.</p>',1)
+          p.write_text(s)
+          t=web/"telemetry.js"
+          s,n=re.subn(r'function enabled\(\) \{.*?\n\}', 'function enabled() { return false; }',t.read_text(),count=1,flags=re.S)
+          assert n==1
+          t.write_text(s)
+          PY
+          touch web/.nojekyll
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readFile} from "node:fs/promises";
+          import {loadBuild,defaultVersion,installerVersion} from "./web/catalog.js";
+          globalThis.fetch=async path=>new Response(await readFile(new URL(path,new URL("./web/",import.meta.url))));
+          const v="0.9.9-alpha.usb.2";
+          assert.equal(defaultVersion,"0.9.7");
+          assert.equal(installerVersion(v),v);
+          for(const modern of [false,true]){
+            const p=await loadBuild(v,modern);
+            assert.equal(p.version,v);
+            assert.equal(p.profile,modern?"Modern":"Legacy");
+            assert.equal((await (await loadBuild(v,null)).packageFor(modern)).sha256,p.sha256);
+            await loadBuild(defaultVersion,modern);
+          }
+          JS
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    needs: stage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish explicitly experimental installer
+        id: deployment
+        uses: actions/deploy-pages@v4
