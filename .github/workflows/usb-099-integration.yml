@@ -1,0 +1,39 @@
+name: 0.9.9 USB integration build
+on:
+  push:
+    branches: ['feature/0.9.9-usb-integration']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Host policy regression
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/nam_balance_policy.c -o /tmp/nam-balance
+          /tmp/nam-balance
+      - name: Build and verify both profiles
+        run: |
+          sh tools/build.sh m12-pair
+          python3 tests/package.py build/m12-unified
+          python3 tests/package.py build/m12-modern
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: experimental-099-packages
+          path: |
+            build/m12-*/*.fwsc
+            build/m12-*/manifest.json
