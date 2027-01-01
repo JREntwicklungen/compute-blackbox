@@ -33,11 +33,15 @@ jobs:
       - name: USB clock, EP4 deadline and installer regressions
         if: github.ref == 'refs/heads/feature/usb-clock-transport'
         run: |
+          make test m7-test CC=clang
+          build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
+          make m9-ble-test CC=gcc
           sh tests/usb_transport.sh
           python3 tests/usb_deadline.py build/m12-unified
           python3 tests/usb_deadline.py build/m12-modern
           node tests/usb_audio.mjs
           node tests/installer.mjs
+          node tests/agent_packages.mjs
           if test -f web/firmware/0.9.9-alpha.usb.1/manifest.json; then
             python3 tools/stage_firmware.py --check --testing
           fi
