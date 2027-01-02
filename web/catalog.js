@@ -15,6 +15,7 @@ export const rollbackVersion = "0.9.4";
 // These public links select a named version, never an old build of it.
 const linked = ["0.9.6",rollbackVersion];
 const testing = [
+  release("0.9.9-alpha.clock.1", "b1c1bed6a85020d640a7922d33eb8113dca8f03adf19e87663fb95cc05b3bf88"),
   release("0.9.9-alpha.usb.2", "79a16b5ab068ce968450649a54deaca20927a61d6de3be87c1aa43c169ad8bf2"),
   release("0.9.9-alpha.usb.1", "f4901593698f35dec80362dd0619352152cf4aee378bc60742c84c3cb8e31b04"),
 ];
