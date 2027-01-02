@@ -19,9 +19,10 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        SERVICE_COUNT
 #endif
 };
-enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, FLEX_MODE, FLEX_L, FLEX_R, FLEX_RETURN, FLEX_POSITION, LATENCY_MODE, DSP_LIMIT };
+#include "usb_noise.h"
+enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, FLEX_MODE, FLEX_L, FLEX_R, FLEX_RETURN, FLEX_POSITION, USB_NOISE_MODE, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Flex mode", "USB L source", "USB R source", "Flex return", "Fallback", "Mode", "DSP LIMIT"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "USB return", "Flex mode", "USB L source", "USB R source", "Flex return", "Fallback", "USB noise test", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
@@ -145,6 +146,7 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
     {TUNER_SERVICE,0,"Tuner"},
     {DEFAULT_PAGE_SERVICE,0,"Default Page"},{LOGO_SERVICE,0,"Startup Logo"},
+    {USB_SERVICE,USB_NOISE_MODE,"USB noise test"},
     {CPU_SERVICE,0,"CPU usage"}
 };
 static uint8_t setup_group;
@@ -684,6 +686,8 @@ static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifie
 #endif
         field = first + wrapped(field-first, step, count);
 #if COMPUTE_M7
+    } else if (field==USB_NOISE_MODE) {
+        usb_noise_requested=wrapped(usb_noise_requested,step,USB_NOISE_COUNT);
     } else if (field>=FLEX_MODE && field<=FLEX_POSITION) {
         usb_flex_edit(field,step);
     } else if (field==USB_SEND || field==OUTPUT) {
@@ -1276,6 +1280,8 @@ static const char *usb_setting(unsigned item)
     static const char *const labels[][3]={{"RAW DI","POST GATE","OUTPUT"},{"OFF","INPUT","OUTPUT"}};
     static const char *const taps[]={"DI","SEND","OUTPUT","POST GATE"};
     static const char *const returns[]={"STEREO","MONO L","MONO R","OFF"};
+    static const char *const noise_modes[]={"FULL USB","MIDI ONLY","PHY ONLY","POWER ONLY"};
+    if (item==USB_NOISE_MODE) return noise_modes[usb_noise_requested];
     if (item==FLEX_MODE) return usb_flex_global ? "ON" : "OFF";
     if (item==FLEX_L || item==FLEX_R)
         return usb_flex_global ? taps[usb_flex_global_channel(usb_flex_global,item==FLEX_R)] : "LEGACY";

@@ -437,6 +437,7 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
  * FELUCCA_UAC_IAD=1: an IAD over the audio function (audio control + its collection), so the device is misc / IAD
  * (EF 02 01, USB 2.00); with the console the IADs are there anyway. */
 #if COMPUTE_M3 && FELUCCA_UAC
+#include "../../core/usb_noise.h"
 #if FELUCCA_CDC || FELUCCA_UAC_SWITCH
 #error "Split PCM/MIDI layout requires duplex audio without CDC or mode switching"
 #endif
@@ -475,7 +476,14 @@ static const uint8_t CFG_DESC_MIDI[9 + 92] = {D_CFG(9 + 92, 2), 9, 4, 0, 0, 0, 1
 static uint8_t usb_uac_on;                                 /* the audio streams are presented (read by the TIMER5 ISR) */
 #define USB_UAC_ON usb_uac_on
 #else
+#if COMPUTE_M3 && FELUCCA_UAC
+#define USB_UAC_ON (usb_noise_active==USB_NOISE_FULL)
+static const uint8_t NOISE_MIDI_DEV[18]={D_DEV(0x0200,0,0,0,0)};
+static const uint8_t NOISE_MIDI_CFG[]={D_CFG(101,2),9,4,0,0,0,1,1,0,0,9,0x24,1,0,1,9,0,1,1,D_MIDI(1)};
+_Static_assert(sizeof NOISE_MIDI_CFG==101,"MIDI descriptor length");
+#else
 #define USB_UAC_ON 1
+#endif
 #endif
 #if FELUCCA_CDC
 #define CFG_LEN (9 + 8 + AUD_LEN + CDC_LEN)
@@ -555,6 +563,9 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
     case 1:
         *d = USB_CDC_ON ? DEV_DESC : DEV_DESC_PLAIN;
         *l = 18;
+#if COMPUTE_M3 && FELUCCA_UAC
+        if (!USB_UAC_ON) *d=NOISE_MIDI_DEV;
+#endif
 #if FELUCCA_UAC_SWITCH
         if (!usb_uac_on)
             *d = DEV_DESC_MIDI;
@@ -563,6 +574,9 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
     case 2:
         *d = USB_CDC_ON ? CFG_DESC : CFG_DESC_PLAIN;
         *l = (uint16_t)(USB_CDC_ON ? sizeof CFG_DESC : sizeof CFG_DESC_PLAIN);
+#if COMPUTE_M3 && FELUCCA_UAC
+        if (!USB_UAC_ON) {*d=NOISE_MIDI_CFG; *l=sizeof NOISE_MIDI_CFG;}
+#endif
 #if FELUCCA_UAC_SWITCH
         if (!usb_uac_on) {
             *d = CFG_DESC_MIDI;

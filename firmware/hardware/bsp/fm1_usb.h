@@ -43,7 +43,7 @@ FM1_INLINE void fm1_usb_reset(void)
     FM1_USB_IO_CON0 = 0x0Cu;
 }
 
-FM1_INLINE void fm1_usb_attach(void *ep0)
+FM1_INLINE void fm1_usb_attach_mode(void *ep0, unsigned connect)
 {
     uint32_t n;
     FM1_CLK_CON1 &= ~3u;                                /* USB clock = PLL48M */
@@ -58,9 +58,11 @@ FM1_INLINE void fm1_usb_attach(void *ep0)
     FM1_USB_CON1 = 0;
     FM1_USB_CON0 |= 1u;
     FM1_USB_IO_CON0 &= ~0xF0u;
-    FM1_USB_IO_CON0 |= 0x40u;                           /* D+ pull-up: attach */
+    if (connect) FM1_USB_IO_CON0 |= 0x40u;              /* D+ pull-up: attach */
     FM1_USB_CON0 |= 0x3Cu;
 }
+
+FM1_INLINE void fm1_usb_attach(void *ep0) { fm1_usb_attach_mode(ep0,1); }
 
 FM1_INLINE void fm1_usb_off(void)
 {

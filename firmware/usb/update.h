@@ -472,8 +472,45 @@ static void update_init(void)
 #endif
     fm1_timer5_start(isr_timer5, 2, TIMER5_PERIOD);
 }
+#if COMPUTE_M3 && FELUCCA_UAC
+static void usb_noise_service(void)
+{
+    unsigned next=usb_noise_requested;
+    if (next==usb_noise_active || next>=USB_NOISE_COUNT || usb.ota_req || usb.uboot_req) return;
+    fm1_irq_off();
+#if COMPUTE_DUAL
+    ep4_pause();
+    ep4.bus=ep4.tx=ep4.rx=ep4.sampled=0;
+#endif
+    usb.up=usb.config=0;
+    usb.detached=1;
+    uac_stream(0,0);
+    uo_stream(0,0);
+    uac_defaults();
+    midi_usb_lost=1;
+    mo_r=mo_w; mi_r=mi_w;
+    midi_out_sysex=0;
+    usb.sx_on=usb.e0_tx=usb.has_pend_addr=usb.rx_pend=0;
+    so_r=so_w; sx_collect=0;
+    fm1_usb_off();
+    usb_noise_active=next;
+    fm1_irq_on();
+    if (next==USB_NOISE_PHY) {
+        fm1_usb_reset();
+        fm1_delay_ms(25);
+        fm1_usb_attach_mode(ep0buf,0);
+    } else if (next<=USB_NOISE_MIDI) {
+        // USB retry provides a full disconnect interval before enumeration.
+        usb_retry_ms=usb_ms;
+        usb.detached=0;
+    }
+}
+#endif
 static void update_service(void)
 {
+#if COMPUTE_M3 && FELUCCA_UAC
+    usb_noise_service();
+#endif
 #if COMPUTE_HWDSP
     if (hd_isolated() && !usb.ota_req && !usb.uboot_req) {
         usb_retry(usb_ms);
