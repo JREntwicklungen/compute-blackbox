@@ -214,7 +214,7 @@ static int ac_attach(unsigned id)
     parked_mode=-1;
     active_mode=id;
     alnk_clear_pending_pair();
-    fm1_irq_attach(FM1_IRQ_ALNK0,isr_alnk0,3);
+    attach_alnk(id);
     fm1_irq_on();
     return 1;
 }

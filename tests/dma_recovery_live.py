@@ -42,7 +42,12 @@ def check_sustained_restart(firmware, folder, report):
     assert all(not b["irq_pc_sample"] for b in new[:detached+1])
     assert new[detached+1]["irq_pc_sample"]
     audible = next(i for i, b in enumerate(new) if b["amp"])
-    assert detached + 3 + 30 <= audible <= detached + 3 + 32
+    # Legacy hands the first active LLFX bank to startup_dsp before
+    # wait_silent counts two silent banks and the drain. The 10 ms PA9
+    # timer starts in the foreground. Allow two DMA16 periods to service
+    # each side of the timer while the stressor is still running.
+    drained = detached + int(profile == "Legacy") + 3
+    assert drained + 30 <= audible <= drained + 34, audible
     assert new[-1]["end"] >= report["frames"] >= 7 * RATE
     for i, block in enumerate(new):
         assert block["frames"] == 16 and block["end"] == resume + 16 * (i+1)
@@ -59,7 +64,9 @@ def check_sustained_restart(firmware, folder, report):
     with wave.open(str(folder / "output.wav")) as audio:
         assert audio.getframerate() == RATE
         audio.setpos(resume)
-        assert not any(audio.readframes(16 * audible))
+        # PA9 is only the start of the 20 ms amplifier settling interval.
+        # Check actual PCM silence through that interval as well.
+        assert not any(audio.readframes(16 * audible + 20 * RATE // 1000))
         assert any(audio.readframes(RATE))
         audio.setpos(audio.getnframes() - RATE)
         assert any(audio.readframes(RATE))

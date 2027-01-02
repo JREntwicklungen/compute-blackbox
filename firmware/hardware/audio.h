@@ -41,6 +41,19 @@ static uint32_t arena_mismatch[2]; // observed / expected, only used after a fai
 static volatile unsigned fallback_count;
 static const Workload raw_work = { .compatible = (1u << MODE_COUNT) - 1 }; // no qualified rows
 extern void isr_alnk0(void);
+// Short halves complete within 334 us. Keep the ALNK callback atomic
+// against EP4 there. On longer halves USB must preempt ALNK to rearm
+// the single DMA bank before the next token, even after a phase shift.
+static void attach_alnk(unsigned id)
+{
+    unsigned priority = 3;
+#if COMPUTE_DUAL
+    if (modes[id].frames <= 16) priority = 4;
+#else
+    (void)id;
+#endif
+    fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, priority);
+}
 #if COMPUTE_FAST_ALNK
 // Borrowed by the ISR only within start_audio or the final publication
 // of a muted route on CPU0. Neither scope retains a pointer to a DMA bank.
@@ -413,7 +426,7 @@ static int open_audio(unsigned id)
             active_mode = id;
             parked_mode = -1;
             alnk_clear_pending_pair();
-            fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
+            attach_alnk(id);
             fm1_irq_on();
             if (wait_silent() && s->faults == faults) return 1;
 #if COMPUTE_FAST_ALNK
@@ -506,7 +519,7 @@ full_retry:
     // Drop pending edges from muted setup, as on a parked-preset resume.
     alnk_clear_pending_pair();
 #endif
-    fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
+    attach_alnk(id);
     fm1_irq_on();
     int silent = wait_silent();
 #if COMPUTE_FAST_ALNK

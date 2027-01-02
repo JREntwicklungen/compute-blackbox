@@ -89,8 +89,8 @@ static void usb_pump_asrc(void)
 static volatile unsigned ep4_waiting;
 
 #if COMPUTE_DUAL
-// CPU0 only. IRQ9 (priority 4) can interrupt ALNK (3) and the ASRC part
-// of TIMER5 (2). Never filter, submit jobs, negotiate or reset a stream in
+// CPU0 only. IRQ9 (priority 4) can interrupt ALNK above DMA16 and the
+// ASRC part of TIMER5 (2). Never filter, submit jobs or reset a stream in
 // IRQ9. TIMER5 masks the SIE source while it owns CON1/INDEX. The SIE
 // retains pending events across that handoff.
 static struct {

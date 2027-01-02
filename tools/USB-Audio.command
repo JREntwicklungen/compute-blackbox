@@ -13,7 +13,7 @@ import sys
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-VERSION = "0.9.9-alpha.usb.2"
+VERSION = "0.9.9-alpha.usb.5"
 
 
 def verify():
