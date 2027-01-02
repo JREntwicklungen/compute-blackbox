@@ -131,3 +131,5 @@ python3 tests/rom_recovery.py
 python3 tests/rom_browser.py
 python3 tests/rom_recovery.py --dump /path/to/own/COMPUTE-NOR.bin
 ```
+
+[Live Chain und leere Bibliothek nach einem Update – macOS-Reparatur](LIVE-CHAIN.md)

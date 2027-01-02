@@ -1,0 +1,16 @@
+name: Live Chain recovery
+on:
+  push:
+    branches: [fix/live-chain-recovery]
+  pull_request:
+    paths: ['tools/live_chain.py', 'tools/device_recovery.py', 'tools/recovery_usb.py', 'tests/live_chain.py', 'Blackbox-Reparatur.command', '.github/workflows/live-chain.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: zsh -n Blackbox-Reparatur.command
+      - run: python3 tests/live_chain.py
+      - run: python3 tests/rom_recovery.py
