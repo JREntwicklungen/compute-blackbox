@@ -1773,7 +1773,17 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
     $("live-clock").value=s.midiClock;
     $("live-thru").checked=!!s.midiThru;
     $("live-midi-bpm").checked=!!s.midiBpm;
-    $("usb-send-row").hidden=$("usb-return-row").hidden=s.usbSend===undefined;
+    const flex=!!(s.usbFlex&128);
+    $("usb-flex-row").hidden=s.usbFlex===undefined;
+    $("usb-flex").checked=flex;
+    $("usb-flex-controls").hidden=!flex;
+    $("usb-send-row").hidden=$("usb-return-row").hidden=s.usbSend===undefined || flex;
+    if (flex) {
+      $("usb-flex-l").value=s.usbFlex&3;
+      $("usb-flex-r").value=(s.usbFlex>>2)&3;
+      $("usb-flex-return").value=(s.usbFlex>>4)&3;
+      $("usb-flex-position").value=(s.usbFlex>>6)&1;
+    }
     if (s.usbSend!==undefined) {
       $("usb-send").value=s.usbSend;
       $("usb-return").value=s.usbReturn;
@@ -2183,6 +2193,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{},catalogUrl
   };
   $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
   $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("usb-flex").onchange=()=>{
+    if (!$("usb-flex").checked) return send(edit.usbFlex,[0]);
+    const tap=[0,3,2][state.usbSend]??0;
+    return send(edit.usbFlex,[128|tap|(tap<<2)|48]);
+  };
+  for (const [id,shift,mask] of [["usb-flex-l",0,3],["usb-flex-r",2,3],["usb-flex-return",4,3],["usb-flex-position",6,1]]) {
+    $(id).onchange=()=>send(edit.usbFlex,[(state.usbFlex&~(mask<<shift))|((Number($(id).value)&mask)<<shift)]);
+  }
   $("usb-send").onchange=()=>send(edit.usbRoutes,[+$("usb-send").value,state.usbReturn]);
   $("usb-return").onchange=()=>send(edit.usbRoutes,[state.usbSend,+$("usb-return").value]);
   $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);

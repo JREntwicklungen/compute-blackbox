@@ -696,7 +696,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, namModel:28, latencyOverride:29, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25, globalCc:30, map:31, learn:32, panel:33, usbRoutes:34, usbFlex:35});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -745,20 +745,24 @@ export async function midiState(link,rev,page=9) {
 export function liveState(link,previous,extended=link.demo,version) {
   const [major,minor,patch]=firmwareVersion(version)??[];
   const usb=link.demo || major>0 || minor>9 || (minor===9 && patch>=7);
-  return editorState(link,true,true,true,true,previous,true,true,usb ? 14 : extended ? 12 : true);
+  return editorState(link,true,true,true,true,previous,true,true,/^0\.9\.9-alpha\.usb\.(?:[4-9]|[1-9][0-9]+)$/.test(version??"") ? 15 : usb ? 14 : extended ? 12 : true);
 }
 
 export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false,splitMerge=false) {
   const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
   const b = await exchange(link,transaction()(35,splitMerge>=12 ? splitMerge : splitMerge ? 8 : globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
   if (known.length && !b.length) return previous;
-  if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
+  if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132 && !(splitMerge===15 && b.length===133)) throw new Error("Invalid live state");
   let route={};
   if (splitMerge) {
-    if (b.length!==132 || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
+    if (b.length!==(splitMerge===15 ? 133 : 132) || !(b[18]&128)) throw Error("Update COMPUTE for Split/Merge.");
     if (splitMerge>=12 && (b[18]&16)) route.dmaCache=true;
     Object.assign(route,{pre:b[19]>>3,mid:b[23]>>3,end:b[24]>>3,balance:b[52]});
-    if (splitMerge===14) {
+    if (splitMerge>=14) {
+      if (splitMerge===15) {
+        route.usbFlex=b[132];
+        if (route.usbFlex && !(route.usbFlex&128)) throw Error("Invalid Flex configuration");
+      }
       route.usbSend=(b[17]>>2)&3;
       route.usbReturn=b[17]>>4;
       if (route.usbSend>2 || route.usbReturn>2) throw Error("Invalid USB routes");
@@ -779,7 +783,7 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     bpm:b[117], midiClock:globalMidi ? (b[118]>>1)&3 : undefined, midiThru:globalMidi ? (b[118]>>3)&1 : undefined,
     latencyOverride:globalMidi && (b[118]&128) ? (b[118]>>4)&7 : undefined,
     midiBpm:globalMidi ? b[118]&1 : b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
-    sceneCc:b.length===132 ? b[131]&127 : undefined, dirty:b.length===132 && !!(b[131]&128),
+    sceneCc:b.length>=132 ? b[131]&127 : undefined, dirty:b.length>=132 && !!(b[131]&128),
     longTapMute:b[130], overclock:b[129], color:b.length>=129 ? b[128] : undefined,
     sceneColors:b.length>=128 ? Array.from({length:4},(_,i)=>v.getUint16(120+2*i,true)) : undefined,
     missing:v.getUint16(34,true), name:stringAt(b.slice(36,53)),

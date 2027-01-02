@@ -3,7 +3,7 @@
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50, ED_NAM_MODELS=66 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG, ED_NAM_MODEL, ED_LATENCY_OVERRIDE,
-       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES };
+       ED_GLOBAL_CC, ED_MAP, ED_LEARN, ED_PANEL, ED_USB_ROUTES, ED_USB_FLEX };
 
 static unsigned set_panel_option(unsigned field,unsigned value)
 {
@@ -32,6 +32,7 @@ static uint32_t editor_revision(void)
     unsigned midi=midi_clock_source | (midi_thru<<2);
     hash=preset_hash(hash,&midi,sizeof midi);
 #endif
+    hash=preset_hash(hash,&usb_flex_global,sizeof usb_flex_global);
     hash=preset_hash(hash,&midi_global,sizeof midi_global);
     unsigned learn=llp_learning ? llp_learning|(llp_learn_slot<<8)|(llp_learn_control<<16) : 0;
     hash=preset_hash(hash,&learn,sizeof learn);
@@ -58,6 +59,7 @@ static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, con
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_USB_FLEX && n==1) return set_usb_flex(a);
     if (op==ED_USB_ROUTES && n==2) return set_usb_routes(a,v[1]);
     if (op==ED_PANEL && n==2 && a<=2) {
         if (a) return set_panel_option(a==1 ? GLOBAL_FSW : GLOBAL_RECALL,v[1]);
@@ -260,7 +262,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
     }
 #endif
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12 || index==14)) {
+    if (p[0]==ED_STATE && (n==7 || n==12) && (index<=5 || index==8 || index==12 || index==14 || index==15)) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
             return FX_OK;
         memcpy(out,&rev,4);
@@ -302,7 +304,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             out[52]=route_balance(&fx_live); // name is bounded to bytes 36..51
             if (index>=12) {
                 // Page 14 extends page 12 in the unused high bits of scene.
-                if (index==14) out[17]|=(send_gated<<2) | (usb_return<<4);
+                if (index>=14) out[17]|=(send_gated<<2) | (usb_return<<4);
                 unsigned b=out[52];
                 out[18]|=64 | ((fx_live.mode ? fx_live.mode : ROUTE_STEREO)<<1) |
                     ((fx_live.mode ? fx_live.manual : b!=50)<<3);
@@ -317,6 +319,7 @@ static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t 
             }
         }
         if (index>=4) out[(*size)++]=(midi_global.value[1]&127) | ((llp_active>=0 && sound_changed())<<7);
+        if (index==15) out[(*size)++]=usb_flex_global;
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
