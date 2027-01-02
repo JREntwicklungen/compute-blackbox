@@ -1,0 +1,170 @@
+name: Publish USB.5 Clock + Flex installer
+on:
+  push:
+    branches: ['feature/usb5-clock-flex']
+    paths: ['.github/workflows/usb5-clock-flex-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: custom-pages
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/feature/usb5-clock-flex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9d7cce67a34ad877f6785ff5d2bc8dbfd8c486c7
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned toolchain
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Stage exact verified revision as link-only test firmware
+        run: |
+          test "$(git rev-parse HEAD)" = "9d7cce67a34ad877f6785ff5d2bc8dbfd8c486c7"
+          # Retain the exact already hardware-tested USB.2 rollback pair.
+          git worktree add --detach "$RUNNER_TEMP/usb2-rollback" 89d759a4b2228b035fb0a88324082988ef4504cc
+          (cd "$RUNNER_TEMP/usb2-rollback" && python3 tools/stage_firmware.py --testing)
+          cp -a "$RUNNER_TEMP/usb2-rollback/web/firmware/0.9.9-alpha.usb.2" web/firmware/
+          cp "$RUNNER_TEMP/usb2-rollback/web/catalog.js" web/catalog.js
+          git worktree remove --force "$RUNNER_TEMP/usb2-rollback"
+          # Stage the earlier Flex version separately, preserving all three pins.
+          git worktree add --detach "$RUNNER_TEMP/usb3-rollback" a3432b03ba22194f9339bb189624bb550545eff9
+          (cd "$RUNNER_TEMP/usb3-rollback" && python3 tools/stage_firmware.py --testing)
+          cp -a "$RUNNER_TEMP/usb3-rollback/web/firmware/0.9.9-alpha.usb.3" web/firmware/
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          p=Path("web/catalog.js")
+          d=hashlib.sha256(Path("web/firmware/0.9.9-alpha.usb.3/manifest.json").read_bytes()).hexdigest()
+          s=p.read_text()
+          marker="const testing = [\n"
+          assert s.count(marker)==1
+          p.write_text(s.replace(marker,marker+f'  release("0.9.9-alpha.usb.3", "{d}"),\n'))
+          PY
+          git worktree remove --force "$RUNNER_TEMP/usb3-rollback"
+          git worktree add --detach "$RUNNER_TEMP/usb4-rollback" 0a1b38b00aace5f2dacc4df82f18877b4b468caa
+          (cd "$RUNNER_TEMP/usb4-rollback" && python3 tools/stage_firmware.py --testing)
+          cp -a "$RUNNER_TEMP/usb4-rollback/web/firmware/0.9.9-alpha.usb.4" web/firmware/
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          p=Path("web/catalog.js")
+          d=hashlib.sha256(Path("web/firmware/0.9.9-alpha.usb.4/manifest.json").read_bytes()).hexdigest()
+          s=p.read_text()
+          marker="const testing = [\n"
+          assert s.count(marker)==1
+          p.write_text(s.replace(marker,marker+f'  release("0.9.9-alpha.usb.4", "{d}"),\n'))
+          PY
+          git worktree remove --force "$RUNNER_TEMP/usb4-rollback"
+          # Preserve the exact published diagnostic and clock test lines as well.
+          git worktree add --detach "$RUNNER_TEMP/noise1-rollback" a525139498a508528396d0570091a4c3782ce236
+          (cd "$RUNNER_TEMP/noise1-rollback" && python3 tools/stage_firmware.py --testing)
+          cp -a "$RUNNER_TEMP/noise1-rollback/web/firmware/0.9.9-alpha.noise.1" web/firmware/
+          git worktree remove --force "$RUNNER_TEMP/noise1-rollback"
+          git worktree add --detach "$RUNNER_TEMP/clock1-rollback" 8759b28c89d38ed63ed57295fd09505a8e518eb0
+          cp -a "$RUNNER_TEMP/clock1-rollback/web/firmware/0.9.9-alpha.clock.1" web/firmware/
+          git worktree remove --force "$RUNNER_TEMP/clock1-rollback"
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          p=Path("web/catalog.js")
+          marker="const testing = [\n"
+          s=p.read_text()
+          assert s.count(marker)==1
+          for v in ("0.9.9-alpha.noise.1", "0.9.9-alpha.clock.1"):
+              d=hashlib.sha256((Path("web/firmware")/v/"manifest.json").read_bytes()).hexdigest()
+              if v.endswith("clock.1"):
+                  assert d=="b1c1bed6a85020d640a7922d33eb8113dca8f03adf19e87663fb95cc05b3bf88"
+              s=s.replace(marker,marker+f'  release("{v}", "{d}"),\n')
+          p.write_text(s)
+          PY
+          python3 tools/stage_firmware.py --testing
+          python3 tools/stage_firmware.py --testing --check
+          # Run the relevant firmware, USB and protocol regressions on this
+          # exact checkout before exposing it through the installer.
+          make test m7-test CC=clang
+          build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
+          clang -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/usb_flex_routing.c -o /tmp/flex
+          /tmp/flex
+          sh tests/usb_transport.sh
+          python3 tests/usb_deadline.py build/m12-unified
+          python3 tests/usb_deadline.py build/m12-modern
+          FM1_USB_SIE_NS=3000 python3 tests/usb_deadline.py build/m12-unified --diagnostics
+          # Explicitly exercise short DMA where Clock.1 changes priority.
+          python3 tests/usb_deadline.py build/m12-unified --matrix
+          python3 tests/usb_deadline.py build/m12-modern --matrix
+          make m9-ble-test CC=gcc
+          clang -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tests/nam_balance_policy.c -o /tmp/nam-balance
+          /tmp/nam-balance
+          node tests/demo_editor.mjs
+          node tests/installer.mjs
+          node tests/agent_packages.mjs
+          node tests/usb_audio.mjs
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          web=Path("web")
+          p=web/"index.html"
+          s=p.read_text()
+          anchor='<main class="wrap">'
+          assert anchor in s
+          s=s.replace(anchor,anchor+'<p style="padding:12px;border:1px solid currentColor">JRE experimental USB.5: USB.4 Flex + Sound Editor with Clock.1 adaptive audio IRQ priority. Physical timing and audio stability not yet verified. Back up presets and lower monitoring volume. <a href="./?version=0.9.9-alpha.usb.5">Install USB.5 Clock + Flex</a> | <a href="./?version=0.9.9-alpha.usb.4">Return to USB.4</a> | <a href="./?version=0.9.9-alpha.noise.1">Noise.1</a> | <a href="./?version=0.9.9-alpha.clock.1">Clock.1</a> | <a href="./?version=0.9.9-alpha.usb.3">USB.3</a> | <a href="./?version=0.9.9-alpha.usb.2">Return to USB.2</a> | <a href="./usb-audio.html">USB diagnostics</a>. Do not install USB.1 for this experiment.</p>',1)
+          p.write_text(s)
+          t=web/"telemetry.js"
+          s,n=re.subn(r'function enabled\(\) \{.*?\n\}', 'function enabled() { return false; }',t.read_text(),count=1,flags=re.S)
+          assert n==1
+          t.write_text(s)
+          PY
+          touch web/.nojekyll
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readFile} from "node:fs/promises";
+          import {loadBuild,defaultVersion,installerVersion} from "./web/catalog.js";
+          globalThis.fetch=async path=>new Response(await readFile(new URL(path,new URL("./web/",import.meta.url))));
+          const v="0.9.9-alpha.usb.5";
+          assert.equal(defaultVersion,"0.9.7");
+          assert.equal(installerVersion(v),v);
+          for(const modern of [false,true]){
+            const p=await loadBuild(v,modern);
+            assert.equal(p.version,v);
+            assert.equal(p.profile,modern?"Modern":"Legacy");
+            assert.equal((await (await loadBuild(v,null)).packageFor(modern)).sha256,p.sha256);
+            await loadBuild(defaultVersion,modern);
+            assert.equal((await loadBuild("0.9.9-alpha.usb.2",modern)).version,"0.9.9-alpha.usb.2");
+            assert.equal((await loadBuild("0.9.9-alpha.usb.3",modern)).version,"0.9.9-alpha.usb.3");
+            assert.equal((await loadBuild("0.9.9-alpha.usb.4",modern)).version,"0.9.9-alpha.usb.4");
+            assert.equal((await loadBuild("0.9.9-alpha.noise.1",modern)).version,"0.9.9-alpha.noise.1");
+            assert.equal((await loadBuild("0.9.9-alpha.clock.1",modern)).version,"0.9.9-alpha.clock.1");
+          }
+          JS
+      - name: Archive verified USB.5 firmware pair
+        uses: actions/upload-artifact@v4
+        with:
+          name: USB5-Clock-Flex-packages
+          path: web/firmware/0.9.9-alpha.usb.5/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    needs: stage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish explicitly experimental installer
+        id: deployment
+        uses: actions/deploy-pages@v4
