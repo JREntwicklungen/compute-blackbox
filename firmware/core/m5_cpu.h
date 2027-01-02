@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Charge nested time once: EP4 > ALNK > TIMER5 > radio.
+// Charge nested time once: EP4 >= ALNK > TIMER5 > radio.
 #if COMPUTE_DUAL
 static volatile unsigned cpu_in_alnk, cpu_in_timer;
 #endif

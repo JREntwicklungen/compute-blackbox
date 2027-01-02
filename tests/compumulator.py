@@ -292,10 +292,14 @@ def main():
         refused = usb_budget(CAB_FW, dest, "both-refused", [*legacy, *([drive]*4), str(gate)],
                              0x3ff, capture=False)
         assert refused["after"]["slot10.crc"] == gate_crc
-        # Reject the second direction without disturbing the live first stream.
-        usb_budget(CAB_FW, dest, "out-refused",
+        # With actual EP4 work the previous fixture can exhaust both budgets.
+        usb_budget(CAB_FW, dest, "fuzz-refused",
                    [*six["modules"], drive, drive, str(library / "hyper-fuzz.llfx")],
-                   0x1ff, capture=True)
+                   0x1ff, capture=False)
+        # A separate boundary case must keep IN running while declining OUT.
+        usb_budget(CAB_FW, dest, "out-refused",
+                   [*six["modules"], drive, drive, drive, str(library / "VOLUME.llfx")],
+                   0x3ff, capture=True)
         r = cold_cab(CAB_FW, dest)
         after = r["after"]
         images = {m["image_address"]: m for m in r["module_ranges"]}

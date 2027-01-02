@@ -43,7 +43,7 @@ jobs:
           node tests/usb_audio.mjs
           node tests/installer.mjs
           node tests/agent_packages.mjs
-          if test -f web/firmware/0.9.9-alpha.usb.2/manifest.json; then
+          if test -f web/firmware/0.9.9-alpha.clock.1/manifest.json; then
             python3 tools/stage_firmware.py --check --testing
           fi
       - uses: actions/upload-artifact@v4
